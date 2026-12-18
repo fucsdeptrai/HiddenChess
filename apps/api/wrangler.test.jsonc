@@ -23,6 +23,7 @@
       "new_sqlite_classes": ["TestRoomDO"],
     },
   ],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "hiddenchess-local" }],
   "d1_databases": [
     {
       "binding": "DB",

@@ -7,7 +7,11 @@ import { opposite } from "@hidden-chess/engine/game";
 import { Player, GameStatus, RecordNav } from "./GamePanel";
 import type { GameAudio } from "./GamePanel";
 import { reviewBoard } from "./reviewBoard";
-import type { Envelope } from "@hidden-chess/match";
+import {
+  timePresets,
+  type Envelope,
+  type TimeControl,
+} from "@hidden-chess/match";
 import { Board, colorName, PieceImage } from "./Board";
 import { api, RemoteSession } from "./remote";
 import type { Snapshot } from "./remote";
@@ -42,7 +46,7 @@ export function Online({
   const [error, setError] = useState("");
   const [connection, setConnection] = useState("");
   const [cancelling, setCancelling] = useState(false);
-  const [minutes, setMinutes] = useState<3 | 5 | 10>(5);
+  const [time, setTime] = useState<TimeControl>({ minutes: 5, increment: 0 });
   const [text, setText] = useState("");
   const [chatOpen, setChatOpen] = useState(false);
   const [premove, setPremove] = useState<Move | null>(null);
@@ -151,13 +155,15 @@ export function Online({
       const room =
         kind === "create"
           ? await api<Snapshot>("/api/rooms", {
-              minutes: selection?.minutes ?? minutes,
+              minutes: selection?.minutes ?? time.minutes,
+              increment: selection?.increment ?? time.increment,
               mode: selection?.mode ?? "friendly",
               requestId: crypto.randomUUID(),
             })
           : kind === "quick"
             ? await api<Snapshot>("/api/quick-match", {
-                minutes: selection?.minutes ?? minutes,
+                minutes: selection?.minutes ?? time.minutes,
+                increment: selection?.increment ?? time.increment,
               })
             : await api<Snapshot>("/api/rooms/join", {
                 code: selection?.code ?? code,
@@ -263,23 +269,20 @@ export function Online({
             <p>Giao hữu với bạn bè bằng mã mời.</p>
             <fieldset className="studio-time">
               <legend>Thời gian mỗi bên</legend>
-              {([3, 5, 10] as const).map((value) => (
-                <label key={value}>
+              {timePresets.map((preset) => (
+                <label key={`${preset.minutes}+${preset.increment}`}>
                   <input
                     type="radio"
                     name="invite-time"
-                    value={value}
-                    checked={minutes === value}
-                    onChange={() => setMinutes(value)}
+                    checked={
+                      time.minutes === preset.minutes &&
+                      time.increment === preset.increment
+                    }
+                    onChange={() => setTime(preset)}
                   />
-                  <strong>{value} phút</strong>
-                  <small>
-                    {value === 3
-                      ? "Siêu chớp"
-                      : value === 5
-                        ? "Cờ chớp"
-                        : "Cờ nhanh"}
-                  </small>
+                  <strong>
+                    {preset.minutes}+{preset.increment}
+                  </strong>
                 </label>
               ))}
             </fieldset>
@@ -453,25 +456,33 @@ export function Online({
             >
               {ready ? "Hủy sẵn sàng" : "Sẵn sàng"}
             </button>
+            {!lobby.isOwner && (
+              <span>
+                Thời gian {lobby.minutes}+{lobby.increment}
+              </span>
+            )}
             {lobby.isOwner && (
               <>
                 <label>
                   Thời gian{" "}
                   <select
                     disabled={!canSend}
-                    value={lobby.minutes}
+                    value={`${lobby.minutes}+${lobby.increment}`}
                     onChange={(event) =>
                       remote.current?.lobby({
                         type: "configure",
-                        minutes: Number(event.target.value),
+                        ...timePresets[event.target.selectedIndex],
                         mode: lobby.mode,
                         revision: lobby.revision,
                       })
                     }
                   >
-                    {[3, 5, 10].map((value) => (
-                      <option key={value} value={value}>
-                        {value} phút
+                    {timePresets.map(({ minutes, increment }) => (
+                      <option
+                        key={`${minutes}+${increment}`}
+                        value={`${minutes}+${increment}`}
+                      >
+                        {minutes}+{increment}
                       </option>
                     ))}
                   </select>
@@ -482,6 +493,7 @@ export function Online({
                     remote.current?.lobby({
                       type: "configure",
                       minutes: lobby.minutes,
+                      increment: lobby.increment,
                       mode: lobby.mode === "ranked" ? "friendly" : "ranked",
                       revision: lobby.revision,
                     })
@@ -651,7 +663,7 @@ export function Online({
   );
   return game && orientation && !lobby.closed ? (
     <StitchGame
-      label={`${lobby.quick ? "Ghép nhanh" : `Bàn ${lobby.code}`} · ${lobby.minutes}+0`}
+      label={`${lobby.quick ? "Ghép nhanh" : `Bàn ${lobby.code}`} · ${lobby.minutes}+${lobby.increment}`}
       top={label(opposite(orientation))}
       bottom={label(orientation)}
       controls={

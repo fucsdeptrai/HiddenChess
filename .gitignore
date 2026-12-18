@@ -1,12 +1,43 @@
+# Dependencies and build output
 node_modules/
+.pnpm-store/
 dist/
-coverage/
+.vite/
+*.tsbuildinfo
+.eslintcache
+
+# Local configuration and credentials
 .env*
 !.env.example
-.DS_Store
-
-.wrangler/
 .dev.vars*
 !.dev.vars.example
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Wrangler, D1 and R2 local state
+.wrangler/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.db
+*.db-*
+
+# Tests and diagnostics
+coverage/
 playwright-report/
+blob-report/
 test-results/
+test-results-*/
+playwright/.auth/
+playwright.*-temp.config.ts
+*.log
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

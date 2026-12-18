@@ -20,7 +20,7 @@ Bội số khoảng cách 4px, lề 12–16px, điều khiển chạm tối thi�
 | Màn hình | Thành phần và thao tác | Trạng thái cần xử lý |
 |---|---|---|
 | / | Tiếp tục ván, đấu máy, chơi chung, tạo bàn, nhập mã, hồ sơ, luật | Không có ván thì ẩn tiếp tục. Xác nhận trước khi bỏ ván local đang chơi |
-| /setup | Chế độ (biểu tượng, đấu máy dùng đầu robot), bên cầm (quân Trắng/Đen/ngẫu nhiên), mốc phút + giây (3+0, 3+2, 5+0, 5+3, 10+0, 10+5), nút bắt đầu | Mặc định 5+0; giây cộng vào đồng hồ sau mỗi nước hoàn tất. Đấu máy ghi rõ độ khó. Tắt xếp hạng khi chưa đăng nhập |
+| /setup | Chế độ (biểu tượng, đấu máy dùng đầu robot), bên cầm (quân Trắng/Đen/ngẫu nhiên), mốc phút + giây (Siêu chớp 🚀 1+0, 1+2, 2+1 · Chớp ⚡ 3+0, 3+2, 5+0 · Nhanh ⏱ 10+0, 10+15, 30+0), nút bắt đầu | Mặc định 5+0; giây cộng vào đồng hồ sau mỗi nước hoàn tất. Đấu máy ghi rõ độ khó. Tắt xếp hạng khi chưa đăng nhập |
 | /join | Dán mã, chuyển chữ hoa, bỏ khoảng trắng | Báo sai, hết hạn, đầy bàn. Không lộ danh tính người trong phòng khi nhập sai |
 | /room/:code | Sao chép mã, chia sẻ link, hai ghế, lựa chọn tính điểm, sẵn sàng | Đổi cấu hình hủy sẵn sàng. Hiện rõ ai chưa đồng ý. Không tự bắt đầu khi vừa mở link |
 | /game/:id | Bàn, hai đồng hồ, lịch sử, thanh hành động, chat | Chờ, đến lượt, chiếu, phong cấp, kết nối lại, đề nghị, đã kết thúc |

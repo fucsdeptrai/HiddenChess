@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | Danh tính | Hai người tại chỗ | Khách hoặc tài khoản | Khách hoặc tài khoản | Hai tài khoản khác nhau |
 | Chọn bên | Chủ máy | Chọn hoặc ngẫu nhiên | Ngẫu nhiên lúc bắt đầu | Ngẫu nhiên lúc bắt đầu |
-| Clock | 3, 5, 10 phút | Như chung máy | Máy chủ | Máy chủ |
+| Clock | 1+0, 1+2, 2+1, 3+0, 3+2, 5+0, 10+0, 10+15, 30+0 | Như chung máy | Máy chủ | Máy chủ |
 | Hoàn 1 nước | Hai người xác nhận | Tắt ở bản đầu | Đối phương duyệt | Tắt |
 | Chat và emoji | Ẩn | Ẩn | Có | Có |
 | Cầu hòa | Xác nhận tại chỗ | Bot đánh giá | Đối phương duyệt | Đối phương duyệt |

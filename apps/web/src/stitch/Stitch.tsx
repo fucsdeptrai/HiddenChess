@@ -1,3 +1,6 @@
+import { timePresets, type TimeControl } from "@hidden-chess/match";
+import { Navigation } from "../Navigation";
+import navigationCSS from "../navigation.css?raw";
 import { Avatar } from "../Avatar";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -13,14 +16,22 @@ export type Destination =
   | "collection"
   | "account"
   | "rules";
-export type RoomIntent = {
+export type RoomIntent = TimeControl & {
   kind: "create" | "join" | "quick";
-  minutes: 3 | 5 | 10;
   mode: "friendly" | "ranked";
   code: string;
 };
 
 const liveCSS = `
+@media(max-width:767px){[data-component-id="card-action"] img{height:48px}}
+.hc-time-title{grid-column:1/-1;display:flex;align-items:center;gap:5px;font-size:13px;line-height:18px;font-weight:700;color:#f3f3f6}
+.hc-time-title:not(:first-child){margin-top:5px}
+[data-time-btn]{min-height:44px;border-radius:6px;border:1px solid #494950;background:linear-gradient(#3b3c42,#303136);box-shadow:0 2px 3px #0003;color:#fafafc;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+@media(min-width:1024px) and (pointer:fine){[data-time-btn]{min-height:36px}}
+[data-time-btn]:hover{border-color:#c997ff}
+[data-time-btn][aria-checked=true]{border-color:#a8d86a;box-shadow:0 0 0 1px #a8d86a}
+[data-time-btn]:focus-visible{outline:2px solid white;outline-offset:2px}
+
 .hc-avatar{display:grid;place-items:center;overflow:hidden;font-size:36px}
 .hc-avatar img{width:100%;height:100%;object-fit:cover}
 body:not([data-hc-ready]){visibility:hidden}
@@ -58,6 +69,10 @@ aside.hc-live{gap:0;align-self:center;color:#505054;background:white;border-radi
 .record-nav summary::-webkit-details-marker{display:none}
 .record-nav .actions{position:absolute;right:4px;top:100%;width:150px;z-index:5;background:white;box-shadow:0 3px 14px #0003;padding:6px;border-radius:8px}
 .record-nav .actions button{width:100%;font:inherit}
+.record-nav .record-nav-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}
+.record-nav .record-nav-tools button{display:grid;place-items:center;padding:6px}
+.record-nav .record-nav-tools svg{display:block;width:20px;height:20px}
+@media(max-width:1023px){.record-nav .actions{top:auto;bottom:100%}}
 .hc-live .history{margin:0;padding:0;max-height:180px;overflow:auto;list-style:none}
 .hc-live .move-row{display:grid;grid-template-columns:16% repeat(2,minmax(0,1fr));align-items:center;font-variant-numeric:tabular-nums}
 .hc-live .move-number{background:#f7f7f7;line-height:36px}
@@ -102,13 +117,34 @@ aside.hc-live .player button:after{content:"+";font-size:24px}
 `;
 
 const documents = {
-  home: () =>
-    import("../../../../stitch_vietnamese_chess_lobby_ui/home/code.html?raw"),
-  game: () =>
-    import("../../../../stitch_vietnamese_chess_lobby_ui/game/code.html?raw"),
-  collection: () =>
-    import("../../../../stitch_vietnamese_chess_lobby_ui/collection/code.html?raw"),
+  home: () => import("./templates/home.html?raw"),
+  game: () => import("./templates/game.html?raw"),
+  collection: () => import("./templates/collection.html?raw"),
 };
+function timeButtons() {
+  const rocket =
+    "M9 15 5 14l-3 1 4-6 4-1Q15 2 22 2q0 7-6 12l-1 4-6 4 1-4Zm-3 2-3 4 4-2M16 7a1 1 0 1 0 0 2 1 1 0 1 0 0-2";
+  const bolt = "M14 2 4 14h7l-1 8 10-13h-7Z";
+  const timer =
+    "M9 2h6m-3 0v3m6 2 2-2m-8 4v5l3 2m5-2a8 8 0 1 1-16 0 8 8 0 1 1 16 0Z";
+  return timePresets
+    .map(({ minutes, increment }, index) => {
+      const [name, icon, color] =
+        minutes < 3
+          ? ["Siêu chớp", rocket, "#ffbd45"]
+          : minutes < 10
+            ? ["Chớp", bolt, "#f5d55d"]
+            : ["Nhanh", timer, "#a8d86a"];
+      const title =
+        index % 3 === 0
+          ? `<strong class="hc-time-title"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${icon}"/></svg>${name}</strong>`
+          : "";
+      const label = increment ? `${minutes} + ${increment}` : `${minutes} phút`;
+      return `${title}<button type="button" role="radio" data-time-btn="${index}" aria-checked="${minutes === 5 && increment === 0}" aria-label="${label}, ${name}" title="${name} · ${minutes} phút + ${increment} giây mỗi nước">${label}</button>`;
+    })
+    .join("");
+}
+
 function prepare(kind: keyof typeof documents, source: string) {
   let html = source
     .replaceAll("<img ", '<img loading="lazy" ')
@@ -124,12 +160,24 @@ function prepare(kind: keyof typeof documents, source: string) {
       /<link href="https:\/\/fonts\.googleapis\.com[^"]+" rel="stylesheet"/g,
       (link) => `${link} media="print" onload="this.media='all'"`,
     )
-    .replace("</head>", `<style>${framework}\n${liveCSS}</style></head>`)
+    .replace(
+      "</head>",
+      `<style>${framework}\n${liveCSS}\n${navigationCSS}</style></head>`,
+    )
     .replace(
       "</body>",
       '<script>window.frameElement.dispatchEvent(new Event("hc-ready"))</script></body>',
     );
+  if (kind !== "game") {
+    html = html
+      .replace(/<header class="md:hidden[^]*?<\/header>/, "")
+      .replace(/<aside class="hidden md:flex md:fixed[^]*?<\/aside>/, "")
+      .replace(/<nav aria-label="Điều hướng di động"[^]*?<\/nav>/, "");
+  }
   if (kind === "home") {
+    html = html
+      .replace(/<span [^>]*>Thời gian<\/span>/, "")
+      .replace(/<button [^>]*data-time-btn=[^]*?(?=\s*<\/div>)/, timeButtons());
     html = html.replace(
       /(<!-- Player Profile Card -->[^]*?)<img[^>]*>/,
       '$1<a href="#ho-so" class="hc-avatar w-16 h-16 rounded-full border-2 border-primary shrink-0" aria-label="Đổi ảnh đại diện" title="Đổi ảnh đại diện"></a>',
@@ -141,6 +189,11 @@ function prepare(kind: keyof typeof documents, source: string) {
   }
   if (kind === "game")
     html = html
+      .replace(
+        /<aside id="game-sidebar"[^]*?<\/aside>/,
+        '<aside class="hidden md:flex fixed top-0 left-0 w-[72px]"><a href="#stitch-home" aria-label="Quay lại sảnh" style="display:grid;justify-items:center;padding:16px 12px;color:#efdbff"><span aria-hidden="true" style="font-size:24px">←</span>Sảnh</a></aside>',
+      )
+      .replace(/<button type="button" aria-label="Cài đặt"[^]*?<\/button>/, "")
       .replace(/<img\b[^>]*>/g, "")
       .replace(
         /<script>\s*\(function \(\) \{\s*var boardEl[\s\S]*?<\/script>/,
@@ -270,38 +323,6 @@ function Frame({
   );
 }
 
-function addLeaderboardNavigation(doc: Document) {
-  if (doc.querySelector("[data-hc-leaderboard]")) return;
-  const add = (nav: Element | null, mobile: boolean) => {
-    const list = nav?.querySelector("ul");
-    const template = list
-      ?.querySelector('a[href="#stitch-collection"]')
-      ?.closest("li");
-    if (!list || !template) return;
-    const item = template.cloneNode(true) as HTMLElement;
-    const link = item.querySelector("a");
-    if (!link) return;
-    item.setAttribute("data-hc-leaderboard", "");
-    link.setAttribute("href", "#bang-xep-hang");
-    link.setAttribute("title", "Bảng xếp hạng");
-    link.removeAttribute("aria-current");
-    const icon = link.querySelector(".material-symbols-outlined");
-    if (icon) icon.textContent = "trophy";
-    link
-      .querySelectorAll("span:not(.material-symbols-outlined)")
-      .forEach((label) => {
-        label.textContent = "Bảng xếp hạng";
-      });
-    template.after(item);
-    if (mobile) {
-      list.classList.remove("grid-cols-3");
-      list.classList.add("grid-cols-4");
-    }
-  };
-  add(doc.querySelector('nav[aria-label="Điều hướng chính"]'), false);
-  add(doc.querySelector('nav[aria-label="Điều hướng di động"]'), true);
-}
-
 export function StitchHome({
   profile,
   navigate,
@@ -311,14 +332,14 @@ export function StitchHome({
 }: {
   profile: Profile | null;
   navigate: (page: Destination) => void;
-  local: (mode: "local" | "bot", minutes: number) => void;
+  local: (mode: "local" | "bot", time: TimeControl) => void;
   room: (intent: RoomIntent) => void;
   resume: boolean;
 }) {
   const [doc, setDoc] = useState<Document | null>(null);
   useLayoutEffect(() => {
     if (!doc) return;
-    addLeaderboardNavigation(doc);
+
     const cards = doc.querySelectorAll(
       'aside article[data-component-id="card-elevated"]',
     );
@@ -367,13 +388,13 @@ export function StitchHome({
       quick.textContent = "Ghép trận nhanh";
       create.after(quick);
     }
+    function pickedTime() {
+      const selected = doc?.querySelector(
+        '[data-time-btn][aria-checked="true"]',
+      );
+      return timePresets[Number(selected?.getAttribute("data-time-btn"))];
+    }
     function intent(kind: RoomIntent["kind"]) {
-      const picked =
-        Number(
-          doc
-            ?.querySelector('[data-time-btn][aria-checked="true"]')
-            ?.getAttribute("data-time-btn"),
-        ) || 5;
       const mode =
         doc
           ?.querySelector('[data-mode-btn="xep-hang"]')
@@ -383,7 +404,7 @@ export function StitchHome({
       room({
         kind,
         mode,
-        minutes: picked as 3 | 5 | 10,
+        ...pickedTime(),
         code: code?.value ?? "",
       });
     }
@@ -399,13 +420,7 @@ export function StitchHome({
         event.preventDefault();
         intent("join");
       } else if (target === modes[0] || target === modes[1]) {
-        const picked =
-          Number(
-            doc
-              ?.querySelector('[data-time-btn][aria-checked="true"]')
-              ?.getAttribute("data-time-btn"),
-          ) || 5;
-        local(target === modes[0] ? "bot" : "local", picked);
+        local(target === modes[0] ? "bot" : "local", pickedTime());
       }
     }
     const enter = (event: KeyboardEvent) => {
@@ -423,6 +438,8 @@ export function StitchHome({
   return (
     <>
       <Frame kind="home" loaded={setDoc} />
+      {doc &&
+        createPortal(<Navigation page="home" navigate={navigate} />, doc.body)}
       {avatar &&
         createPortal(
           profile && !profile.guest ? (
@@ -463,7 +480,16 @@ export function StitchCollection({
       win.removeEventListener("hc-equip", update);
     };
   }, [doc, profile, navigate, equip]);
-  return <Frame kind="collection" loaded={setDoc} />;
+  return (
+    <>
+      <Frame kind="collection" loaded={setDoc} />
+      {doc &&
+        createPortal(
+          <Navigation page="collection" navigate={navigate} />,
+          doc.body,
+        )}
+    </>
+  );
 }
 
 export function StitchGame({
@@ -491,11 +517,7 @@ export function StitchGame({
   useLayoutEffect(() => {
     if (!doc) return;
     const click = (event: MouseEvent) => {
-      if (
-        !destinations(event, navigate) &&
-        (event.target as Element)?.closest('button[aria-label="Cài đặt"]')
-      )
-        navigate("account");
+      destinations(event, navigate);
     };
     const meta = doc.querySelector("body > div > header > div");
     if (meta) meta.textContent = label;

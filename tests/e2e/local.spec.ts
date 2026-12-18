@@ -44,7 +44,9 @@ test("U01–U04 · ván chung máy, kích thước bàn, bàn phím, kéo và t�
     ).toBe(true);
   }
   await frame(page).locator("summary").click();
-  await frame(page).getByRole("button", { name: "Xoay bàn" }).click();
+  const flip = frame(page).getByRole("button", { name: "Xoay bàn" });
+  await expect(flip.locator("svg")).toBeVisible();
+  await flip.click();
   await expect(frame(page).locator(".square").first()).toHaveAttribute(
     "data-square",
     "7",
@@ -157,7 +159,9 @@ test("U05–U06 · lưu qua reload, chặn tab thứ hai và đồng hồ tặng
   await frame(page).getByRole("button", { name: "Tặng Đen 15 giây" }).click();
   await expect(frame(page).locator("time").first()).toHaveText("5:15");
   await frame(page).locator("summary").click();
-  await frame(page).getByRole("button", { name: "Tắt âm" }).click();
+  const mute = frame(page).getByRole("button", { name: "Tắt âm" });
+  await expect(mute.locator("svg")).toBeVisible();
+  await mute.click();
   const publicMove = await frame(page)
     .getByRole("list", { name: "Lịch sử nước đi" })
     .textContent();
@@ -166,9 +170,9 @@ test("U05–U06 · lưu qua reload, chặn tab thứ hai và đồng hồ tặng
     frame(page).getByRole("list", { name: "Lịch sử nước đi" }),
   ).toHaveText(publicMove ?? "");
   await frame(page).locator("summary").click();
-  await expect(
-    frame(page).getByRole("button", { name: "Bật âm" }),
-  ).toBeVisible();
+  const unmute = frame(page).getByRole("button", { name: "Bật âm" });
+  await expect(unmute).toBeVisible();
+  await expect(unmute.locator("svg")).toBeVisible();
   expect(await frame(page).locator(".board").innerHTML()).not.toContain(
     "actual",
   );
@@ -404,17 +408,23 @@ test("Sảnh Stitch mở chế độ chơi và giữ giao diện trong khung đi
   await expect(
     home(page).getByRole("heading", { name: "Chơi cờ" }),
   ).toBeVisible();
-  await expect(home(page).getByRole("radio", { name: /5 phút/ })).toBeChecked();
+  await expect(
+    home(page).getByRole("radio", { name: /^5 phút,/ }),
+  ).toBeChecked();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await home(page)
+    .getByRole("radio", { name: /^1 \+ 2,/ })
+    .click();
   const bot = home(page).getByRole("button", { name: /Đấu với máy/ });
   if (hasTouch) await bot.tap();
   else await bot.click();
   await expect(page.getByRole("radio", { name: /Đấu máy/ })).toBeChecked();
   await expect(page.locator('iframe[title="Ván cờ"]')).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: /^1 \+ 2/ })).toBeChecked();
   await pick(page, /^3 \+ 0/);
   await page.getByRole("button", { name: "Vào bàn" }).click();
   await expect(frame(page).locator(".clock")).toHaveText(["3:00", "3:00"]);
@@ -430,6 +440,46 @@ test("Sảnh Stitch mở chế độ chơi và giữ giao diện trong khung đi
   await expect(frame(page).getByText("Chưa có nước đi")).toBeVisible();
   await firstMove(page);
   await expect(frame(page).locator(".move-entry")).toHaveCount(2);
+});
+
+test("Sảnh Cờ vua úp dùng biểu tượng thời gian và không dư đáy trang", async ({
+  page,
+}, info) => {
+  if (info.project.name !== "mobile")
+    await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const lobby = home(page);
+  const controls = lobby
+    .getByRole("radiogroup", { name: "Thời gian" })
+    .getByRole("radio");
+  await expect(controls).toHaveText([
+    "1 phút",
+    "1 + 2",
+    "2 + 1",
+    "3 phút",
+    "3 + 2",
+    "5 phút",
+    "10 phút",
+    "10 + 15",
+    "30 phút",
+  ]);
+  await expect(controls.locator("svg")).toHaveCount(0);
+  const titles = lobby.locator(".hc-time-title");
+  await expect(titles).toHaveText(["Siêu chớp", "Chớp", "Nhanh"]);
+  await expect(titles.locator("svg")).toHaveCount(3);
+  if (process.env.HC_EVIDENCE)
+    await page.screenshot({
+      path: `docs/evidence/time-controls-${info.project.name}.png`,
+    });
+  if (info.project.name === "mobile") return;
+  const spare = await page.evaluate(() => {
+    const frame = document.querySelector(
+      'iframe[title="Sảnh Cờ vua úp"]',
+    ) as HTMLIFrameElement;
+    const doc = frame.contentDocument!;
+    return doc.documentElement.scrollHeight - frame.contentWindow!.innerHeight;
+  });
+  expect(spare).toBe(0);
 });
 
 test("G14–G15 · nhập thành lật quân góc và hiện đích bắt qua đường", async ({

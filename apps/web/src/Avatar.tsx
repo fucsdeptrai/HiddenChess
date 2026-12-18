@@ -7,8 +7,15 @@ export const avatars = {
   wolf: ["Sói", "🐺"],
 } as const;
 
+export function isProfileImage(id: string) {
+  return (
+    id.startsWith("data:image/jpeg;base64,") ||
+    /^(?:https:\/\/[^/]+|\/api)\/profile-images\/[a-f0-9-]{36}\.jpg$/.test(id)
+  );
+}
+
 export function Avatar({ id }: { id: string }) {
-  if (id.startsWith("data:image/jpeg;base64,"))
+  if (isProfileImage(id))
     return (
       <img
         className="avatar-photo"
@@ -25,7 +32,10 @@ export function Avatar({ id }: { id: string }) {
   );
 }
 
-export async function prepareAvatar(file: File) {
+export async function prepareProfilePhoto(
+  file: File,
+  kind: "avatar" | "background",
+) {
   if (
     !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
     file.size > 5 * 1024 * 1024
@@ -37,27 +47,24 @@ export async function prepareAvatar(file: File) {
     await image.decode();
     const width = image.naturalWidth;
     const height = image.naturalHeight;
-    const side = Math.min(width, height);
+    const background = kind === "background";
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 80;
+    canvas.width = background ? 960 : 80;
+    canvas.height = background ? 320 : 80;
+    const scale = Math.max(canvas.width / width, canvas.height / height);
     const ctx = canvas.getContext("2d")!;
     ctx.fillStyle = "#353641";
-    ctx.fillRect(0, 0, 80, 80);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(
       image,
-      (width - side) / 2,
-      (height - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      80,
-      80,
+      (canvas.width - width * scale) / 2,
+      (canvas.height - height * scale) / 2,
+      width * scale,
+      height * scale,
     );
-    // Leave room for the other profile fields in the 8192-byte request.
-    for (const quality of [0.85, 0.65, 0.45]) {
+    for (const quality of [0.85, 0.65, 0.45, 0.25]) {
       const photo = canvas.toDataURL("image/jpeg", quality);
-      if (photo.length <= 7400) return photo;
+      if (photo.length <= (background ? 120000 : 7400)) return photo;
     }
     throw new Error();
   } catch {

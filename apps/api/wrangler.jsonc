@@ -23,6 +23,7 @@
       "new_sqlite_classes": ["RoomDO"],
     },
   ],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "hiddenchess-local" }],
   "d1_databases": [
     {
       "binding": "DB",
@@ -59,6 +60,7 @@
           "new_sqlite_classes": ["RoomDO"],
         },
       ],
+      "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "hiddenchess" }],
       "d1_databases": [
         {
           "binding": "DB",
@@ -70,6 +72,7 @@
       "vars": {
         "RANKED_ENABLED": "false",
         "LOCAL_TEST_AUTH": "false",
+        "PHOTO_ORIGIN": "https://pub-f60cb11157ea4ddb9aa6c913bca3a406.r2.dev",
         "APP_ORIGIN": "https://hidden-chess-staging.nbkfucs.workers.dev",
         "ONLINE_ENABLED": "true",
         "CHAT_ENABLED": "false",

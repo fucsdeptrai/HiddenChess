@@ -101,7 +101,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
   </style>
 </head>
 <body class="bg-surface text-on-surface font-body antialiased overflow-x-hidden">
-  <div class="min-h-[1024px] flex flex-col md:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="min-h-screen flex flex-col md:flex-row">
 
     <!-- Mobile Compact Brand Header (< 768px) -->
     <header class="md:hidden sticky top-0 z-30 bg-surface border-b border-outline-variant px-md py-sm flex items-center justify-between gap-sm">
@@ -225,17 +225,17 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <div class="flex flex-col gap-sm">
                     <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Thời gian</span>
                     <div role="radiogroup" aria-label="Thời gian" class="grid grid-cols-3 gap-sm">
-                      <button type="button" role="radio" aria-checked="false" data-time-btn="3" class="min-h-[64px] px-xs py-sm rounded bg-surface text-on-surface-variant border border-outline-variant hover:border-outline hover:bg-surface-container-high hover:text-on-surface font-label text-label-md tabular-nums flex flex-col items-center justify-center transition-colors duration-state-change ease-state-change">
+                      <button type="button" role="radio" aria-checked="false" data-time-btn="3" aria-label="3 phút, Siêu chớp" title="3 phút · Siêu chớp" class="min-h-[64px] px-xs py-sm rounded bg-surface text-on-surface-variant border border-outline-variant hover:border-outline hover:bg-surface-container-high hover:text-on-surface font-label text-label-md tabular-nums flex flex-col items-center justify-center gap-xs transition-colors duration-state-change ease-state-change">
                         <span data-design-text-token="label-lg" class="font-label text-label-lg whitespace-nowrap">3 phút</span>
-                        <span data-design-text-token="label-sm" class="font-label text-label-sm whitespace-nowrap">Siêu chớp</span>
+                        <span class="material-symbols-outlined text-[20px]" style="color:#F5D55D" aria-hidden="true">rocket_launch</span>
                       </button>
-                      <button type="button" role="radio" aria-checked="true" data-time-btn="5" class="min-h-[64px] px-xs py-sm rounded bg-primary-container text-primary border-2 border-primary font-label text-label-lg tabular-nums flex flex-col items-center justify-center transition-colors duration-state-change ease-state-change">
+                      <button type="button" role="radio" aria-checked="true" data-time-btn="5" aria-label="5 phút, Cờ chớp" title="5 phút · Cờ chớp" class="min-h-[64px] px-xs py-sm rounded bg-primary-container text-primary border-2 border-primary font-label text-label-lg tabular-nums flex flex-col items-center justify-center gap-xs transition-colors duration-state-change ease-state-change">
                         <span data-design-text-token="label-lg" class="font-label text-label-lg whitespace-nowrap">5 phút</span>
-                        <span data-design-text-token="label-sm" class="font-label text-label-sm whitespace-nowrap">Cờ chớp</span>
+                        <span class="material-symbols-outlined text-[20px]" style="color:#F5D55D" aria-hidden="true">bolt</span>
                       </button>
-                      <button type="button" role="radio" aria-checked="false" data-time-btn="10" class="min-h-[64px] px-xs py-sm rounded bg-surface text-on-surface-variant border border-outline-variant hover:border-outline hover:bg-surface-container-high hover:text-on-surface font-label text-label-md tabular-nums flex flex-col items-center justify-center transition-colors duration-state-change ease-state-change">
+                      <button type="button" role="radio" aria-checked="false" data-time-btn="10" aria-label="10 phút, Cờ nhanh" title="10 phút · Cờ nhanh" class="min-h-[64px] px-xs py-sm rounded bg-surface text-on-surface-variant border border-outline-variant hover:border-outline hover:bg-surface-container-high hover:text-on-surface font-label text-label-md tabular-nums flex flex-col items-center justify-center gap-xs transition-colors duration-state-change ease-state-change">
                         <span data-design-text-token="label-lg" class="font-label text-label-lg whitespace-nowrap">10 phút</span>
-                        <span data-design-text-token="label-sm" class="font-label text-label-sm whitespace-nowrap">Cờ nhanh</span>
+                        <span class="material-symbols-outlined text-[20px] text-success" aria-hidden="true">timer</span>
                       </button>
                     </div>
                   </div>
@@ -405,19 +405,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <ul class="grid grid-cols-3 gap-xs">
         <li>
           <a href="#choi" aria-current="page" class="min-h-[48px] rounded bg-primary-container text-primary flex flex-col items-center justify-center gap-xs py-xs font-label text-label-sm">
-            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">sports_esports</span>
+            <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">sports_esports</span>
             <span data-design-text-token="label-sm">Chơi</span>
           </a>
         </li>
         <li>
           <a href="../collection/Collection.html" class="min-h-[48px] rounded text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-xs py-xs font-label text-label-sm">
-            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">style</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">style</span>
             <span data-design-text-token="label-sm">Bộ sưu tập</span>
           </a>
         </li>
         <li>
           <a href="#ho-so" class="min-h-[48px] rounded text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-xs py-xs font-label text-label-sm">
-            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person</span>
             <span data-design-text-token="label-sm">Hồ sơ</span>
           </a>
         </li>

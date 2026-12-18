@@ -8,6 +8,19 @@ import {
 import type { Game, GameCommand, GameResult } from "@hidden-chess/engine/game";
 import type { Color, Position } from "@hidden-chess/engine";
 
+export type TimeControl = { minutes: number; increment: number };
+export const timePresets: readonly TimeControl[] = [
+  { minutes: 1, increment: 0 },
+  { minutes: 1, increment: 2 },
+  { minutes: 2, increment: 1 },
+  { minutes: 3, increment: 0 },
+  { minutes: 3, increment: 2 },
+  { minutes: 5, increment: 0 },
+  { minutes: 10, increment: 0 },
+  { minutes: 10, increment: 15 },
+  { minutes: 30, increment: 0 },
+];
+
 export type Mode = "local" | "bot" | "friendly" | "ranked";
 export type Offer = {
   id: string;

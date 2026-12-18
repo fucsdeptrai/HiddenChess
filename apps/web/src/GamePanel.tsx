@@ -113,6 +113,57 @@ export type GameAudio = {
   enable: () => void;
   play: (previous: View | null, next: View) => void;
 };
+
+function RotateBoardIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 12a9 9 0 0 1 15.5-6.3L21 8" />
+      <path d="M21 3v5h-5" />
+      <path d="M21 12a9 9 0 0 1-15.5 6.3L3 16" />
+      <path d="M3 21v-5h5" />
+    </svg>
+  );
+}
+
+function SoundIcon({ muted }: { muted: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 9h3l4-4v14l-4-4H4z" />
+      {muted ? (
+        <>
+          <path d="M15 9l5 6" />
+          <path d="M20 9l-5 6" />
+        </>
+      ) : (
+        <>
+          <path d="M15.5 9.2a4 4 0 0 1 0 5.6" />
+          <path d="M18.5 6.5a8 8 0 0 1 0 11" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function RecordNav({
   current,
   total,
@@ -155,22 +206,30 @@ export function RecordNav({
           ☰
         </summary>
         <div className="actions">
-          <button
-            onClick={(event) => {
-              event.currentTarget.closest("details")?.removeAttribute("open");
-              flip();
-            }}
-          >
-            Xoay bàn
-          </button>
-          <button
-            onClick={(event) => {
-              event.currentTarget.closest("details")?.removeAttribute("open");
-              sound.toggle();
-            }}
-          >
-            {sound.muted ? "Bật âm" : "Tắt âm"}
-          </button>
+          <div className="record-nav-tools">
+            <button
+              type="button"
+              aria-label="Xoay bàn"
+              title="Xoay bàn"
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                flip();
+              }}
+            >
+              <RotateBoardIcon />
+            </button>
+            <button
+              type="button"
+              aria-label={sound.muted ? "Bật âm" : "Tắt âm"}
+              title={sound.muted ? "Bật âm" : "Tắt âm"}
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                sound.toggle();
+              }}
+            >
+              <SoundIcon muted={sound.muted} />
+            </button>
+          </div>
           {children}
         </div>
       </details>

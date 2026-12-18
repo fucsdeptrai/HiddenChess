@@ -9,8 +9,9 @@ import {
   expire,
   matchView,
   reduceMatch,
+  timePresets,
 } from "@hidden-chess/match";
-import type { Envelope, Match } from "@hidden-chess/match";
+import type { Envelope, Match, TimeControl } from "@hidden-chess/match";
 import { activeSession } from "./auth";
 import { prepareRanked, settle } from "./results";
 import type { ResultTask, Seat } from "./results";
@@ -19,15 +20,22 @@ import type { Actor, Env } from "./types";
 
 const id = z.string().min(1).max(80);
 const modes = z.enum(["friendly", "ranked"]);
-const minutes = z.union([z.literal(3), z.literal(5), z.literal(10)]);
+const timeFields = { minutes: z.number(), increment: z.number().default(0) };
+function validTime({ minutes, increment }: TimeControl) {
+  return timePresets.some(
+    (preset) => preset.minutes === minutes && preset.increment === increment,
+  );
+}
+export const timeConfig = z.strictObject(timeFields).refine(validTime);
 const rev = z.number().int().nonnegative();
 const coordinate = z
   .string()
   .length(2)
   .regex(/^[a-h][1-8]$/);
 export const roomConfig = z
-  .object({ minutes, mode: modes, requestId: id })
-  .strict();
+  .object({ ...timeFields, mode: modes, requestId: id })
+  .strict()
+  .refine(validTime);
 const parsedCommand = z.discriminatedUnion("type", [
   z
     .object({ type: z.literal("move"), from: coordinate, to: coordinate })
@@ -63,11 +71,12 @@ const incoming = z.discriminatedUnion("type", [
     .object({
       v: z.literal(1),
       type: z.literal("configure"),
-      minutes,
+      ...timeFields,
       mode: modes,
       revision: rev,
     })
-    .strict(),
+    .strict()
+    .refine(validTime),
   z.object({ v: z.literal(1), type: z.literal("leave") }).strict(),
   z
     .object({
@@ -144,7 +153,8 @@ type Lobby = {
   owner: Seat;
   guest: Seat | null;
   ready: string[];
-  minutes: 3 | 5 | 10;
+  minutes: number;
+  increment?: number;
   mode: z.infer<typeof modes>;
   expires: number;
   revision: number;
@@ -256,6 +266,7 @@ export class RoomDO extends DurableObject<Env> {
         guestReady: !!lobby.guest && lobby.ready.includes(lobby.guest.ref),
         isOwner: lobby.owner.ref === actor.ref,
         minutes: lobby.minutes,
+        increment: lobby.increment ?? 0,
         mode: lobby.mode,
         revision: lobby.revision,
         closed: !!lobby.closed,
@@ -314,6 +325,7 @@ export class RoomDO extends DurableObject<Env> {
       {
         gameId: origin.gameId,
         initialMs: lobby.minutes * 60000,
+        incrementMs: (lobby.increment ?? 0) * 1000,
         mode: room.botRef ? "bot" : "friendly",
         players: { w: seats.w.name, b: seats.b.name },
       },
@@ -338,7 +350,7 @@ export class RoomDO extends DurableObject<Env> {
     return undefined;
   }
 
-  private async quickQueue(actor: Actor, duration: z.infer<typeof minutes>) {
+  private async quickQueue(actor: Actor, duration: z.infer<typeof timeConfig>) {
     const waiting = await this.ctx.storage.get<QueueEntry>("waiting");
     if (waiting && waiting.until > Date.now()) {
       const isOwner = waiting.ref === actor.ref;
@@ -364,7 +376,7 @@ export class RoomDO extends DurableObject<Env> {
     const created = await roomCall(this.env, roomId, "/init", actor, {
       id: roomId,
       code: "",
-      minutes: duration,
+      ...duration,
       mode: "friendly",
       quickAt: until,
       expires: until + 60000,
@@ -525,7 +537,7 @@ export class RoomDO extends DurableObject<Env> {
       ) as Actor | null;
       if (!actor) return fail("Cần phiên hợp lệ.", 401);
       if (url.pathname === "/quick-queue") {
-        const duration = minutes.safeParse(await request.json());
+        const duration = timeConfig.safeParse(await request.json());
         return duration.success
           ? this.quickQueue(actor, duration.data)
           : fail("Thời gian không hợp lệ.");
@@ -541,7 +553,13 @@ export class RoomDO extends DurableObject<Env> {
           await request.json<
             Pick<
               Lobby,
-              "id" | "code" | "minutes" | "mode" | "expires" | "quickAt"
+              | "id"
+              | "code"
+              | "minutes"
+              | "increment"
+              | "mode"
+              | "expires"
+              | "quickAt"
             >
           >();
         room = {
@@ -722,6 +740,7 @@ export class RoomDO extends DurableObject<Env> {
           )
             return reject("Xếp hạng cần hai tài khoản.", room);
           lobby.minutes = message.minutes;
+          lobby.increment = message.increment;
           lobby.mode = message.mode;
           lobby.ready = [];
         } else {
@@ -737,6 +756,7 @@ export class RoomDO extends DurableObject<Env> {
               {
                 gameId: origin.gameId,
                 initialMs: lobby.minutes * 60000,
+                incrementMs: (lobby.increment ?? 0) * 1000,
                 mode: lobby.mode,
                 players: { w: seats.w.name, b: seats.b.name },
               },

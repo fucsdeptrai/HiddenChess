@@ -1,4 +1,5 @@
-import { Avatar, avatars, prepareAvatar } from "./Avatar";
+import { ProfileHistory } from "./ProfileHistory";
+import { Avatar, avatars, isProfileImage, prepareProfilePhoto } from "./Avatar";
 import { useEffect, useState } from "react";
 import { PieceImage } from "./Board";
 import { api } from "./remote";
@@ -46,15 +47,9 @@ export function Account({
   const [backgroundId, setBackground] = useState(
     profile?.background_id ?? "charcoal",
   );
-  const [games, setGames] = useState<
-    { id: string; mode: string; outcome: string; reason: string }[]
-  >([]);
   useEffect(() => {
     void api<Options>("/api/auth/options")
       .then(setOptions)
-      .catch(() => undefined);
-    void api<typeof games>("/api/me/games")
-      .then(setGames)
       .catch(() => undefined);
   }, []);
   function refresh() {
@@ -120,33 +115,83 @@ export function Account({
         )}
       </section>
     );
+  const custom = isProfileImage(backgroundId);
+  const upload = (kind: "avatar" | "background") => (
+    <label className="avatar-upload">
+      {kind === "avatar" ? "Tải ảnh lên" : "Tải ảnh nền lên"}
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          setProcessing(true);
+          run(async () => {
+            try {
+              const photo = await prepareProfilePhoto(file, kind);
+              if (kind === "avatar") setAvatar(photo);
+              else setBackground(photo);
+            } finally {
+              setProcessing(false);
+            }
+          });
+        }}
+      />
+    </label>
+  );
   return (
-    <section className="panel">
-      <h2>Hồ sơ</h2>
+    <section className="profile-page">
+      <h1>Hồ sơ</h1>
       {profile && !profile.guest ? (
         <>
-          <p className="profile-name">
+          <div
+            className="panel profile-name"
+            style={
+              custom
+                ? {
+                    background: `linear-gradient(90deg, #12121cec 0%, #12121cbf 55%, #12121c55), url("${backgroundId}") center / cover`,
+                    color: "#fff",
+                  }
+                : undefined
+            }
+          >
             <Avatar id={avatarId} />
-            <strong>{profile.display_name}</strong>
-          </p>
-          <p>
-            Elo {profile.rating} · Cao nhất {profile.peak_rating}
-          </p>
+            <div>
+              <strong>{profile.display_name}</strong>
+              <p>
+                Elo {profile.rating} · Cao nhất {profile.peak_rating}
+              </p>
+              <a href="#profile-settings">Chỉnh sửa hồ sơ</a>
+            </div>
+          </div>
+          <ProfileHistory profile={profile} />
           <form
-            className="setup"
+            id="profile-settings"
+            className="panel setup"
             onSubmit={(event) => {
               event.preventDefault();
-              run(async () =>
-                change(
-                  await api<Profile>(
-                    "/api/me",
-                    { displayName, avatarId, backgroundId },
-                    "PATCH",
-                  ),
-                ),
-              );
+              run(async () => {
+                const next = await api<Profile>(
+                  "/api/me",
+                  {
+                    displayName,
+                    avatarId:
+                      avatarId === profile.avatar_id ? undefined : avatarId,
+                    backgroundId:
+                      backgroundId === profile.background_id
+                        ? undefined
+                        : backgroundId,
+                  },
+                  "PATCH",
+                );
+                change(next);
+                setAvatar(next.avatar_id);
+                setBackground(next.background_id);
+              });
             }}
           >
+            <h3>Chỉnh sửa hồ sơ</h3>
             <label>
               Tên hiển thị{" "}
               <input
@@ -158,26 +203,10 @@ export function Account({
             </label>
             <fieldset className="avatar-picker" disabled={processing}>
               <legend>Ảnh đại diện</legend>
-              <label className="avatar-upload">
-                {processing ? "Đang xử lý…" : "Tải ảnh lên"}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (!file) return;
-                    setProcessing(true);
-                    run(async () => {
-                      try {
-                        setAvatar(await prepareAvatar(file));
-                      } finally {
-                        setProcessing(false);
-                      }
-                    });
-                  }}
-                />
-              </label>
+              <span className="avatar-preview" aria-hidden="true">
+                <Avatar id={avatarId} />
+              </span>
+              {upload("avatar")}
               {Object.entries(avatars).map(([key, [name, icon]]) => (
                 <button
                   key={key}
@@ -197,19 +226,40 @@ export function Account({
                 bảng xếp hạng sau khi lưu.
               </small>
             </fieldset>
-            <label>
-              Nền{" "}
+            <fieldset className="avatar-picker" disabled={processing}>
+              <legend>Ảnh nền hồ sơ</legend>
+              {custom && (
+                <img
+                  src={backgroundId}
+                  alt="Xem trước ảnh nền"
+                  style={{ width: "100%", borderRadius: 8 }}
+                />
+              )}
+              {upload("background")}
               <select
-                value={backgroundId}
-                onChange={(event) => setBackground(event.target.value)}
+                aria-label="Nền"
+                value={custom ? "custom" : backgroundId}
+                onChange={(event) => {
+                  setBackground(event.target.value);
+                  setError("");
+                }}
               >
+                {custom && (
+                  <option value="custom" disabled>
+                    Ảnh cá nhân
+                  </option>
+                )}
                 {Object.entries(backgrounds).map(([key, name]) => (
                   <option key={key} value={key}>
                     {name}
                   </option>
                 ))}
               </select>
-            </label>
+              <small>
+                JPG, PNG hoặc WebP tối đa 5 MB. Ảnh có liên kết công khai và
+                được cắt giữa theo tỉ lệ 3:1. Chọn màu để bỏ ảnh nền.
+              </small>
+            </fieldset>
             <div className="actions">
               <button className="primary" disabled={processing}>
                 Lưu hồ sơ
@@ -221,7 +271,6 @@ export function Account({
                     await api("/api/auth/logout", {});
                     sessionStorage.removeItem("hidden-chess-room");
                     change(null);
-                    setGames([]);
                   })
                 }
               >
@@ -229,64 +278,55 @@ export function Account({
               </button>
             </div>
           </form>
-          {games.length > 0 && (
-            <ul>
-              {games.map((game) => (
-                <li key={game.id}>
-                  {game.mode === "ranked" ? "Xếp hạng" : "Giao hữu"} ·{" "}
-                  {game.outcome === "draw"
-                    ? "Hòa"
-                    : game.outcome === "w"
-                      ? "Trắng thắng"
-                      : "Đen thắng"}
-                </li>
-              ))}
-            </ul>
-          )}
         </>
       ) : (
-        <div className="actions">
-          {options?.google && (
+        <div className="panel">
+          <p>
+            Đăng nhập để đổi ảnh đại diện, xem biến động Elo và lịch sử ván đấu.
+          </p>
+          <div className="actions">
+            {options?.google && (
+              <button
+                onClick={() =>
+                  run(async () => {
+                    const callbackURL =
+                      sessionStorage.getItem("hidden-chess-invite") ||
+                      "/?view=account";
+                    const result = await api<{ url?: string }>(
+                      "/api/auth/sign-in/social",
+                      { provider: "google", callbackURL },
+                    );
+                    if (result.url) location.assign(result.url);
+                  })
+                }
+              >
+                Đăng nhập Google
+              </button>
+            )}
+            {options?.testAccounts.map(({ id, name }) => (
+              <button
+                key={id}
+                onClick={() =>
+                  run(async () => {
+                    await api("/api/auth/test", { id });
+                    await refresh();
+                  })
+                }
+              >
+                Thử với {name}
+              </button>
+            ))}
             <button
               onClick={() =>
                 run(async () => {
-                  const callbackURL =
-                    sessionStorage.getItem("hidden-chess-invite") ||
-                    "/?view=account";
-                  const result = await api<{ url?: string }>(
-                    "/api/auth/sign-in/social",
-                    { provider: "google", callbackURL },
-                  );
-                  if (result.url) location.assign(result.url);
-                })
-              }
-            >
-              Đăng nhập Google
-            </button>
-          )}
-          {options?.testAccounts.map(({ id, name }) => (
-            <button
-              key={id}
-              onClick={() =>
-                run(async () => {
-                  await api("/api/auth/test", { id });
+                  await api("/api/guest", {});
                   await refresh();
                 })
               }
             >
-              Thử với {name}
+              Tiếp tục với tư cách khách
             </button>
-          ))}
-          <button
-            onClick={() =>
-              run(async () => {
-                await api("/api/guest", {});
-                await refresh();
-              })
-            }
-          >
-            Tiếp tục với tư cách khách
-          </button>
+          </div>
         </div>
       )}
       {error && (

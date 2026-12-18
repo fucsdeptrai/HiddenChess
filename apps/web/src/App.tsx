@@ -1,3 +1,4 @@
+import { Navigation } from "./Navigation";
 import { Player, GameStatus, RecordNav } from "./GamePanel";
 import { StitchCollection, StitchGame, StitchHome } from "./stitch/Stitch";
 import type { RoomIntent } from "./stitch/Stitch";
@@ -10,6 +11,7 @@ import {
   createMatch,
   matchView,
   reduceMatch,
+  timePresets,
 } from "@hidden-chess/match";
 import type { Envelope } from "@hidden-chess/match";
 import { Account } from "./Account";
@@ -35,15 +37,6 @@ const initialView = matchView(
     0,
   ),
 );
-const timePresets = [
-  { minutes: 3, increment: 0 },
-  { minutes: 3, increment: 2 },
-  { minutes: 5, increment: 0 },
-  { minutes: 5, increment: 3 },
-  { minutes: 10, increment: 0 },
-  { minutes: 10, increment: 5 },
-] as const;
-
 function RobotIcon() {
   return (
     <svg
@@ -77,7 +70,6 @@ export function App() {
     | "home"
     | "setup"
     | "play"
-    | "pieces"
     | "rules"
     | "online"
     | "account"
@@ -103,9 +95,10 @@ export function App() {
   const [roomIntent, setRoomIntent] = useState<RoomIntent>();
   const [profile, setProfile] = useState<Profile | null>(null);
   useEffect(() => {
-    void api<Profile>("/api/me")
-      .then(setProfile)
-      .catch(() => undefined);
+    if (new URLSearchParams(location.search).get("view") !== "account")
+      void api<Profile>("/api/me")
+        .then(setProfile)
+        .catch(() => undefined);
     if (location.pathname === "/join")
       sessionStorage.setItem(
         "hidden-chess-invite",
@@ -113,7 +106,7 @@ export function App() {
       );
   }, []);
   useEffect(() => {
-    if (page !== "collection") return;
+    if (page !== "collection" && page !== "account") return;
     let active = true;
     void api<Profile>("/api/me")
       .then((next) => {
@@ -497,8 +490,8 @@ export function App() {
                 return;
               setHuman("w");
               setMode(value);
-              setMinutes(duration);
-              setIncrement(0);
+              setMinutes(duration.minutes);
+              setIncrement(duration.increment);
               setPage("setup");
             }}
             room={(intent) => {
@@ -637,7 +630,13 @@ export function App() {
                     <strong>
                       {preset.minutes} + {preset.increment}
                     </strong>
-                    <small>{preset.minutes} phút</small>
+                    <small>
+                      {preset.minutes < 3
+                        ? "Siêu chớp"
+                        : preset.minutes < 10
+                          ? "Chớp"
+                          : "Nhanh"}
+                    </small>
                   </span>
                 </label>
               ))}
@@ -679,43 +678,13 @@ export function App() {
   return (
     <main
       className={page === "play" ? "stitch-game-shell" : "shell"}
-      data-background={profile?.background_id}
+      data-background={
+        profile?.background_id?.startsWith("data:")
+          ? undefined
+          : profile?.background_id
+      }
     >
-      {page !== "play" && (
-        <header className="studio-sidebar">
-          <h1 className="studio-brand">
-            <PieceImage color="w" kind="A" size={36} />
-            <span>Cờ vua úp</span>
-          </h1>
-          <nav aria-label="Điều hướng">
-            {(
-              [
-                ["home", "♟", "Chơi"],
-                ["leaderboard", "♛", "Bảng xếp hạng"],
-                ["play", "▦", "Bàn chơi"],
-                ["online", "↗", "Bàn mời"],
-                ["collection", "◇", "Bộ sưu tập"],
-                ["account", "◉", "Hồ sơ"],
-                ["pieces", "♞", "Bộ quân"],
-                ["rules", "▤", "Luật"],
-              ] as const
-            ).map(([target, icon, label]) => (
-              <button
-                key={target}
-                type="button"
-                aria-current={page === target ? "page" : undefined}
-                title={label}
-                onClick={() => setPage(target)}
-              >
-                <span aria-hidden="true" className="studio-icon">
-                  {icon}
-                </span>
-                <span>{label}</span>
-              </button>
-            ))}
-          </nav>
-        </header>
-      )}
+      {page !== "play" && <Navigation page={page} navigate={setPage} />}
       <div className={page === "play" ? undefined : "studio-content"}>
         {page === "online" && (
           <Online
@@ -749,35 +718,33 @@ export function App() {
               Chiếu hết hoặc làm đối phương hết giờ để thắng. Hai bên có thể
               đồng ý hòa hoặc hoàn đúng một nửa nước.
             </p>
-          </section>
-        )}
-        {page === "pieces" && (
-          <section className="panel">
-            <h2>Bộ quân Joker</h2>
-            {[32, 44, 64].map((size) => (
-              <div
-                className="gallery-row"
-                key={size}
-                aria-label={`Cỡ ${size} pixel`}
-              >
-                {(["w", "b"] as const).flatMap((color) =>
-                  (
-                    [
-                      "A",
-                      ...(Object.keys(names) as (keyof typeof names)[]),
-                    ] as const
-                  ).map((kind) => (
-                    <span
-                      key={color + kind}
-                      aria-label={`${kind === "A" ? "Joker" : names[kind]} ${colorName(color)}`}
-                      role="img"
-                    >
-                      <PieceImage color={color} kind={kind} size={size} />
-                    </span>
-                  )),
-                )}
-              </div>
-            ))}
+            <details>
+              <summary>Bộ quân Joker</summary>
+              {[32, 44, 64].map((size) => (
+                <div
+                  className="gallery-row"
+                  key={size}
+                  aria-label={`Cỡ ${size} pixel`}
+                >
+                  {(["w", "b"] as const).flatMap((color) =>
+                    (
+                      [
+                        "A",
+                        ...(Object.keys(names) as (keyof typeof names)[]),
+                      ] as const
+                    ).map((kind) => (
+                      <span
+                        key={color + kind}
+                        aria-label={`${kind === "A" ? "Joker" : names[kind]} ${colorName(color)}`}
+                        role="img"
+                      >
+                        <PieceImage color={color} kind={kind} size={size} />
+                      </span>
+                    )),
+                  )}
+                </div>
+              ))}
+            </details>
           </section>
         )}
         {page === "play" && (

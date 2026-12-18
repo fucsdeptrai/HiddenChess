@@ -1,24 +1,27 @@
 import { z } from "zod";
 import { actorFor, authRoute, issueSession } from "./auth";
 import { leaderboard } from "./leaderboard";
-import { roomCall, roomConfig } from "./room";
+import { roomCall, roomConfig, timeConfig } from "./room";
 import { fail, json } from "./types";
 import type { Actor, Env } from "./types";
 import { unlockRules } from "./results";
 export { RoomDO } from "./room";
 
+const photoKey = /^profile-images\/[a-f0-9-]{36}\.jpg$/;
 const codeChars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const codeFormat = /^[A-HJ-NP-Z2-9]{6}$/;
-function isAvatarPhoto(value: string) {
+function isProfilePhoto(value: string, background: boolean) {
+  const width = background ? 960 : 80;
+  const height = background ? 320 : 80;
   if (
-    value.length > 7400 ||
+    value.length > (background ? 120000 : 7400) ||
     !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value)
   )
     return false;
   try {
     const bytes = atob(value.slice("data:image/jpeg;base64,".length));
     if (!bytes.endsWith("\xff\xd9")) return false;
-    // Check the JPEG frame dimensions before accepting a public thumbnail.
+    // Check the JPEG frame dimensions before accepting a profile image.
     for (let i = 2; i + 9 < bytes.length && bytes.charCodeAt(i) === 255;) {
       const marker = bytes.charCodeAt(i + 1);
       const size = bytes.charCodeAt(i + 2) * 256 + bytes.charCodeAt(i + 3);
@@ -26,7 +29,14 @@ function isAvatarPhoto(value: string) {
       if (marker === 0xc0 || marker === 0xc2)
         return (
           size >= 11 &&
-          bytes.slice(i + 4, i + 9) === "\x08\x00P\x00P" &&
+          bytes.slice(i + 4, i + 9) ===
+            String.fromCharCode(
+              8,
+              height >> 8,
+              height & 255,
+              width >> 8,
+              width & 255,
+            ) &&
           bytes.includes("\xff\xda", i + 2 + size)
         );
       i += 2 + size;
@@ -42,8 +52,10 @@ const configurations = z
     displayName: z.string().trim().min(1).max(32),
     avatarId: z
       .enum(["fox", "cat", "owl", "hare", "bear", "wolf"])
-      .or(z.string().refine(isAvatarPhoto)),
-    backgroundId: z.enum(["charcoal", "midnight", "gray"]),
+      .or(z.string().refine((value) => isProfilePhoto(value, false))),
+    backgroundId: z
+      .enum(["charcoal", "midnight", "gray"])
+      .or(z.string().refine((value) => isProfilePhoto(value, true))),
     skinId: z.enum(["A", "B", "C", "D", "E", "F"]),
   })
   .partial()
@@ -135,6 +147,7 @@ async function createRoom(env: Env, actor: Actor, request: Request) {
     id: row.room_id,
     code: row.invite_code,
     minutes: input.data.minutes,
+    increment: input.data.increment,
     mode: input.data.mode,
     expires: row.expires_at,
   });
@@ -170,17 +183,64 @@ async function me(env: Env, actor: Actor, request: Request) {
         .first())
     )
       return fail("Bộ quân chưa mở khóa.", 403);
-    await env.DB.prepare(
-      "UPDATE profiles SET display_name=coalesce(?,display_name),avatar_id=coalesce(?,avatar_id),background_id=coalesce(?,background_id),skin_id=coalesce(?,skin_id),version=version+1 WHERE user_id=?",
+    const photos = env.PHOTOS;
+    const origin = env.PHOTO_ORIGIN ?? "/api";
+    const uploads: string[] = [];
+    async function store(value?: string) {
+      if (!value?.startsWith("data:") || !photos) return value ?? null;
+      const key = `profile-images/${crypto.randomUUID()}.jpg`;
+      const bytes = Uint8Array.from(atob(value.split(",")[1]!), (c) =>
+        c.charCodeAt(0),
+      );
+      await photos.put(key, bytes, {
+        httpMetadata: { contentType: "image/jpeg" },
+      });
+      uploads.push(key);
+      return `${origin}/${key}`;
+    }
+    if (
+      photos &&
+      [avatarId, backgroundId].some((v) => v?.startsWith("data:")) &&
+      !(await bounded(env, request, "photo", 20))
     )
-      .bind(
-        displayName ?? null,
-        avatarId ?? null,
-        backgroundId ?? null,
-        skinId ?? null,
-        userId,
+      return fail("Thử tải ảnh lại sau một phút.", 429);
+    const previous = await env.DB.prepare(
+      "SELECT avatar_id,background_id,version FROM profiles WHERE user_id=?",
+    )
+      .bind(userId)
+      .first<{ avatar_id: string; background_id: string; version: number }>();
+    if (!previous) return fail("Không tìm thấy hồ sơ.", 404);
+    let updated;
+    try {
+      updated = await env.DB.prepare(
+        "UPDATE profiles SET display_name=coalesce(?,display_name),avatar_id=coalesce(?,avatar_id),background_id=coalesce(?,background_id),skin_id=coalesce(?,skin_id),version=version+1 WHERE user_id=? AND version=?",
       )
-      .run();
+        .bind(
+          displayName ?? null,
+          await store(avatarId),
+          await store(backgroundId),
+          skinId ?? null,
+          userId,
+          previous.version,
+        )
+        .run();
+    } catch {
+      if (uploads.length) await photos?.delete(uploads).catch(() => {});
+      return fail("Không lưu được hồ sơ. Hãy thử lại.", 503);
+    }
+    if (!updated.meta.changes) {
+      if (uploads.length) await photos?.delete(uploads).catch(() => {});
+      return fail("Hồ sơ vừa thay đổi. Hãy tải lại trang.", 409);
+    }
+    const obsolete = [
+      avatarId && previous.avatar_id,
+      backgroundId && previous.background_id,
+    ].flatMap((url) => {
+      if (!url?.startsWith(origin + "/")) return [];
+      const key = url.slice(origin.length + 1);
+      return photoKey.test(key) ? [key] : [];
+    });
+    if (obsolete.length) await photos?.delete(obsolete).catch(() => {});
   }
   const profile = await env.DB.prepare(
     "SELECT display_name,avatar_id,background_id,skin_id,rating,peak_rating,games_count,wins FROM profiles WHERE user_id=?",
@@ -206,6 +266,21 @@ export default {
     const path = url.pathname;
     if (!path.startsWith("/api/") && !path.startsWith("/ws/"))
       return env.ASSETS.fetch(request);
+    if (
+      request.method === "GET" &&
+      !env.PHOTO_ORIGIN &&
+      path.startsWith("/api/profile-images/")
+    ) {
+      const key = path.slice(5);
+      const file = photoKey.test(key) && (await env.PHOTOS?.get(key));
+      if (!file) return fail("Không tìm thấy ảnh.", 404);
+      return new Response(file.body, {
+        headers: {
+          "content-type": "image/jpeg",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    }
     if (path === "/api/health" && request.method === "GET")
       return json({ ok: true });
     const upgrade = request.headers.get("upgrade");
@@ -217,7 +292,8 @@ export default {
       return fail("Nguồn yêu cầu không hợp lệ.", 403);
     if (
       request.method !== "GET" &&
-      Number(request.headers.get("content-length") ?? 0) > 8192
+      Number(request.headers.get("content-length") ?? 0) >
+        (path === "/api/me" && request.method === "PATCH" ? 128192 : 8192)
     )
       return fail("Yêu cầu quá dài.", 413);
     if (path.startsWith("/api/auth/")) {
@@ -261,19 +337,16 @@ export default {
       return roomCall(env, input.data.roomId, "/quick-cancel", actor, {});
     }
     if (path === "/api/quick-match" && request.method === "POST") {
-      const input = z
-        .object({
-          minutes: z.union([z.literal(3), z.literal(5), z.literal(10)]),
-        })
-        .strict()
-        .safeParse(await request.json().catch(() => null));
+      const input = timeConfig.safeParse(
+        await request.json().catch(() => null),
+      );
       if (!input.success) return fail("Thời gian không hợp lệ.");
       if (!(await bounded(env, request, `quick:${actor.ref}`, 10)))
         return fail("Thử lại sau một phút.", 429);
-      const duration = input.data.minutes;
+      const duration = input.data;
       const room = await roomCall(
         env,
-        `quick-queue:${duration}`,
+        `quick-queue:${duration.minutes}+${duration.increment}`,
         "/quick-queue",
         actor,
         duration,
@@ -311,16 +384,53 @@ export default {
     const ws = path.match(/^\/ws\/rooms\/([0-9a-f-]{36})$/);
     if (ws && upgrade?.toLowerCase() === "websocket")
       return roomCall(env, ws[1], "/ws", actor, undefined, "websocket");
+    if (path === "/api/me/ratings" && request.method === "GET") {
+      if (!actor.userId) return json([]);
+      const ratings = await env.DB.prepare(
+        `SELECT started_at, ended_at, before_rating, after_rating
+         FROM rating_events JOIN games ON games.id = rating_events.game_id
+         WHERE user_id = ? ORDER BY ended_at, rating_events.rowid`,
+      )
+        .bind(actor.userId)
+        .all();
+      return json(ratings.results);
+    }
     if (path === "/api/me/games" && request.method === "GET") {
       const list = await env.DB.prepare(
-        "SELECT id,mode,ended_at,outcome,reason,ply,rating_status FROM games JOIN seats ON seats.game_id=games.id WHERE actor_ref=? AND ended_at<? ORDER BY ended_at DESC LIMIT 20",
-      )
+        `WITH mine AS (
+           SELECT games.id, mode, ended_at, outcome, reason, ply, rating_status,
+                  side, CASE side WHEN 'w' THEN black_ref ELSE white_ref END AS opponent,
+                  COUNT(*) OVER () AS total
+           FROM games JOIN seats ON seats.game_id = games.id
+           WHERE actor_ref = ? AND ended_at IS NOT NULL
+         ), page AS (
+           SELECT *, CASE WHEN opponent LIKE 'user:%' THEN substr(opponent,6)
+                          WHEN opponent LIKE 'test:%' THEN opponent END AS opponent_id
+           FROM mine WHERE ended_at < ? OR (ended_at = ? AND id < ?)
+           ORDER BY ended_at DESC, id DESC LIMIT 20
+         )
+         SELECT page.id, mode, ended_at, outcome, reason, ply, rating_status, side, total,
+                coalesce(p.display_name, bot.display_name, 'Khách') AS opponent_name,
+                p.avatar_id AS opponent_avatar, other.before_rating AS opponent_rating,
+                own.before_rating AS my_rating, own.delta
+         FROM page
+         LEFT JOIN profiles p ON p.user_id = page.opponent_id
+         LEFT JOIN bot_profiles bot ON page.opponent LIKE 'bot:%' AND bot.id = substr(page.opponent,5)
+         LEFT JOIN rating_events own ON own.game_id = page.id AND own.user_id = ?
+         LEFT JOIN rating_events other ON other.game_id = page.id AND other.user_id = page.opponent_id
+         ORDER BY ended_at DESC, page.id DESC`,
+      );
+      const cursor = Number(url.searchParams.get("cursor")) || Date.now() + 1;
+      const rows = await list
         .bind(
           actor.ref,
-          Number(url.searchParams.get("cursor")) || Date.now() + 1,
+          cursor,
+          cursor,
+          url.searchParams.get("before") ?? "",
+          actor.userId ?? null,
         )
         .all();
-      return json(list.results);
+      return json(rows.results);
     }
     const game = path.match(/^\/api\/games\/([0-9a-f-]{36})$/);
     if (game && request.method === "GET") {

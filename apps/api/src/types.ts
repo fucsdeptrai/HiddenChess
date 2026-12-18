@@ -2,6 +2,8 @@ import type { RoomDO } from "./room";
 
 export type Env = {
   DB: D1Database;
+  PHOTOS?: R2Bucket;
+  PHOTO_ORIGIN?: string;
   ROOMS: DurableObjectNamespace<RoomDO>;
   ASSETS: Fetcher;
   RANKED_ENABLED: string;

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("Bảng xếp hạng có 200 kỳ thủ ảo, Trấn Thành dẫn đầu", async ({ page }) => {
   await page.goto("/");
   const home = page.frameLocator('iframe[title="Sảnh Cờ vua úp"]');
-  await home.getByRole("link", { name: "Bảng xếp hạng", exact: true }).click();
+  await home.getByRole("button", { name: "Xếp hạng", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Bảng xếp hạng", exact: true }),
   ).toBeVisible();
@@ -42,7 +42,7 @@ test("Ảnh cá nhân được lưu và hiển thị trong cột kỳ thủ", as
 }, info) => {
   await page.goto("/?view=account");
   await page.getByRole("button", { name: "Thử với An", exact: true }).click();
-  const upload = page.locator("input[type=file]");
+  const upload = page.getByLabel("Tải ảnh lên", { exact: true });
   await expect(upload).toBeAttached();
   const invalid = await page.request.patch("/api/me", {
     headers: { origin: new URL(page.url()).origin },
@@ -97,4 +97,41 @@ test("Ảnh cá nhân được lưu và hiển thị trong cột kỳ thủ", as
   await expect(
     page.getByRole("button", { name: "Cáo", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Ảnh nền hồ sơ lưu và khôi phục màu", async ({ page }, info) => {
+  await page.goto("/?view=account");
+  await page.getByRole("button", { name: "Thử với Linh" }).click();
+  const cover = page.locator(".profile-name");
+  const preview = page.getByAltText("Xem trước ảnh nền");
+  await page.getByLabel("Tải ảnh nền lên").setInputFiles({
+    name: "cover.png",
+    mimeType: "image/png",
+    buffer: await cover.screenshot(),
+  });
+  await expect(preview).toHaveJSProperty("naturalWidth", 960);
+  async function save() {
+    const response = page.waitForResponse(
+      (r) => r.url().endsWith("/api/me") && r.request().method() === "PATCH",
+    );
+    await page.getByRole("button", { name: "Lưu hồ sơ" }).click();
+    expect((await response).ok()).toBe(true);
+    await page.reload();
+  }
+  await save();
+  await expect(cover).toHaveCSS("background-image", /profile-images/);
+  await expect(preview).toHaveJSProperty("naturalWidth", 960);
+  const src = await preview.getAttribute("src");
+  expect(src).toMatch(/^\/api\/profile-images\//);
+  await save();
+  await expect(preview).toHaveAttribute("src", src!);
+  if (process.env.HC_EVIDENCE)
+    await page.screenshot({
+      path: `docs/evidence/cover-${info.project.name}.png`,
+    });
+  await page.getByLabel("Nền", { exact: true }).selectOption("charcoal");
+  await save();
+  await expect(cover).toBeVisible();
+  await expect(preview).toHaveCount(0);
+  expect((await page.request.get(src!)).status()).toBe(404);
 });

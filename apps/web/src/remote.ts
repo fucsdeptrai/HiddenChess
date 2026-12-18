@@ -16,7 +16,8 @@ export type Snapshot = {
     ownerReady: boolean;
     guestReady: boolean;
     isOwner: boolean;
-    minutes: 3 | 5 | 10;
+    minutes: number;
+    increment: number;
     mode: "friendly" | "ranked";
     revision: number;
     closed: boolean;

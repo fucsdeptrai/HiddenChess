@@ -7,14 +7,18 @@ Bản 1.0 • Dựa trên MVP 0.3 và quyết định chọn Joker • Web tiế
 
 [Mở bản staging](https://hidden-chess-staging.nbkfucs.workers.dev/). Bản này mở ghép nhanh và bàn mời với tài khoản khách. Google OAuth, chat và đấu xếp hạng chưa bật. Xem [hướng dẫn triển khai](docs/release-runbook.md#staging-cloudflare).
 
-## Dùng trong 5 phút
+## Cấu trúc dự án
 
-1. Tạo thư mục dự án, giải nén để README.md, AGENTS.md, docs/ và design/ cùng cấp. Nếu đã có repo, đặt cả bộ vào thư mục kế hoạch riêng, giữ nguyên README và AGENTS hiện tại. Khi đó dẫn Codex tới đúng thư mục trong prompt.
-2. Mở thư mục dự án trong Codex. Dán đoạn dưới đây. Chưa cần tài khoản dịch vụ để lập trình phần chơi trên máy.
-3. Sau mỗi việc, kiểm tra bảng PROGRESS.md, xem diff và chơi thử bản vừa làm. Chọn prompt tiếp trong PROMPTS.md. Mỗi việc có điều kiện bắt đầu, đầu ra và cách kiểm tra riêng.
-4. Khi đổi luật, sửa docs/01 trước, ghi phiên bản và bổ sung ca kiểm thử. Đừng để một quyết định chỉ tồn tại trong lịch sử chat.
+- `apps/web/` chứa giao diện React. Các mẫu HTML trong `src/stitch/templates/` được nạp khi chạy ứng dụng.
+- `apps/api/` chứa Cloudflare Worker và cấu hình D1, R2, Durable Objects.
+- `packages/` chứa luật chơi, xử lý ván đấu và bot.
+- `migrations/` chứa các thay đổi D1 theo thứ tự áp dụng.
+- `tests/` chứa kiểm thử trình duyệt và dữ liệu thử. Kiểm thử đơn vị nằm cạnh mã nguồn.
+- `scripts/` chứa các lệnh hỗ trợ phát triển.
+- `design/` chứa ảnh tham khảo và [hướng dẫn thiết kế](design/design-system.md).
+- `docs/` chứa đặc tả, kế hoạch, hướng dẫn và bằng chứng kiểm thử trong `evidence/`.
 
-> Đọc AGENTS.md, README.md, PROGRESS.md và docs/05-backlog.md. Kiểm tra repo và các hướng dẫn hiện có. Triển khai T00, sau khi các kiểm tra đạt thì làm T01. Viết mã thực tế, chạy kiểm thử, sửa lỗi, cập nhật PROGRESS.md. Dừng sau T01, cho tôi biết cách chạy, bằng chứng kiểm thử, việc còn thiếu. Không triển khai lên mạng hay tạo dịch vụ trả phí.
+Giữ các file mẫu `.env.example`, `apps/api/.dev.vars.example` và `pnpm-lock.yaml` trong Git. Đặt biến riêng của Worker trong `apps/api/.dev.vars`. Dữ liệu D1 và R2 giả lập nằm trong `apps/api/.wrangler/` trên máy phát triển.
 
 ## Chạy bản local
 
@@ -48,7 +52,7 @@ pnpm build
 | Màn hình, Joker và các skin trông thế nào? | [02 · Thiết kế](docs/02-design.md) • [Mẫu mobile](design/mobile.png) • [Bộ quân](design/skins.png) |
 | Viết module, bot, đồng hồ thế nào? | [03 · Kiến trúc](docs/03-architecture.md) |
 | Server giao tiếp và lưu dữ liệu thế nào? | [04 · Online](docs/04-online.md) |
-| Làm việc gì tiếp theo? | [05 · Backlog](docs/05-backlog.md) • [Prompts](PROMPTS.md) • [Tiến độ](PROGRESS.md) |
+| Làm việc gì tiếp theo? | [05 · Backlog](docs/05-backlog.md) • [Prompts](docs/PROMPTS.md) • [Tiến độ](PROGRESS.md) |
 | Thử lỗi và nghiệm thu ra sao? | [06 · Kiểm thử](docs/06-tests.md) |
 | Tốn bao nhiêu, phát hành khi nào? | [07 · Chi phí và vận hành](docs/07-release.md) |
 

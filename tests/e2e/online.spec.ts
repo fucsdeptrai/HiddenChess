@@ -35,6 +35,36 @@ async function profile(page: Page, name: string) {
   await expect(page.getByText(/Elo \d+/)).toBeVisible();
 }
 
+test("Ghép nhanh tách 1+0 và 1+2, từ chối 1+15", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const other = await browser.newContext({ baseURL });
+  try {
+    const headers = { origin: new URL(baseURL!).origin };
+    const first = page.request;
+    const second = other.request;
+    for (const client of [first, second])
+      expect(
+        (await client.post("/api/guest", { headers, data: {} })).ok(),
+      ).toBe(true);
+    const pair = (client: typeof first, increment: number) =>
+      client.post("/api/quick-match", {
+        headers,
+        data: { minutes: 1, increment },
+      });
+    expect((await pair(first, 15)).status()).toBe(400);
+    const a = await (await pair(first, 0)).json();
+    const b = await (await pair(second, 2)).json();
+    expect(a.lobby.increment).toBe(0);
+    expect(b.lobby.increment).toBe(2);
+    expect(a.lobby.id).not.toBe(b.lobby.id);
+  } finally {
+    await other.close();
+  }
+});
+
 test("Ghép nhanh ưu tiên người cùng thời lượng và vào chung một ván", async ({
   page,
   browser,
@@ -43,6 +73,10 @@ test("Ghép nhanh ưu tiên người cùng thời lượng và vào chung một 
   try {
     const second = await other.newPage();
     await Promise.all([online(page), online(second)]);
+    for (const player of [page, second])
+      await home(player)
+        .getByRole("radio", { name: /^2 \+ 1,/ })
+        .click();
     const find = (player: Page) =>
       home(player).getByRole("button", { name: "Ghép trận nhanh" });
     await Promise.all([find(page).click(), find(second).click()]);
@@ -50,6 +84,10 @@ test("Ghép nhanh ưu tiên người cùng thời lượng và vào chung một 
       await expect(
         gameFrame(player).getByRole("heading", { name: "Ghép trận nhanh" }),
       ).toBeVisible();
+      await expect(gameFrame(player).locator(".clock")).toHaveText([
+        "2:00",
+        "2:00",
+      ]);
       await expect(
         gameFrame(player).locator(".player strong").first(),
       ).toContainText("Đối thủ");
@@ -111,7 +149,7 @@ test("Ghép nhanh chờ 5 giây, ghép bot và bot đáp nước", async ({ page
 test("Ghép nhanh có thể hủy và tìm lại", async ({ page }) => {
   await online(page);
   await home(page)
-    .getByRole("radio", { name: /3 phút/ })
+    .getByRole("radio", { name: /^3 \+ 2,/ })
     .click();
   await home(page).getByRole("button", { name: "Ghép trận nhanh" }).click();
   const cancel = page.getByRole("button", { name: "Hủy ghép trận" });
@@ -128,7 +166,7 @@ test("Ghép nhanh có thể hủy và tìm lại", async ({ page }) => {
   await cancel.click();
   await expect(cancel).toHaveCount(0);
   await expect(
-    home(page).getByRole("radio", { name: /3 phút/ }),
+    home(page).getByRole("radio", { name: /^3 \+ 2,/ }),
   ).toHaveAttribute("aria-checked", "true");
   await home(page).getByRole("button", { name: "Ghép trận nhanh" }).click();
   await expect(cancel).toBeEnabled();
@@ -144,12 +182,20 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
   const other = await second.newPage();
   try {
     await online(page);
+    await home(page)
+      .getByRole("radio", { name: /^30 phút,/ })
+      .click();
     await create(page);
     const code = await codeOf(page);
     await join(other, code);
     await expect(
       other.getByRole("heading", { name: `Giao hữu · ${code}` }),
     ).toBeVisible();
+    await expect(other.getByText("Thời gian 30+0")).toBeVisible();
+    await page
+      .getByRole("combobox", { name: "Thời gian" })
+      .selectOption("10+15");
+    await expect(other.getByText("Thời gian 10+15")).toBeVisible();
     const spectator = await third.newPage();
     await join(spectator, code);
     await expect(spectator.getByRole("status")).toContainText("đủ hai người");
@@ -181,6 +227,10 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
         }
       }
       await targets.first().click();
+      if (ply === 0)
+        await expect(gameFrame(actor).locator(".clock").last()).toHaveText(
+          "10:15",
+        );
       for (const client of [page, other])
         await expect(
           gameFrame(client)
@@ -323,7 +373,7 @@ test("P07 · nước đi trước tự chạy khi tới lượt", async ({ page,
 test("N02–N03, R01 · tài khoản test, hồ sơ và chốt Elo hai bên", async ({
   page,
   browser,
-}) => {
+}, info) => {
   const context = await browser.newContext();
   const other = await context.newPage();
   try {
@@ -375,6 +425,39 @@ test("N02–N03, R01 · tài khoản test, hồ sơ và chốt Elo hai bên", as
       .rating as number;
     expect(afterW + afterB).toBe(beforeW + beforeB);
     await page.goto("/?view=account");
+    const row = page.locator(".past-game").first();
+    await expect(row).toContainText("Minh");
+    await expect(row).toContainText("Thua");
+    await expect(row).toContainText(`${afterW - beforeW} Elo`);
+    await expect(
+      row.locator(".past-player").filter({ hasText: "Linh" }),
+    ).toContainText(`Linh(${beforeW})0`);
+    await expect(
+      row.locator(".past-player").filter({ hasText: "Minh" }),
+    ).toContainText(`Minh(${beforeB})1`);
+    await expect(row.locator(".past-player i").first()).toHaveAttribute(
+      "aria-label",
+      "Trắng",
+    );
+    await expect(row.locator(".past-player i").last()).toHaveAttribute(
+      "aria-label",
+      "Đen",
+    );
+    await expect(page.locator(".rating-readout strong")).toHaveText(
+      String(afterW),
+    );
+    await page.getByRole("button", { name: "30 ngày" }).click();
+    await expect(page.locator(".rating-chart svg")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    if (process.env.HC_EVIDENCE)
+      await page.screenshot({
+        path: `docs/evidence/profile-history-${info.project.name}.png`,
+        fullPage: true,
+      });
     await page.getByRole("button", { name: "Đăng xuất" }).click();
     await expect
       .poll(async () => (await page.request.get("/api/me")).status())
@@ -382,6 +465,64 @@ test("N02–N03, R01 · tài khoản test, hồ sơ và chốt Elo hai bên", as
   } finally {
     await context.close();
   }
+});
+
+test("Thanh điều hướng chung từ Hồ sơ qua Sảnh và Bộ sưu tập", async ({
+  page,
+}, info) => {
+  await profile(page, "Linh");
+  const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
+  const labels = ["Sảnh", "Xếp hạng", "Bộ sưu tập", "Hồ sơ"];
+  await expect(nav.getByRole("button")).toHaveText(labels);
+  await expect(nav.locator("[aria-current]")).toHaveText("Hồ sơ");
+  await expect(page.getByRole("button", { name: "30 ngày" })).toBeVisible();
+  if (info.project.name !== "mobile") {
+    const content = page.locator(".studio-content");
+    const label = nav.getByRole("button", { name: "Sảnh" }).locator("span");
+    await expect(nav).toHaveCSS("width", "72px");
+    await expect(label).toHaveCSS("opacity", "0");
+    const before = await content.boundingBox();
+    await nav.hover();
+    await expect(nav).toHaveCSS("width", "208px");
+    await expect(label).toHaveCSS("opacity", "1");
+    expect(await content.boundingBox()).toEqual(before);
+    if (process.env.HC_EVIDENCE)
+      await page.screenshot({
+        path: `docs/evidence/nav-hover-${info.project.name}.png`,
+      });
+    await page.mouse.move(500, 200);
+    await expect(nav).toHaveCSS("width", "72px");
+    expect(await content.boundingBox()).toEqual(before);
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  if (process.env.HC_EVIDENCE)
+    await page.screenshot({
+      path: `docs/evidence/nav-rest-${info.project.name}.png`,
+    });
+  const back = nav.getByRole("button", { name: "Sảnh" });
+  if (info.project.name === "mobile") await back.tap();
+  else await back.click();
+  await expect(page.locator('iframe[title="Sảnh Cờ vua úp"]')).toBeVisible();
+  const lobbyNav = home(page).getByRole("navigation", {
+    name: "Điều hướng chính",
+  });
+  await expect(lobbyNav.getByRole("button")).toHaveText(labels);
+  if (process.env.HC_EVIDENCE)
+    await page.screenshot({
+      path: `docs/evidence/nav-rest-lobby-${info.project.name}.png`,
+    });
+  await lobbyNav.getByRole("button", { name: "Bộ sưu tập" }).click();
+  const galleryNav = collection(page).getByRole("navigation", {
+    name: "Điều hướng chính",
+  });
+  await expect(galleryNav.getByRole("button")).toHaveText(labels);
+  await expect(galleryNav.locator("[aria-current]")).toHaveText("Bộ sưu tập");
+  await galleryNav.getByRole("button", { name: "Hồ sơ" }).click();
+  await expect(nav).toBeVisible();
 });
 
 test("R06 · skin đã mở giữ qua đăng nhập ở phiên khác", async ({
@@ -428,7 +569,10 @@ test("R06 · skin đã mở giữ qua đăng nhập ở phiên khác", async ({
       )
       .toBe("B");
     await profile(other, "An");
-    await other.getByRole("button", { name: "Bàn chơi" }).click();
+    await other.getByRole("button", { name: "Sảnh" }).click();
+    await home(other)
+      .getByRole("button", { name: /Chơi chung máy/ })
+      .click();
     await other.getByRole("button", { name: "Vào bàn" }).click();
     await expect(
       gameFrame(other).locator(".square img[src$='-B.svg']"),

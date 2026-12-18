@@ -5,6 +5,6 @@ pnpm-lock.yaml
 test-results/
 playwright-report/
 
-/stitch_vietnamese_chess_lobby_ui/
+/apps/web/src/stitch/templates/
 
 /apps/web/src/stitch/export.css

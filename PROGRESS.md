@@ -201,3 +201,60 @@ Thay hai mốc trên bằng B 5, C 10, D 15, E 20, F 25 ván hợp lệ trong re
 Tạo D1 hidden-chess-staging tại APAC, áp dụng đủ 7 migration và triển khai Worker cùng assets, Durable Object RoomDO theo apps/api/wrangler.jsonc. [Sảnh staging](https://hidden-chess-staging.nbkfucs.workers.dev/) bật online cho khách. Google OAuth chưa thiết lập, chat, xếp hạng và đăng nhập thử tắt, production chưa triển khai. README và docs/release-runbook.md ghi lệnh triển khai thủ công.
 
 Đạt format:check, lint, typecheck, Vitest 60/60, build và Wrangler dry-run. Health và leaderboard trả 200. Thử staging trên hai phiên Chrome độc lập (desktop và cảm ứng mô phỏng), ghép nhanh, đi b1–c3, kiểm tra lịch sử trên hai bàn, gửi và nhận hòa. Chưa thử hai thiết bị thật hoặc hai mạng.
+
+### 18/12/2026 · Hồ sơ, lịch sử và biểu đồ Elo
+
+Account.tsx, App.tsx, ProfileHistory.tsx, profile.css và apps/api/src/index.ts dùng dữ liệu ván online và rating_events của phiên hiện tại. Ảnh và tên lấy từ hồ sơ hiện tại, Elo lấy tại thời điểm trước ván. Biểu đồ dùng 30 ngày hoặc toàn bộ kỳ, danh sách tải 20 ván mỗi lần. Xem docs/04-online.md.
+
+Mở /?view=account, đăng nhập, chơi một ván xếp hạng rồi mở lại Hồ sơ, chọn 30 ngày và đối chiếu điểm với kết quả. Playwright với Chrome hệ thống và iPhone mô phỏng đạt 4/4 ca N02–N03 và Ảnh cá nhân sau khi sửa giả định người tạo bàn luôn cầm Trắng trong test. Đạt build, typecheck, lint, Prettier các file sửa và pnpm test. Đã mở trang dev ở chế độ chưa đăng nhập. Luồng có tài khoản dùng phiên thử trên máy chủ test, chưa kiểm tra Google thật hay điện thoại thật. [Desktop](docs/evidence/profile-history-chromium.png) · [Mobile](docs/evidence/profile-history-mobile.png).
+
+### 18/12/2026 · Hồ sơ mẫu Linh trên dev local
+
+Bật LOCAL_TEST_AUTH trong apps/api/.dev.vars cục bộ. Tại http://localhost:5173/?view=account chọn **Thử với Linh**. Đã nạp D1 local 30 ván giả lập (25 xếp hạng và 5 giao hữu, không có replay), Elo 1251, đỉnh 1298, đủ 6 skin. Dữ liệu chỉ có trong DB local hiện tại. Đã kiểm tra nút Xem thêm tải từ 20 lên 30 ván, biểu đồ đổi từ 25 sang 16 ván trong 30 ngày tại thời điểm tạo và tải lại giữ phiên trên [desktop](docs/evidence/demo-linh-desktop.png) và [iPhone mô phỏng](docs/evidence/demo-linh-mobile.png).
+
+### 18/12/2026 · Điều hướng trong Hồ sơ
+
+Mở /?view=account, kiểm tra sáu lối tắt có nhãn thay thanh bên và chọn Về sảnh. Giữ điều hướng các trang khác. Đạt pnpm build, typecheck, lint và 4/4 ca Playwright online.spec.ts với -g 'tích hợp lối|R06' trên [Chrome](docs/evidence/profile-nav-chromium.png) và [iPhone mô phỏng](docs/evidence/profile-nav-mobile.png). Chạy Node 26 thay vì 24, chưa thử máy thật.
+
+### 18/12/2026 · Ảnh nền hồ sơ
+
+Account.tsx, Avatar.tsx, App.tsx và API /api/me dùng background_id cho ảnh bìa JPEG 960 × 320 hoặc màu có sẵn. Vào Hồ sơ → Chỉnh sửa hồ sơ → Tải ảnh nền lên, lưu và tải lại. Chọn Than rồi lưu để bỏ ảnh. Typecheck, lint, build, Vitest 60/60 và Playwright leaderboard.spec.ts 4/4 ca avatar và ảnh nền đạt trên [Chrome](docs/evidence/cover-chromium.png) và [iPhone mô phỏng](docs/evidence/cover-mobile.png). Chưa thử máy thật.
+
+### 18/12/2026 · Điều hướng chung thay lưới lối tắt Hồ sơ
+
+Navigation.tsx và navigation.css dùng chung cho Sảnh, Xếp hạng, Bộ sưu tập, Hồ sơ. Dưới 1024px chuyển xuống đáy. Vào Sảnh để tạo hoặc tham gia ván, Học luật để xem Bộ quân Joker. Trong ván chỉ giữ lối về Sảnh trên thanh điều hướng. Thử Hồ sơ → Sảnh → Bộ sưu tập → Hồ sơ. Đạt build, typecheck, lint, Prettier file sửa, 60/60 unit và Playwright -g 'Thanh điều hướng|R06|Sảnh Stitch|200 kỳ' 8/8. Node 26, chưa thử máy thật. Một số biểu tượng cũ trong nội dung Sảnh hiện chữ khi font chưa tải.
+[Hồ sơ desktop](docs/evidence/shared-nav-chromium.png) · [Hồ sơ mobile](docs/evidence/shared-nav-mobile.png) · [Sảnh desktop](docs/evidence/shared-nav-lobby-chromium.png) · [Sảnh mobile](docs/evidence/shared-nav-lobby-mobile.png).
+
+### 18/12/2026 · Biểu tượng xoay bàn và âm thanh trong ván
+
+Hai nút trong menu ☰ của `RecordNav` (GamePanel.tsx) đổi sang biểu tượng SVG: xoay bàn và loa tắt/bật âm. Giữ nguyên `aria-label` và `title` là “Xoay bàn”, “Tắt âm” hoặc “Bật âm” để trình đọc màn hình và kiểm thử vẫn nhận đúng. CSS trong `liveCSS` của Stitch.tsx xếp hai nút thành lưới đôi và mở menu hướng lên trên dưới 1024 px để không bị khuất ở đáy màn hình điện thoại. `local.spec.ts` kiểm tra biểu tượng SVG hiển thị ở cả hai nút và trạng thái bật/tắt âm.
+
+Kiểm tra trên `http://127.0.0.1:8787/game` ở desktop và iPhone 13 mô phỏng: biểu tượng hiện rõ, xoay bàn đổi ô đầu thành `7`, tắt âm đổi sang biểu tượng loa tắt. Đạt `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (60/60) và Playwright `local.spec.ts` trên Chromium (11/11). Ảnh [desktop](docs/evidence/game-tools-icons-desktop.png) và [điện thoại](docs/evidence/game-tools-icons-mobile.png). Chưa thử thiết bị thật.
+
+### 18/12/2026 · Thanh bên thu gọn
+
+Từ 1024px, rê chuột hoặc dùng Tab vào thanh bên để mở từ 72 lên 208px. Vùng giữa giữ nguyên vị trí và kích thước. Di chuột ra để thu lại. Đạt build, typecheck, lint, Prettier và 4/4 ca Playwright -g 'Thanh điều hướng|200 kỳ' trên Chrome và iPhone mô phỏng (cổng thử 8797). [Thu gọn](docs/evidence/nav-rest-chromium.png) · [Mở rộng](docs/evidence/nav-hover-chromium.png) · [Mobile](docs/evidence/nav-rest-mobile.png).
+
+### 18/12/2026 · R2 cho avatar và ảnh nền
+
+Đã cấu hình Wrangler local, test và staging, cập nhật API và giao diện hồ sơ. Kiểm tra bucket hiddenchess và địa chỉ công khai bằng Wrangler, dry-run staging nhận đúng DB và PHOTOS. Chưa deploy hoặc ghi lên R2 thật. Đạt typecheck, lint, build, Vitest 60/60 và Playwright 4/4 ca ảnh trên Chrome và iPhone mô phỏng ở cổng 8897 do 8788 bận. Thử ở /?view=account bằng cách tải ảnh, lưu, tải lại, lưu tên rồi đổi về nền Than. Kiểm tra URL không đổi khi lưu tên và trả 404 sau khi bỏ ảnh. Bước tiếp theo là kiểm tra với tài khoản staging khi triển khai.
+
+### 18/12/2026 · Sảnh bớt đáy dư và biểu tượng thời gian
+
+Khối bọc trang Sảnh trong `stitch_vietnamese_chess_lobby_ui/home/code.html` đổi `min-h-[1024px]` sang `min-h-screen` nên trang cao bằng khung nhìn, hết khoảng cuộn trống phía dưới ở cửa sổ 1440×900. Ba nút thời gian thay chữ “Siêu chớp”, “Cờ chớp”, “Cờ nhanh” bằng biểu tượng Material Symbols `rocket_launch`, `bolt`, `timer`, giữ `aria-label` và `title` để trình đọc màn hình, chú thích chuột và kiểm thử vẫn đọc đúng tên. `local.spec.ts` thêm ca kiểm tra biểu tượng ẩn với trình đọc màn hình, không còn chữ phụ và chiều cao trang không vượt khung.
+
+Kiểm tra tại `http://127.0.0.1:8787/` trên desktop 1440×900 và iPhone 13 mô phỏng. Đạt `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` (60/60) và Playwright 4/4 ca `-g 'Sảnh Stitch|không dư đáy trang'` trên Chrome và iPhone mô phỏng. Ảnh [desktop](docs/evidence/lobby-time-icons-desktop.png) và [điện thoại](docs/evidence/lobby-time-icons-mobile.png). Chưa thử thiết bị thật.
+
+### 18/12/2026 · Chín mốc phút + giây
+
+Sảnh, thiết lập ván, bàn mời và ghép nhanh dùng chung timePresets trong packages/match. Giữ 5+0 mặc định, thay 5+3 và 10+5 theo danh sách mới. Thử chọn 1+2 rồi Đấu với máy, kiểm tra mốc được giữ. Tạo bàn 30+0, đổi sang 10+15 và xem đồng hồ Trắng hiện 10:15 sau nước đầu. API tách hàng đợi 1+0 và 1+2, từ chối 1+15.
+
+Đạt build, typecheck, lint, Prettier file TS sửa, 60/60 unit. Hai lượt Playwright đạt 12/12 và 6/6 (có lặp ca giao diện) trên [Chrome](docs/evidence/time-controls-chromium.png) và [iPhone mô phỏng](docs/evidence/time-controls-mobile.png), cổng 8797. Chạy với -g 'Sảnh Cờ vua|Sảnh Stitch|Thiết lập ván|Ghép nhanh ưu|Ghép nhanh có|Ghép nhanh tách|N02–N11|N02–N03'. Node 26, chưa thử thiết bị thật.
+
+### 18/12/2026 · Sắp xếp repo trước khi push
+
+Chuyển HTML từ stitch_vietnamese_chess_lobby_ui sang apps/web/src/stitch/templates, gom ảnh và tài liệu thiết kế vào design, chuyển PROMPTS.md vào docs. Cập nhật import, README, .prettierignore và .gitignore. Kiểm tra git add -A bằng index tạm, Git nhận 7 file đổi đường dẫn và loại dữ liệu local. Đạt format:check, lint, typecheck, build và 60/60 Vitest trên Node 26. Playwright Sảnh Stitch và Sảnh Cờ vua úp đạt 3/4 lượt đầu trên Chrome và iPhone mô phỏng, ca Chrome dư 21 px đạt khi build lại và chạy riêng. Kiểm tra tay bằng pnpm dev rồi mở sảnh, bàn chơi và bộ sưu tập.
+
+### 18/12/2026 · Nhóm thời gian theo ảnh tham khảo
+
+Stitch.tsx đặt biểu tượng ở tiêu đề mỗi hàng, ghi phút khi không cộng giây và giữ 9 mốc đã chốt. Mở Sảnh và chọn 3 + 2 để xem viền xanh chuyển từ 5 phút. Đạt build, typecheck, lint, Prettier và 10/10 ca Playwright với -g 'Sảnh Cờ vua|Sảnh Stitch|Ghép nhanh ưu|Ghép nhanh có|N02–N11' sau khi chỉnh chiều cao nút desktop. [Chrome](docs/evidence/time-controls-chromium.png) · [iPhone mô phỏng](docs/evidence/time-controls-mobile.png).

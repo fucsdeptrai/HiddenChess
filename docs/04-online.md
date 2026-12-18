@@ -15,18 +15,19 @@ Dùng thư viện xác thực đã hỗ trợ runtime đang chọn, ưu tiên Be
 | GET /api/me | Phiên hiện tại | Tên, avatar, Elo, skin, mốc, ván đang tham gia |
 | PATCH /api/me | displayName, avatarId, backgroundId, skinId | Kiểm tra độ dài, danh mục và quyền sở hữu. Không nhận rating |
 | GET /api/leaderboard | Không cần phiên | Bảng xếp hạng công khai theo Elo giảm dần, tối đa 500 hồ sơ, gồm thứ hạng, tên, avatar, Elo và thống kê |
-| POST /api/rooms | minutes, mode, requestId | Mã mời, roomId, quyền chủ bàn, expiresAt |
+| POST /api/rooms | minutes, increment, mode, requestId | Mã mời, roomId, quyền chủ bàn, expiresAt |
 | POST /api/rooms/join | code, requestId | Cấp ghế theo phiên hoặc khôi phục ghế cũ |
-| POST /api/quick-match | minutes | Ghép giao hữu cùng thời lượng hoặc trả bàn chờ qua WebSocket |
+| POST /api/quick-match | minutes, increment | Ghép giao hữu cùng thời lượng hoặc trả bàn chờ qua WebSocket |
 | POST /api/quick-match/cancel | roomId | Chủ bàn hủy tìm trận trước khi ván bắt đầu |
 | GET /api/games/:id | Phiên của người tham gia | Trạng thái công khai, kết quả và ratingStatus |
-| GET /api/me/games | cursor | Lịch sử theo trang, không chứa chat |
+| GET /api/me/games | cursor, before | 20 ván của phiên hiện tại, phân trang theo thời điểm kết thúc và ID ván cuối. Kèm màu quân, đối thủ, điểm trước ván và thay đổi Elo nếu có |
+| GET /api/me/ratings | — | Elo trước và sau từng ván xếp hạng của tài khoản, theo thời gian tăng dần |
 | GET /ws/rooms/:id | Upgrade WS với cookie, Origin hợp lệ | Xác thực tư cách thành viên trước khi vào DO |
 
 - Mã 6 ký tự từ bảng chữ số và chữ hoa bỏ 0,O,I,1. Dùng nguồn crypto, chỉ mục duy nhất và thử lại khi trùng. Link /join?code=... chỉ điền mã. Đề xuất phòng chờ hết hạn sau 15 phút. Mã đã dùng không cấp ghế thứ ba. Chủ rời trước khi bắt đầu thì đóng phòng sau thời gian chờ nối lại 60 giây.
 - Trình tự tạo phòng ghi mapping pending có thời hạn, khởi tạo DO theo roomId ngẫu nhiên, sau đó đánh dấu ready. Retry cùng requestId trả cùng phòng. DO quyết định nguyên tử hai người vào ghế cuối. Không tin playerId, màu, quyền hay thời gian từ client.
 - Hai người sẵn sàng và thống nhất chế độ mới bắt đầu tính giờ. Đổi thiết lập, rời ghế hay đổi tài khoản hủy ready. Khi một bên từ chối xếp hạng, hiện lựa chọn giao hữu và đòi cả hai xác nhận lại. Tránh hạ chế độ âm thầm.
-- Ghép nhanh có một hàng đợi Durable Object cho mỗi thời lượng 3, 5 và 10 phút. Hai người vào ván ngay khi ghép. Phòng chờ có kết nối người chơi sẽ dùng alarm mốc 5 giây để chọn từ 100 hồ sơ bot khi chưa có đối thủ. Các hồ sơ này dùng lại được giữa các phòng và không có phiên đăng nhập. Bot chạy khi có lượt, chỉ nhận trạng thái công khai và dùng ngân sách tìm kiếm giới hạn. Ván bot không cấp Elo, thống kê mở khóa hay chat. Đồng hồ được vẽ lại phía trình duyệt từ mốc máy chủ; quá trình ghép dùng WebSocket để nhận cập nhật.
+- Ghép nhanh có một hàng đợi Durable Object cho mỗi cặp phút ban đầu và giây cộng sau mỗi nước theo docs/01. Nếu thiếu increment, máy chủ dùng 0. Hai người vào ván ngay khi ghép. Phòng chờ có kết nối người chơi sẽ dùng alarm mốc 5 giây để chọn từ 100 hồ sơ bot khi chưa có đối thủ. Các hồ sơ này dùng lại được giữa các phòng và không có phiên đăng nhập. Bot chạy khi có lượt, chỉ nhận trạng thái công khai và dùng ngân sách tìm kiếm giới hạn. Ván bot không cấp Elo, thống kê mở khóa hay chat. Đồng hồ được vẽ lại phía trình duyệt từ mốc máy chủ; quá trình ghép dùng WebSocket để nhận cập nhật.
 - Phiên khách và tài khoản tách biệt. Chưa hỗ trợ chuyển ghế từ guest sang tài khoản trong ván. Xác thực cookie HttpOnly, Secure ở HTTPS, SameSite thích hợp, kiểm tra Origin, CSRF cho lệnh ghi, giới hạn tần suất tạo và dò mã. Logout thu hồi phiên và quyền WS. Khi hết phiên cần xác thực lại cùng chủ ghế, giờ vẫn chạy.
 
 ## C. WebSocket v1
@@ -81,3 +82,7 @@ Tạo index rooms(expires_at), seats(actor_ref,game_id), games(ended_at), rating
 - Trước ván ranked chiếm cả hai ranked_locks trong một D1 batch có ràng buộc duy nhất. Nếu thất bại không khởi động clock. Không cho tham gia ranked thứ hai đến khi chốt điểm. Nếu tạo ván dở dang, tác vụ đối soát xác minh DO và gameId trước khi giải phóng khóa.
 - DO ghi FINISHED và outbox trước. Giao việc ghi D1 theo gameId. Dùng D1 batch nguyên tử, câu đầu INSERT settlements có PK game_id **không dùng OR IGNORE**. Cùng batch cập nhật game, cộng dồn profile, ghi rating_events, trao unlock có ràng buộc duy nhất và bỏ khóa đúng gameId. Tính mốc từ giá trị mới trong DB. Nếu duplicate, tra settlement và so digest, trả lại kết quả cũ khi khớp. Nếu khác, báo lỗi vận hành và dừng ghi.
 - DO và D1 là hai nơi lưu riêng. Không giả định có giao dịch xuyên dịch vụ. Nếu mất kết nối sau commit, chạy lại bằng cùng gameId. Nếu lỗi tạm thời, hiển thị “Đang cập nhật Elo”, giữ outbox bền và retry có giới hạn tốc độ. Không xóa phòng còn outbox. Giao hữu có tài khoản cũng dùng settlement để cộng số ván một lần. Không dùng rating client để quyết định unlock.
+
+### Ảnh hồ sơ trên R2
+
+PATCH /api/me nhận JPEG Base64 mới hoặc mã có sẵn. Bỏ qua trường ảnh không đổi. Worker ghi ảnh qua binding PHOTOS vào profile-images/<uuid>.jpg, lưu URL ở D1 và dọn ảnh đã thay sau khi cập nhật thành công. Ảnh có liên kết công khai. Local và test dùng R2 giả lập qua /api/profile-images/. Staging dùng bucket hiddenchess và PHOTO_ORIGIN. Không cần khóa S3. Ảnh Base64 cũ tiếp tục hiển thị đến khi người dùng thay ảnh. Môi trường chưa gắn PHOTOS giữ cách lưu cũ.
