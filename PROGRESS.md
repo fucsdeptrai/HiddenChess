@@ -258,3 +258,13 @@ Chuyển HTML từ stitch_vietnamese_chess_lobby_ui sang apps/web/src/stitch/tem
 ### 18/12/2026 · Nhóm thời gian theo ảnh tham khảo
 
 Stitch.tsx đặt biểu tượng ở tiêu đề mỗi hàng, ghi phút khi không cộng giây và giữ 9 mốc đã chốt. Mở Sảnh và chọn 3 + 2 để xem viền xanh chuyển từ 5 phút. Đạt build, typecheck, lint, Prettier và 10/10 ca Playwright với -g 'Sảnh Cờ vua|Sảnh Stitch|Ghép nhanh ưu|Ghép nhanh có|N02–N11' sau khi chỉnh chiều cao nút desktop. [Chrome](docs/evidence/time-controls-chromium.png) · [iPhone mô phỏng](docs/evidence/time-controls-mobile.png).
+
+### 18/12/2026 · Lịch sử ván đấu chỉ tô màu kết quả
+
+ProfileHistory.tsx bỏ chữ “Thắng”/“Thua” khỏi `.past-result`, chỉ giữ màu xanh/đỏ ở cột kết quả và Elo, chữ “Hòa” vẫn hiện. Thêm `.sr-only` trong profile.css để trình đọc màn hình vẫn đọc được kết quả. Cập nhật ca N02–N03, R01 trong online.spec.ts kiểm tra `data-result="loss"`, chữ ẩn “Thua” và Elo.
+
+Kiểm tra tại `http://127.0.0.1:8787/?view=account` với tài khoản thử Linh trên desktop 1440×900 và iPhone 13 mô phỏng. Đạt `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` (60/60) và Playwright 2/2 ca `-g 'N02–N03, R01'` trên Chrome và iPhone mô phỏng. Ảnh [desktop](docs/evidence/history-result-color-desktop.png) và [điện thoại](docs/evidence/history-result-color-mobile.png). Chưa thử thiết bị thật.
+
+### 18/12/2026 · Workers Builds từ thư mục gốc
+
+Build 3656b44b của commit 8e07efd dừng vì Wrangler tự dò ứng dụng ở gốc workspace. Thêm wrangler.jsonc tại gốc cho hiddenchess, ghim Wrangler 4.173.1 và thay bước build CI bằng dry-run có chạy pnpm build. Bản sao sạch commit trên kèm cấu hình, package.json và lockfile mới đạt pnpm install --offline --frozen-lockfile và npx wrangler deploy --dry-run (33 file, D1 staging, R2 hiddenchess, RoomDO). D1 staging không còn migration chờ. Prettier đạt. Chưa push hay deploy thật. Sau push kiểm tra Workers Builds của hiddenchess và /api/health.

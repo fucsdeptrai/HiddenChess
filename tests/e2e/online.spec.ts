@@ -427,8 +427,14 @@ test("N02–N03, R01 · tài khoản test, hồ sơ và chốt Elo hai bên", as
     await page.goto("/?view=account");
     const row = page.locator(".past-game").first();
     await expect(row).toContainText("Minh");
-    await expect(row).toContainText("Thua");
-    await expect(row).toContainText(`${afterW - beforeW} Elo`);
+    await expect(row.locator(".past-result")).toHaveAttribute(
+      "data-result",
+      "loss",
+    );
+    await expect(row.locator(".past-result .sr-only")).toHaveText("Thua");
+    await expect(row.locator(".past-result small")).toHaveText(
+      `${afterW - beforeW} Elo`,
+    );
     await expect(
       row.locator(".past-player").filter({ hasText: "Linh" }),
     ).toContainText(`Linh(${beforeW})0`);

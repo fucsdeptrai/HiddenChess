@@ -32,7 +32,7 @@ pnpm test:load:local
 
 ## Staging Cloudflare
 
-Worker `hidden-chess-staging` phục vụ giao diện, API và WebSocket tại [workers.dev](https://hidden-chess-staging.nbkfucs.workers.dev/). Binding `DB` dùng D1 cùng tên tại APAC. `ROOMS` dùng Durable Objects SQLite. Staging bật online cho khách và tắt chat, xếp hạng, đăng nhập thử. Production chưa cấu hình D1 thật hoặc route. Push GitHub chỉ chạy CI.
+Worker `hidden-chess-staging` phục vụ giao diện, API và WebSocket tại [workers.dev](https://hidden-chess-staging.nbkfucs.workers.dev/). Binding `DB` dùng D1 cùng tên tại APAC. `ROOMS` dùng Durable Objects SQLite. Staging bật online cho khách và tắt chat, xếp hạng, đăng nhập thử. Production chưa cấu hình D1 thật hoặc route. Push lên main kích hoạt GitHub Actions và Workers Builds cho Worker riêng `hiddenchess`. Giữ thư mục gốc của repo và lệnh `npx wrangler deploy`. File `wrangler.jsonc` ở gốc tự chạy `pnpm build` trước khi đóng gói. Kiểm tra bằng `npx wrangler deploy --dry-run`. Worker này dùng chung D1 và R2 với staging nhưng có Durable Objects riêng. Hãy dùng cùng một địa chỉ Worker cho hai người chơi. Cấu hình gốc cần được cập nhật cùng apps/api/wrangler.jsonc khi đổi binding. Không tự áp dụng migration D1 trong lúc build.
 
 Triển khai thủ công từ thư mục gốc với tài khoản Cloudflare đã được cấp quyền. Kiểm tra đúng tài khoản và database trước khi áp dụng migration.
 

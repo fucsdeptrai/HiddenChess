@@ -177,7 +177,11 @@ function GameRow({ game, profile }: { game: Game; profile: Profile }) {
         className="past-result"
         data-result={draw ? "draw" : won ? "win" : "loss"}
       >
-        {draw ? "Hòa" : won ? "Thắng" : "Thua"}
+        {draw ? (
+          "Hòa"
+        ) : (
+          <span className="sr-only">{won ? "Thắng" : "Thua"}</span>
+        )}
         <small>{game.delta == null ? "—" : signed(game.delta) + " Elo"}</small>
       </div>
     </li>

@@ -1,0 +1,35 @@
+{
+  // Cloudflare Workers Builds runs npx wrangler deploy from the workspace root.
+  "name": "hiddenchess",
+  "main": "apps/api/src/index.ts",
+  "compatibility_date": "2026-12-14",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "build": { "command": "pnpm build" },
+  "assets": {
+    "directory": "./apps/web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ws/*"],
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "RoomDO" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hidden-chess-staging",
+      "database_id": "51c9f5dc-1ff1-4c75-a535-df302c2f320c",
+      "migrations_dir": "./migrations",
+    },
+  ],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "hiddenchess" }],
+  "vars": {
+    "RANKED_ENABLED": "false",
+    "LOCAL_TEST_AUTH": "false",
+    "PHOTO_ORIGIN": "https://pub-f60cb11157ea4ddb9aa6c913bca3a406.r2.dev",
+    "ONLINE_ENABLED": "true",
+    "CHAT_ENABLED": "false",
+  },
+}
