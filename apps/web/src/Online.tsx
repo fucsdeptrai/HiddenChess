@@ -25,11 +25,13 @@ export function Online({
   skin,
   intent,
   onMatched,
+  inlineInvite,
   navigate,
 }: {
   sound: GameAudio;
   skin?: string;
   intent?: RoomIntent;
+  inlineInvite?: boolean;
   onMatched?: () => void;
   navigate: (page: Destination) => void;
 }) {
@@ -231,7 +233,7 @@ export function Online({
     setPremove(null);
     setConnection("");
     setFinding(false);
-    if (onMatched || snapshot?.lobby.quick) navigate("home");
+    if (inlineInvite || onMatched || snapshot?.lobby.quick) navigate("home");
   }
 
   const lobby = snapshot?.lobby;
@@ -285,6 +287,66 @@ export function Online({
     );
     return () => window.clearTimeout(timer);
   }, [finding, error]);
+
+  useEffect(() => {
+    if (inlineInvite && (lobby?.guest || game)) navigate("online");
+  }, [inlineInvite, lobby?.guest, game, navigate]);
+
+  const inviteStatus = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (lobby?.code || error)
+      inviteStatus.current?.scrollIntoView({ block: "nearest" });
+  }, [lobby?.code, error]);
+
+  if (inlineInvite) {
+    const inviteCode = lobby?.code;
+    async function copyCode() {
+      if (!inviteCode) return;
+      try {
+        await navigator.clipboard.writeText(inviteCode);
+        setStatus(tr("Đã sao chép", "Copied"));
+      } catch {
+        setStatus(
+          tr(
+            "Chọn mã để sao chép thủ công.",
+            "Select the code to copy manually.",
+          ),
+        );
+      }
+    }
+    return (
+      <>
+        {inviteCode && !lobby.closed && (
+          <div className="hc-invite">
+            <div>
+              {tr("Mã bàn", "Room code")}
+              <strong>{inviteCode}</strong>
+            </div>
+            <button type="button" onClick={() => void copyCode()}>
+              {tr("Sao chép", "Copy")}
+            </button>
+          </div>
+        )}
+        <div ref={inviteStatus} className="hc-wait">
+          <span role="status">
+            {error ||
+              connection ||
+              (lobby?.closed
+                ? tr("Bàn đã đóng", "Room closed")
+                : status ||
+                  (inviteCode
+                    ? tr("Đang chờ đối thủ…", "Waiting for opponent…")
+                    : tr("Đang tạo bàn…", "Creating room…")))}
+          </span>
+          {(lobby || error) && (
+            <button type="button" onClick={() => void leave()}>
+              {tr("Rời bàn", "Leave room")}
+            </button>
+          )}
+        </div>
+      </>
+    );
+  }
 
   if (finding || cancelling)
     return (

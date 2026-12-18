@@ -525,9 +525,22 @@ export function App() {
               setIncrement(duration.increment);
               setPage("setup");
             }}
+            invitation={
+              roomIntent?.kind === "create" && (
+                <Online
+                  sound={sound}
+                  intent={roomIntent}
+                  inlineInvite
+                  navigate={(destination) => {
+                    setRoomIntent(undefined);
+                    setPage(destination);
+                  }}
+                />
+              )
+            }
             room={(intent) => {
               setRoomIntent(intent);
-              if (intent.kind !== "quick") setPage("online");
+              if (intent.kind === "join") setPage("online");
             }}
           />
         )}

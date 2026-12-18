@@ -5,6 +5,8 @@ Bản 1.0 • Dựa trên MVP 0.3 và quyết định chọn Joker • Web tiế
 
 ## Chơi thử trên Cloudflare
 
+[Mở MaskChess](https://maskchess.nbkfucs.workers.dev/).
+
 [Mở bản staging](https://hidden-chess-staging.nbkfucs.workers.dev/). Bản này mở ghép nhanh và bàn mời với tài khoản khách. Google OAuth, chat và đấu xếp hạng chưa bật. Xem [hướng dẫn triển khai](docs/release-runbook.md#staging-cloudflare).
 
 ## Cấu trúc dự án

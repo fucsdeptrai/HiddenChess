@@ -13,12 +13,41 @@ async function create(page: Page) {
   await home(page).getByRole("link", { name: "Tạo bàn", exact: true }).click();
 }
 async function codeOf(page: Page) {
-  return (
-    await page
-      .getByRole("heading", { name: /^(Giao hữu|Xếp hạng) · / })
-      .innerText()
-  ).split(" · ")[1];
+  return home(page).locator(".hc-invite strong").innerText();
 }
+
+test("Mã bàn thay nút tạo và sao chép được tại sảnh", async ({
+  page,
+}, info) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text;
+        },
+      },
+    });
+  });
+  await online(page);
+  await create(page);
+  const code = await codeOf(page);
+  expect(code).toMatch(/^[A-Z0-9]{6}$/);
+  await expect(
+    home(page).getByRole("link", { name: "Tạo bàn", exact: true }),
+  ).toBeHidden();
+  await home(page).getByRole("button", { name: "Sao chép" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-copied", code);
+  await expect(home(page).getByText("Đã sao chép")).toBeVisible();
+  if (process.env.HC_EVIDENCE)
+    await page.screenshot({
+      path: `docs/evidence/invite-${info.project.name}.png`,
+    });
+  await home(page).getByRole("button", { name: "Rời bàn" }).click();
+  await expect(
+    home(page).getByRole("link", { name: "Tạo bàn", exact: true }),
+  ).toBeVisible();
+});
+
 async function join(page: Page, code: string) {
   await online(page);
   await home(page)
@@ -529,6 +558,9 @@ test("Thanh điều hướng chung từ Hồ sơ qua Sảnh và Bộ sưu tập"
     const label = nav.getByRole("button", { name: "Sảnh" }).locator("span");
     await expect(nav).toHaveCSS("width", "72px");
     await expect(label).toHaveCSS("opacity", "0");
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
     const before = await content.boundingBox();
     await nav.hover();
     await expect(nav).toHaveCSS("width", "208px");
@@ -675,12 +707,18 @@ test("Hủy ván khi Đen chưa đi nước đầu sau 10 giây", async ({
       path: testInfo.outputPath("opening-countdown.png"),
     });
     const canceled = "Hủy ván vì quá 10 giây chưa đi nước đầu.";
-    await expect(board.getByText(canceled)).toBeVisible({ timeout: 15000 });
+    await expect(
+      board.getByRole("status").filter({ hasText: canceled }),
+    ).toBeVisible({ timeout: 15000 });
     expect(Date.now() - firstMove).toBeGreaterThanOrEqual(9000);
-    await expect(gameFrame(second).getByText(canceled)).toBeVisible();
+    await expect(
+      gameFrame(second).getByRole("status").filter({ hasText: canceled }),
+    ).toBeVisible();
     await expect(board.locator(".clock")).toHaveText(["5:00", "5:00"]);
     await page.reload();
-    await expect(board.getByText(canceled)).toBeVisible();
+    await expect(
+      board.getByRole("status").filter({ hasText: canceled }),
+    ).toBeVisible();
   } finally {
     await other.close();
   }

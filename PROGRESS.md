@@ -307,3 +307,16 @@ Cập nhật tiêu đề tab, thanh điều hướng, iframe, mẫu giao diện,
 
 ### Đăng nhập Google từ sảnh
 Dùng chung Better Auth với Hồ sơ, giữ liên kết mời và cho thử lại khi hủy. Mở sảnh khi là khách, chọn Đăng nhập bằng Google. Đã kiểm tra chuyển hướng local đến Google với callback 127.0.0.1:8787, chặn trước khi gửi tới Google. Build, typecheck, lint, 61/61 unit và 2/2 Playwright với -g 'Google đăng nhập' (mô phỏng lỗi OAuth) đạt. [Desktop](docs/evidence/google-chromium.png) · [Mobile](docs/evidence/google-mobile.png). Còn kiểm tra đăng nhập thật.
+
+### Mã bàn tại sảnh và Google trên hiddenchess
+Chọn Tạo bàn, sao chép mã sáu ký tự, rời bàn hoặc chờ người thứ hai nhập mã để tự mở phòng. Kiểm tra local bằng build, typecheck, lint, 61/61 Vitest và Playwright trên Chrome và iPhone mô phỏng (Mã bàn thay, N02–N11, P07, N02–N03 và hủy ghép nhanh). Clipboard được mô phỏng trong test. [Desktop](docs/evidence/invite-chromium.png) · [Mobile](docs/evidence/invite-mobile.png). Chưa phát hành giao diện này.
+Worker hiddenchess đã nhận ba secret OAuth. Sảnh deploy hiện nút, API đăng nhập trả 200. Google trả redirect_uri_mismatch, cần thêm https://hiddenchess.nbkfucs.workers.dev/api/auth/callback/google vào Authorized redirect URIs của OAuth client rồi thử lại.
+
+### Đổi tên Worker miễn phí sang maskchess
+Đổi tên trên Cloudflare, giữ nguyên ID Worker và namespace RoomDO. Cập nhật wrangler.jsonc, README và runbook. Đã kiểm tra https://maskchess.nbkfucs.workers.dev/api/health trả ok, /api/auth/options bật Google, ba secret còn nguyên, wrangler deploy --dry-run đạt. Địa chỉ cũ trả 404. Chrome mở sảnh mới và bấm Google, API trả 200 nhưng Google trả redirect_uri_mismatch. Cần đăng ký callback mới trong Google Cloud. Chưa push code.
+
+### Xác minh Google trên MaskChess
+Đã cập nhật hai secret Google của Worker maskchess, giữ cấu hình local và khóa phiên. Chrome mở sảnh deploy, bấm đăng nhập, xác nhận API 200, đúng client mới và Google hiển thị bước nhập email. Chưa kiểm tra tạo phiên sau đăng nhập tài khoản thật. Đã kiểm tra Git bỏ qua tệp OAuth bằng git check-ignore.
+
+### Kiểm tra trước khi push MaskChess
+Sửa kiểm thử hủy ván để kiểm tra đúng dòng trạng thái ở cả hai phía và sau tải lại. Chờ phông chữ trước khi đo bố cục thanh bên. Đạt lint, format:check, typecheck, build, 61/61 Vitest và wrangler deploy --dry-run. Chạy Playwright tuần tự sau khi build lại bản local, đạt 101/102 ở lượt đầy đủ. Bài thanh bên lỗi trước khi chờ phông chữ, chạy lại nhóm hồ sơ và điều hướng đạt 6/6 sau sửa. Khi chạy lại dùng pnpm test:e2e với cấu hình mặc định để tránh dùng chung hàng đợi giữa các bài và giữ đúng cổng fixture. Không chạy dry-run đồng thời vì bước build thay đổi nguồn ảnh.

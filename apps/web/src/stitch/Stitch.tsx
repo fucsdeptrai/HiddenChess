@@ -66,6 +66,13 @@ const templateText = {
 };
 
 const liveCSS = `
+[data-invitation]:not([hidden]) ~ [data-component-id="button-primary"],[data-invitation]:not([hidden]) ~ [data-quick-match]{display:none}
+body:has([data-invitation]:not([hidden])) [inert]{opacity:.48}
+.hc-invite{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#2d2439;border:1px solid #a97bdd;border-radius:12px;padding:10px 14px}
+.hc-invite strong{display:block;font:700 23px monospace;letter-spacing:.12em;user-select:all;color:#fff}
+.hc-invite button{min-height:44px;padding:0 14px;border-radius:8px;background:#cfabff;color:#261338;font-weight:700}
+.hc-wait{scroll-margin-bottom:96px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+.hc-wait button{min-height:44px;color:#d4b3fa;text-decoration:underline}
 .google-login{min-height:44px;padding:0 16px;background:#f4effa;color:#241d2c;border-radius:24px;font:600 14px system-ui;cursor:pointer}
 .google-login:hover{background:#e7d4ff}
 .google-login:disabled{opacity:.7}
@@ -390,11 +397,13 @@ export function StitchHome({
   navigate,
   local,
   room,
+  invitation,
   resume,
 }: {
   profile: Profile | null;
   navigate: (page: Destination) => void;
   local: (mode: "local" | "bot", time: TimeControl) => void;
+  invitation: ReactNode;
   room: (intent: RoomIntent) => void;
   resume: boolean;
 }) {
@@ -499,11 +508,31 @@ export function StitchHome({
       code?.removeEventListener("keydown", enter);
     };
   }, [doc, profile, navigate, local, room, resume]);
+  const slot = doc?.querySelector<HTMLElement>("[data-invitation]");
+  const waiting = !!invitation;
+  useLayoutEffect(() => {
+    if (!doc || !slot || !waiting) return;
+    slot.hidden = false;
+    const controls = doc.querySelectorAll<HTMLElement>("a,button,input,select");
+    const inactive = Array.from(controls).filter(
+      (control) => !slot.contains(control) && !control.inert,
+    );
+    inactive.forEach((control) => {
+      control.inert = true;
+    });
+    return () => {
+      slot.hidden = true;
+      inactive.forEach((control) => {
+        control.inert = false;
+      });
+    };
+  }, [doc, slot, waiting]);
   const avatar = doc?.querySelector(".hc-avatar");
   const header = doc?.querySelector("main h1")?.parentElement;
   return (
     <>
       <Frame kind="home" loaded={setDoc} />
+      {slot && invitation && createPortal(invitation, slot)}
       {doc &&
         createPortal(<Navigation page="home" navigate={navigate} />, doc.body)}
       {header &&

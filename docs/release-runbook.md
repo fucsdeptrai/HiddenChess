@@ -32,7 +32,7 @@ pnpm test:load:local
 
 ## Staging Cloudflare
 
-Worker `hidden-chess-staging` phục vụ giao diện, API và WebSocket tại [workers.dev](https://hidden-chess-staging.nbkfucs.workers.dev/). Binding `DB` dùng D1 cùng tên tại APAC. `ROOMS` dùng Durable Objects SQLite. Staging bật online cho khách và tắt chat, xếp hạng, đăng nhập thử. Production chưa cấu hình D1 thật hoặc route. Push lên main kích hoạt GitHub Actions và Workers Builds cho Worker riêng `hiddenchess`. Giữ thư mục gốc của repo và lệnh `npx wrangler deploy`. File `wrangler.jsonc` ở gốc tự chạy `pnpm build` trước khi đóng gói. Kiểm tra bằng `npx wrangler deploy --dry-run`. Worker này dùng chung D1 và R2 với staging nhưng có Durable Objects riêng. Hãy dùng cùng một địa chỉ Worker cho hai người chơi. Cấu hình gốc cần được cập nhật cùng apps/api/wrangler.jsonc khi đổi binding. Không tự áp dụng migration D1 trong lúc build.
+Worker `hidden-chess-staging` phục vụ giao diện, API và WebSocket tại [workers.dev](https://hidden-chess-staging.nbkfucs.workers.dev/). Binding `DB` dùng D1 cùng tên tại APAC. `ROOMS` dùng Durable Objects SQLite. Staging bật online cho khách và tắt chat, xếp hạng, đăng nhập thử. Production chưa cấu hình D1 thật hoặc route. Push lên main kích hoạt GitHub Actions và Workers Builds cho Worker riêng [`maskchess`](https://maskchess.nbkfucs.workers.dev/). Giữ thư mục gốc của repo và lệnh `npx wrangler deploy`. File `wrangler.jsonc` ở gốc tự chạy `pnpm build` trước khi đóng gói. Kiểm tra bằng `npx wrangler deploy --dry-run`. Worker này dùng chung D1 và R2 với staging nhưng có Durable Objects riêng. Hãy dùng cùng một địa chỉ Worker cho hai người chơi. Cấu hình gốc cần được cập nhật cùng apps/api/wrangler.jsonc khi đổi binding. Không tự áp dụng migration D1 trong lúc build.
 
 Triển khai thủ công từ thư mục gốc với tài khoản Cloudflare đã được cấp quyền. Kiểm tra đúng tài khoản và database trước khi áp dụng migration.
 
@@ -48,6 +48,7 @@ curl -fsS https://hidden-chess-staging.nbkfucs.workers.dev/api/health
 Khi chuyển tài khoản, tạo D1 riêng và cập nhật ID, APP_ORIGIN cùng địa chỉ kiểm tra. Để bật đăng nhập Google và chuẩn bị phát hành, thực hiện các bước sau.
 
 - Đưa `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` vào kho secret của môi trường. Đặt `LOCAL_TEST_AUTH=false` và `RANKED_ENABLED=false` khi khởi động.
+- Với Worker `maskchess`, thêm `https://maskchess.nbkfucs.workers.dev/api/auth/callback/google` vào Authorized redirect URIs của OAuth client.
 - Bảo toàn schema cũ trong mỗi bản nâng. Xác nhận toàn bộ migration trên bản sao dữ liệu. Sao lưu D1 và kiểm tra khôi phục vào cơ sở riêng. Giữ Durable Objects của ván đang chạy và outbox; sao lưu D1 độc lập không chứa state DO.
 - Smoke hai thiết bị và hai mạng, xác nhận callback thật, đi 10 nửa nước, reload, mất mạng, tặng giờ, chọn phong cấp, đầu hàng và tái đấu. Kiểm tra gameId, revision, kết quả, không có quân kín trong snapshot và p95 dưới 500 ms trên mạng thử theo mục tiêu dự án.
 - Kiểm tra bộ quân A–F, hồ sơ, cập nhật Elo, mốc mở khóa và rollback trên staging với tài khoản thử. Đo lượt kết nối lại, timeouts, lệnh trùng, p95 và thời gian outbox còn chờ. Log vận hành chỉ gồm mã lỗi, gameId giả danh và số liệu.

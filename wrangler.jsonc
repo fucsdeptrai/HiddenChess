@@ -1,6 +1,6 @@
 {
   // Cloudflare Workers Builds runs npx wrangler deploy from the workspace root.
-  "name": "hiddenchess",
+  "name": "maskchess",
   "main": "apps/api/src/index.ts",
   "compatibility_date": "2026-12-14",
   "compatibility_flags": ["nodejs_compat"],
