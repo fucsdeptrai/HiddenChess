@@ -1,0 +1,22 @@
+{
+  "name": "@hidden-chess/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19",
+    "react-dom": "^19",
+    "@hidden-chess/engine": "workspace:*",
+    "@hidden-chess/match": "workspace:*",
+    "@hidden-chess/bot": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "vite": "^7"
+  }
+}

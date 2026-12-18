@@ -1,0 +1,22 @@
+{
+  "name": "@hidden-chess/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "migrate": "wrangler d1 migrations apply DB --local"
+  },
+  "dependencies": {
+    "@hidden-chess/bot": "workspace:*",
+    "@hidden-chess/engine": "workspace:*",
+    "@hidden-chess/match": "workspace:*",
+    "better-auth": "^1.5",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4",
+    "@types/node": "^24.19.5",
+    "miniflare": "5.20261208.1",
+    "wrangler": "^4"
+  }
+}

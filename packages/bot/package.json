@@ -1,0 +1,9 @@
+{
+  "name": "@hidden-chess/bot",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@hidden-chess/engine": "workspace:*"
+  }
+}

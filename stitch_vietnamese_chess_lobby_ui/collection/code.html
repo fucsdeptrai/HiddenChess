@@ -1,0 +1,623 @@
+<!DOCTYPE html><html lang="vi" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Collection — Cờ vua úp</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C997FF',
+        'on-primary': '#19121F',
+        'lavender': '#C997FF',
+        'on-lavender': '#19121F',
+        'ivory': '#F2EDDE',
+        'slate-blue': '#7892B2',
+        'surface': '#18191D',
+        'on-surface': '#FAFAFC',
+        'surface-container': '#25262C',
+        'on-surface-container': '#FAFAFC',
+        'surface-container-high': '#2D2E35',
+        'on-surface-variant': '#B4B5C0',
+        'outline': '#46464B',
+        'outline-variant': '#34363E',
+        'primary-container': '#2F263D',
+        'on-primary-container': '#EFDBFF',
+        'success': '#75D6A1',
+        'on-success': '#0D2418',
+        'warning': '#F5D55D',
+        'on-warning': '#241E05',
+        'error': '#FF7474',
+        'on-error': '#3B0A0A',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '14px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '40px',
+      },
+      fontFamily: {
+        'clock': ['"Be Vietnam Pro"', 'sans-serif'],
+        'headline': ['"Be Vietnam Pro"', 'sans-serif'],
+        'title': ['"Be Vietnam Pro"', 'sans-serif'],
+        'body': ['"Be Vietnam Pro"', 'sans-serif'],
+        'label': ['"Be Vietnam Pro"', 'sans-serif'],
+      },
+      fontSize: {
+        'clock-lg': ['30px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '22px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'label-sm': ['13px', { lineHeight: '18px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased overflow-x-hidden">
+  <div class="min-h-[1024px] flex flex-col md:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Mobile Compact Brand Header (< 768px) -->
+    <header class="md:hidden sticky top-0 z-30 bg-surface border-b border-outline-variant px-md py-sm flex items-center justify-between gap-sm">
+      <a href="../home/Home.html" class="min-h-[44px] flex items-center gap-sm text-on-surface">
+        <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true" class="shrink-0">
+          <circle cx="16" cy="4" r="1.8" fill="#C997FF"></circle>
+          <circle cx="6.8" cy="11.6" r="1.6" fill="#C997FF"></circle>
+          <circle cx="25.2" cy="11.6" r="1.6" fill="#C997FF"></circle>
+          <path d="M16 6.4C14 6.4 12.6 7.8 12.2 9.8C10.5 8.2 8 8.3 6.8 9.7C8.2 9.7 9.5 10.5 10.1 11.8C11.1 11.3 12.2 12 12.2 13.6C12.2 16.8 11.4 19.8 10.4 22.2H21.6C20.6 19.8 19.8 16.8 19.8 13.6C19.8 12 20.9 11.3 21.9 11.8C22.5 10.5 23.8 9.7 25.2 9.7C24 8.3 21.5 8.2 19.8 9.8C19.4 7.8 18 6.4 16 6.4Z" fill="#C997FF"></path>
+          <polygon points="16,14.4 17.5,17 16,19.6 14.5,17" fill="#18191D"></polygon>
+          <rect x="9.5" y="23.2" width="13" height="2.2" rx="1.1" fill="#C997FF"></rect>
+          <rect x="8" y="26.2" width="16" height="2.6" rx="1.3" fill="#FAFAFC"></rect>
+        </svg>
+        <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface tracking-tight">Cờ vua úp</span>
+      </a>
+      <a href="#cai-dat" aria-label="Cài đặt" class="min-w-[44px] min-h-[44px] rounded flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">settings</span>
+      </a>
+    </header>
+
+    <!-- Desktop & Tablet Left Sidebar (72px rail at 768-1279px; 216px at >= 1280px) -->
+    <aside class="hidden md:flex md:fixed md:inset-y-0 md:left-0 md:z-30 md:w-[72px] xl:w-[216px] bg-surface border-r border-outline-variant flex-col justify-between py-lg px-sm xl:px-md">
+      <div class="flex flex-col gap-lg">
+        <!-- Brand -->
+        <a href="../home/Home.html" title="Cờ vua úp" class="min-h-[44px] px-sm flex items-center justify-center xl:justify-start gap-sm rounded text-on-surface">
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true" class="shrink-0">
+            <circle cx="16" cy="4" r="1.8" fill="#C997FF"></circle>
+            <circle cx="6.8" cy="11.6" r="1.6" fill="#C997FF"></circle>
+            <circle cx="25.2" cy="11.6" r="1.6" fill="#C997FF"></circle>
+            <path d="M16 6.4C14 6.4 12.6 7.8 12.2 9.8C10.5 8.2 8 8.3 6.8 9.7C8.2 9.7 9.5 10.5 10.1 11.8C11.1 11.3 12.2 12 12.2 13.6C12.2 16.8 11.4 19.8 10.4 22.2H21.6C20.6 19.8 19.8 16.8 19.8 13.6C19.8 12 20.9 11.3 21.9 11.8C22.5 10.5 23.8 9.7 25.2 9.7C24 8.3 21.5 8.2 19.8 9.8C19.4 7.8 18 6.4 16 6.4Z" fill="#C997FF"></path>
+            <polygon points="16,14.4 17.5,17 16,19.6 14.5,17" fill="#18191D"></polygon>
+            <rect x="9.5" y="23.2" width="13" height="2.2" rx="1.1" fill="#C997FF"></rect>
+            <rect x="8" y="26.2" width="16" height="2.6" rx="1.3" fill="#FAFAFC"></rect>
+          </svg>
+          <span data-design-text-token="title-md" class="hidden xl:inline font-title text-title-md text-on-surface whitespace-nowrap tracking-tight">Cờ vua úp</span>
+        </a>
+
+        <!-- Primary Nav -->
+        <nav aria-label="Điều hướng chính">
+          <ul data-component-id="list-interactive" data-component-type="list" data-component-variant="interactive" class="flex flex-col gap-xs">
+            <li>
+              <a href="../home/Home.html" title="Chơi" class="group relative min-h-[48px] px-sm xl:px-md py-sm rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface border border-transparent flex items-center justify-center xl:justify-start gap-md font-label text-label-md transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[22px] shrink-0" aria-hidden="true">sports_esports</span>
+                <span data-design-text-token="label-md" class="hidden xl:inline">Chơi</span>
+                <span class="hidden md:block xl:hidden pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 absolute left-full ml-sm px-sm py-xs rounded-sm bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm whitespace-nowrap z-40 transition-opacity duration-state-change">Chơi</span>
+              </a>
+            </li>
+            <li>
+              <a href="#bo-suu-tap" aria-current="page" title="Bộ sưu tập" class="group relative min-h-[48px] px-sm xl:px-md py-sm rounded bg-primary-container text-primary border border-primary/30 flex items-center justify-center xl:justify-start gap-md font-label text-label-lg transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[22px] shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">style</span>
+                <span data-design-text-token="label-lg" class="hidden xl:inline">Bộ sưu tập</span>
+                <span class="hidden md:block xl:hidden pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 absolute left-full ml-sm px-sm py-xs rounded-sm bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm whitespace-nowrap z-40 transition-opacity duration-state-change">Bộ sưu tập</span>
+              </a>
+            </li>
+            <li>
+              <a href="#ho-so" title="Hồ sơ" class="group relative min-h-[48px] px-sm xl:px-md py-sm rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface border border-transparent flex items-center justify-center xl:justify-start gap-md font-label text-label-md transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[22px] shrink-0" aria-hidden="true">person</span>
+                <span data-design-text-token="label-md" class="hidden xl:inline">Hồ sơ</span>
+                <span class="hidden md:block xl:hidden pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 absolute left-full ml-sm px-sm py-xs rounded-sm bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm whitespace-nowrap z-40 transition-opacity duration-state-change">Hồ sơ</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+
+      <!-- Bottom-aligned Settings -->
+      <div class="pt-md border-t border-outline-variant">
+        <a href="#cai-dat" title="Cài đặt" class="group relative min-h-[48px] px-sm xl:px-md py-sm rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface flex items-center justify-center xl:justify-start gap-md font-label text-label-md transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[22px] shrink-0" aria-hidden="true">settings</span>
+          <span data-design-text-token="label-md" class="hidden xl:inline">Cài đặt</span>
+          <span class="hidden md:block xl:hidden pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 absolute left-full ml-sm px-sm py-xs rounded-sm bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm whitespace-nowrap z-40 transition-opacity duration-state-change">Cài đặt</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Content Wrapper -->
+    <main class="flex-1 min-w-0 md:pl-[72px] xl:pl-[216px] pb-24 md:pb-lg">
+      <div class="px-md md:px-2xl py-lg xl:py-lg max-w-[1224px] mx-auto">
+
+        <!-- Page Title & Collection Completion Progress -->
+        <header class="mb-lg flex flex-wrap items-center justify-between gap-md">
+          <div class="flex items-center gap-md">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Bộ sưu tập</h1>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-primary bg-primary-container border border-primary/25 rounded-full px-md py-xs tabular-nums">3/6 đã mở</span>
+          </div>
+          <div class="flex items-center gap-sm w-full sm:w-56">
+            <div class="flex-1 h-2 rounded-full bg-surface-container overflow-hidden border border-outline-variant">
+              <div class="h-full rounded-full bg-primary" style="width: 50%;"></div>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">50%</span>
+          </div>
+        </header>
+
+        <!-- Desktop 2-Column Layout (776px gallery + 32px gap + 336px preview) -->
+        <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_336px] xl:grid-cols-[minmax(0,776px)_336px] gap-xl items-start">
+
+          <!-- Skin Gallery (3x2 on xl, 2 cols on lg/sm/md, 1 col at 320px) -->
+          <section aria-label="Danh sách bộ quân úp" class="min-w-0">
+            <div id="skin-gallery" class="grid grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-3 gap-[12px] md:gap-md"></div>
+          </section>
+
+          <!-- Desktop Right Preview Panel (336px, >= 1024px) -->
+          <aside id="desktop-preview-panel" aria-label="Xem trước bộ quân úp" class="hidden lg:flex flex-col bg-surface-container border border-outline-variant rounded-lg p-lg gap-md sticky top-lg"></aside>
+
+        </div>
+      </div>
+    </main>
+
+    <!-- Tablet & Mobile Dismissible Preview Sheet (< 1024px) -->
+    <div id="preview-sheet-backdrop" hidden class="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-surface/80">
+      <div class="bg-surface-container border-t border-outline-variant rounded-t-lg p-md md:p-lg flex flex-col gap-md max-h-[870px] overflow-y-auto pb-lg" data-stitch-vh="max-h-[870px]===max-h-[85vh]">
+        <div class="flex items-center justify-between gap-sm pb-sm border-b border-outline-variant">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Chi tiết bộ quân úp</span>
+          <button type="button" id="close-preview-sheet" aria-label="Đóng xem trước" class="min-w-[44px] min-h-[44px] rounded flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div id="mobile-preview-content" class="flex flex-col gap-md"></div>
+      </div>
+    </div>
+
+    <!-- Mobile Bottom Navigation (< 768px) -->
+    <nav aria-label="Điều hướng di động" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface-container border-t border-outline-variant px-sm py-xs">
+      <ul class="grid grid-cols-3 gap-xs">
+        <li>
+          <a href="../home/Home.html" class="min-h-[48px] rounded text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-xs py-xs font-label text-label-sm">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sports_esports</span>
+            <span data-design-text-token="label-sm">Chơi</span>
+          </a>
+        </li>
+        <li>
+          <a href="#bo-suu-tap" aria-current="page" class="min-h-[48px] rounded bg-primary-container text-primary flex flex-col items-center justify-center gap-xs py-xs font-label text-label-sm">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">style</span>
+            <span data-design-text-token="label-sm">Bộ sưu tập</span>
+          </a>
+        </li>
+        <li>
+          <a href="#ho-so" class="min-h-[48px] rounded text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-xs py-xs font-label text-label-sm">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>
+            <span data-design-text-token="label-sm">Hồ sơ</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      var skins = [
+        {
+          id: 'joker',
+          name: 'Joker',
+          description: 'Mũ hề ba chóp cổ điển với họa tiết thoi tương phản.',
+          unlocked: true,
+          equipped: true,
+          requirement: 'Mở khóa mặc định',
+          stat: 'Trang bị mặc định của Cờ vua úp',
+          progressText: '',
+          progressPct: 100
+        },
+        {
+          id: 'shadow',
+          name: 'Shadow',
+          description: 'Áo choàng trùm đầu bí ẩn với ánh mắt tím sắc lạnh.',
+          unlocked: false,
+          equipped: false,
+          requirement: 'Đạt 1.500 Elo để mở khóa',
+          stat: 'Elo cao nhất 1.350',
+          progressText: '1.350 / 1.500 Elo',
+          progressPct: 90
+        },
+        {
+          id: 'phantom',
+          name: 'Phantom',
+          description: 'Bóng ma mờ ảo được bao bọc bởi làn sương đêm.',
+          unlocked: false,
+          equipped: false,
+          requirement: 'Đạt 50 trận thắng để mở khóa',
+          stat: 'Đã thắng 10 trận',
+          progressText: '10 / 50 trận thắng',
+          progressPct: 20
+        },
+        {
+          id: 'hybrid',
+          name: 'Hybrid',
+          description: 'Chiến mã mang vương miện xe thành kiên cố.',
+          unlocked: false,
+          equipped: false,
+          requirement: 'Đạt 2.000 Elo để mở khóa',
+          stat: 'Elo cao nhất 1.350',
+          progressText: '1.350 / 2.000 Elo',
+          progressPct: 67.5
+        },
+        {
+          id: 'masquerade',
+          name: 'Masquerade',
+          description: 'Quân tốt đeo mặt nạ dạ hội thanh lịch.',
+          unlocked: true,
+          equipped: false,
+          requirement: 'Đã mở khóa',
+          stat: 'Hoàn thành mốc mùa giải',
+          progressText: '',
+          progressPct: 100
+        },
+        {
+          id: 'mystery',
+          name: 'Mystery',
+          description: 'Khối đá nguyên khối khắc ngôi sao bốn cánh.',
+          unlocked: true,
+          equipped: false,
+          requirement: 'Đã mở khóa',
+          stat: 'Hoàn thành mốc mùa giải',
+          progressText: '',
+          progressPct: 100
+        }
+      ];
+
+      var selectedId = 'shadow';
+
+      function drawSkinSvg(id, isWhite, sizeClass) {
+        var fill = isWhite ? '#FAFAFC' : '#18191D';
+        var stroke = '#18191D';
+        var detail = isWhite ? '#18191D' : '#FAFAFC';
+        var cls = sizeClass || 'w-16 h-16';
+
+        if (id === 'joker') {
+          return (
+            '<svg viewBox="0 0 64 64" class="' + cls + '" aria-hidden="true">' +
+              '<circle cx="32" cy="9" r="3.6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6"/>' +
+              '<circle cx="13" cy="24" r="3.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6"/>' +
+              '<circle cx="51" cy="24" r="3.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6"/>' +
+              '<path d="M32 13.5C27.5 13.5 24.4 16.2 23.6 20.2C20.2 17.2 15.2 17.5 12.8 20.4C15.8 20.4 18.4 22 19.6 24.6C21.6 23.6 23.8 24.8 23.8 28.2C23.8 34.4 22.2 40.4 20 45.2H44C41.8 40.4 40.2 34.4 40.2 28.2C40.2 24.8 42.4 23.6 44.4 24.6C45.6 22 48.2 20.4 51.2 20.4C48.8 17.5 43.8 17.2 40.4 20.2C39.6 16.2 36.5 13.5 32 13.5Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+              '<polygon points="32,29.5 35.5,34.5 32,39.5 28.5,34.5" fill="' + detail + '"/>' +
+              '<rect x="17.5" y="46.8" width="29" height="4.4" rx="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+              '<rect x="14.5" y="52.6" width="35" height="5.2" rx="2.6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+            '</svg>'
+          );
+        }
+
+        if (id === 'shadow') {
+          var hoodInner = isWhite ? '#18191D' : '#25262C';
+          return (
+            '<svg viewBox="0 0 64 64" class="' + cls + '" aria-hidden="true">' +
+              '<path d="M32 8C23 13 17.5 22 17.5 32.5L13 45.2H51L46.5 32.5C46.5 22 41 13 32 8Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+              '<path d="M32 14C26 17.8 22.5 24 22.5 30.5C22.5 34.8 26.5 37.5 32 37.5C37.5 37.5 41.5 34.8 41.5 30.5C41.5 24 38 17.8 32 14Z" fill="' + hoodInner + '" stroke="' + stroke + '" stroke-width="2"/>' +
+              '<rect x="26" y="25.5" width="4.4" height="2.2" rx="1.1" fill="#C997FF"/>' +
+              '<rect x="33.6" y="25.5" width="4.4" height="2.2" rx="1.1" fill="#C997FF"/>' +
+              '<circle cx="32" cy="39.5" r="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.8"/>' +
+              '<rect x="17.5" y="46.8" width="29" height="4.4" rx="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+              '<rect x="14.5" y="52.6" width="35" height="5.2" rx="2.6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+            '</svg>'
+          );
+        }
+
+        if (id === 'phantom') {
+          var mistStroke = isWhite ? '#FAFAFC' : '#2D2E35';
+          return (
+            '<svg viewBox="0 0 64 64" class="' + cls + '" aria-hidden="true">' +
+              '<circle cx="32" cy="24" r="14" fill="' + fill + '" fill-opacity="0.22"/>' +
+              '<circle cx="32" cy="23" r="10.5" fill="' + fill + '" fill-opacity="0.38"/>' +
+              '<path d="M32 14C25.5 14 21 19 21 25.5V45.2H43V25.5C43 19 38.5 14 32 14Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4" stroke-linejoin="round"/>' +
+              '<path d="M13 33C17 36.5 23 36.5 27 34.5M37 35.5C41 37.5 47 37 51 33.5" stroke="' + mistStroke + '" stroke-width="2.6" stroke-linecap="round" opacity="0.8"/>' +
+              '<rect x="17.5" y="46.8" width="29" height="4.4" rx="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+              '<rect x="14.5" y="52.6" width="35" height="5.2" rx="2.6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+            '</svg>'
+          );
+        }
+
+        if (id === 'hybrid') {
+          return (
+            '<svg viewBox="0 0 64 64" class="' + cls + '" aria-hidden="true">' +
+              '<circle cx="32" cy="8.5" r="3" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.2"/>' +
+              '<path d="M22 12.5H26.5V15.5H29.5V12.5H34.5V15.5H37.5V12.5H42V19.5L47.5 29.5L42.5 32.5L37 29.5C38.5 34.5 40.5 39.5 43.5 45.2H20.5C21.5 38.5 22.5 32.5 20.5 27.5C19 23.5 20.5 19.5 22 19.5V12.5Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+              '<path d="M25.5 34.5L32.5 27.5" stroke="' + detail + '" stroke-width="2.4" stroke-linecap="round"/>' +
+              '<rect x="17.5" y="46.8" width="29" height="4.4" rx="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+              '<rect x="14.5" y="52.6" width="35" height="5.2" rx="2.6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+            '</svg>'
+          );
+        }
+
+        if (id === 'masquerade') {
+          return (
+            '<svg viewBox="0 0 64 64" class="' + cls + '" aria-hidden="true">' +
+              '<circle cx="32" cy="18.5" r="7.5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6"/>' +
+              '<path d="M25 27.5H39C36.8 34 38.5 40 42.5 45.2H21.5C25.5 40 27.2 34 25 27.5Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+              '<path d="M16.5 17.5C20 20 24.5 20.5 28 22C30.5 23 33.5 23 36 22C39.5 20.5 44 20 47.5 17.5C47.5 24 42.5 29.5 36.5 29.5C34 29.5 33 27.8 32 27.8C31 27.8 30 29.5 27.5 29.5C21.5 29.5 16.5 24 16.5 17.5Z" fill="' + detail + '" stroke="' + stroke + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+              '<ellipse cx="26.5" cy="24" rx="3" ry="1.8" fill="' + fill + '"/>' +
+              '<ellipse cx="37.5" cy="24" rx="3" ry="1.8" fill="' + fill + '"/>' +
+              '<rect x="17.5" y="46.8" width="29" height="4.4" rx="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+              '<rect x="14.5" y="52.6" width="35" height="5.2" rx="2.6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+            '</svg>'
+          );
+        }
+
+        return (
+          '<svg viewBox="0 0 64 64" class="' + cls + '" aria-hidden="true">' +
+            '<path d="M32 10L41 18L44 45.2H20L23 18L32 10Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+            '<path d="M23 18L32 22.5L41 18" stroke="' + stroke + '" stroke-width="2" stroke-linejoin="round"/>' +
+            '<path d="M32 25.5L34.2 31.8L40.5 34L34.2 36.2L32 42.5L29.8 36.2L23.5 34L29.8 31.8L32 25.5Z" fill="' + detail + '"/>' +
+            '<rect x="17.5" y="46.8" width="29" height="4.4" rx="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+            '<rect x="14.5" y="52.6" width="35" height="5.2" rx="2.6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+          '</svg>'
+        );
+      }
+
+      function drawRegularPieceSvg(type, isWhite, sizeClass) {
+        var fill = isWhite ? '#FAFAFC' : '#18191D';
+        var stroke = '#18191D';
+        var detail = isWhite ? '#18191D' : '#FAFAFC';
+        if (type === 'king') {
+          return (
+            '<svg viewBox="0 0 64 64" class="' + sizeClass + '" aria-hidden="true">' +
+              '<path d="M32 8V18M27 12.5H37" stroke="#18191D" stroke-width="4" stroke-linecap="round"/>' +
+              '<path d="M32 18C26 18 22 22 22 28C22 33 23.5 39 20.5 45.2H43.5C40.5 39 42 33 42 28C42 22 38 18 32 18Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+              '<path d="M24 27.5H40" stroke="' + detail + '" stroke-width="2.4" stroke-linecap="round"/>' +
+              '<rect x="17.5" y="46.8" width="29" height="4.4" rx="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+              '<rect x="14.5" y="52.6" width="35" height="5.2" rx="2.6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+            '</svg>'
+          );
+        }
+        return (
+          '<svg viewBox="0 0 64 64" class="' + sizeClass + '" aria-hidden="true">' +
+            '<circle cx="32" cy="20" r="7.5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6"/>' +
+            '<path d="M24.5 29.5H39.5C37.2 35.2 38.8 40.5 42.5 45.2H21.5C25.2 40.5 26.8 35.2 24.5 29.5Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+            '<rect x="19" y="46.8" width="26" height="4.4" rx="2.2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+            '<rect x="16" y="52.6" width="32" height="5.2" rx="2.6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.4"/>' +
+          '</svg>'
+        );
+      }
+
+      function renderGallery() {
+        var container = document.getElementById('skin-gallery');
+        var html = '';
+
+        skins.forEach(function (skin) {
+          var isSelected = skin.id === selectedId;
+          var borderCls = isSelected
+            ? 'border-2 border-primary bg-surface-container-high'
+            : 'border border-outline-variant bg-surface-container hover:border-outline hover:bg-surface-container-high/50';
+
+          var footerHtml = '';
+          if (skin.equipped) {
+            footerHtml =
+              '<div class="flex items-center justify-between gap-xs min-h-[26px]">' +
+                '<span data-design-text-token="label-sm" class="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success/15 text-success font-label text-label-sm">' +
+                  '<span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>' +
+                  '<span>Đang dùng</span>' +
+                '</span>' +
+              '</div>';
+          } else if (skin.unlocked) {
+            footerHtml =
+              '<div class="flex items-center justify-between gap-xs min-h-[26px]">' +
+                '<span data-design-text-token="label-md" class="font-label text-label-md text-primary">Trang bị</span>' +
+              '</div>';
+          } else {
+            footerHtml =
+              '<div class="flex flex-col gap-xs">' +
+                '<div class="flex items-center gap-xs text-on-surface-variant">' +
+                  '<span class="material-symbols-outlined text-[14px] shrink-0" aria-hidden="true">lock</span>' +
+                  '<span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums break-words">' + skin.progressText + '</span>' +
+                '</div>' +
+                '<div class="w-full h-1.5 rounded-full bg-surface overflow-hidden">' +
+                  '<div class="h-full rounded-full bg-primary" style="width: ' + skin.progressPct + '%;"></div>' +
+                '</div>' +
+              '</div>';
+          }
+
+          html +=
+            '<button type="button" data-skin-card="' + skin.id + '" aria-pressed="' + (isSelected ? 'true' : 'false') + '" class="min-h-[256px] text-left rounded-lg p-lg flex flex-col justify-between gap-md transition-all duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ' + borderCls + '">' +
+              '<div class="w-full grid grid-cols-2 rounded-sm overflow-hidden border border-outline-variant">' +
+                '<div class="bg-slate-blue aspect-[4/5] sm:aspect-square flex items-center justify-center p-sm">' + drawSkinSvg(skin.id, true, 'w-16 h-16 sm:w-20 sm:h-20') + '</div>' +
+                '<div class="bg-ivory aspect-[4/5] sm:aspect-square flex items-center justify-center p-sm">' + drawSkinSvg(skin.id, false, 'w-16 h-16 sm:w-20 sm:h-20') + '</div>' +
+              '</div>' +
+              '<div class="flex flex-col gap-xs w-full">' +
+                '<span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">' + skin.name + '</span>' +
+                footerHtml +
+              '</div>' +
+            '</button>';
+        });
+
+        container.innerHTML = html;
+
+        document.querySelectorAll('[data-skin-card]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            selectedId = btn.getAttribute('data-skin-card');
+            renderGallery();
+            renderPreview();
+            if (window.innerWidth < 1024) {
+              document.getElementById('preview-sheet-backdrop').hidden = false;
+            }
+          });
+        });
+      }
+
+      function buildBoard4x4(skinId) {
+        // 4x4 patch: ranks 8..5, files d..g
+        // Row 0 (rank 8): d8=b-skin, e8=b-king, f8=b-skin, g8=empty
+        // Row 1 (rank 7): d7=b-skin, e7=empty, f7=b-skin, g7=b-pawn
+        // Row 2 (rank 2): d2=w-skin, e2=empty, f2=w-skin, g2=w-pawn
+        // Row 3 (rank 1): d1=w-skin, e1=w-king, f1=w-skin, g1=empty
+        var cells = [
+          drawSkinSvg(skinId, false, 'w-8 h-8'), drawRegularPieceSvg('king', false, 'w-8 h-8'), drawSkinSvg(skinId, false, 'w-8 h-8'), '',
+          drawSkinSvg(skinId, false, 'w-8 h-8'), '', drawSkinSvg(skinId, false, 'w-8 h-8'), drawRegularPieceSvg('pawn', false, 'w-8 h-8'),
+          drawSkinSvg(skinId, true, 'w-8 h-8'), '', drawSkinSvg(skinId, true, 'w-8 h-8'), drawRegularPieceSvg('pawn', true, 'w-8 h-8'),
+          drawSkinSvg(skinId, true, 'w-8 h-8'), drawRegularPieceSvg('king', true, 'w-8 h-8'), drawSkinSvg(skinId, true, 'w-8 h-8'), ''
+        ];
+        var html = '<div class="grid grid-cols-4 grid-rows-4 w-full aspect-square rounded-sm overflow-hidden border border-outline-variant">';
+        for (var i = 0; i < 16; i++) {
+          var r = Math.floor(i / 4);
+          var c = i % 4;
+          var isLight = (r + c) % 2 === 0;
+          var bg = isLight ? 'bg-ivory' : 'bg-slate-blue';
+          html += '<div class="' + bg + ' flex items-center justify-center">' + cells[i] + '</div>';
+        }
+        html += '</div>';
+        return html;
+      }
+
+      function buildPreviewInner(skin) {
+        var actionHtml = '';
+        if (!skin.unlocked) {
+          actionHtml =
+            '<button type="button" disabled class="min-h-[48px] w-full px-lg py-sm rounded bg-surface-container-high text-on-surface-variant border border-outline-variant opacity-50 cursor-not-allowed font-label text-label-lg flex items-center justify-center gap-xs">' +
+              '<span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock</span>' +
+              '<span data-design-text-token="label-lg">Chưa mở khóa</span>' +
+            '</button>';
+        } else if (skin.equipped) {
+          actionHtml =
+            '<div class="min-h-[48px] w-full px-lg py-sm rounded bg-success/15 text-success border border-success/40 font-label text-label-lg flex items-center justify-center gap-xs">' +
+              '<span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>' +
+              '<span data-design-text-token="label-lg">Đang dùng</span>' +
+            '</div>';
+        } else {
+          actionHtml =
+            '<button type="button" data-equip-btn="' + skin.id + '" class="min-h-[48px] w-full px-lg py-sm rounded bg-primary text-on-primary font-label text-label-lg flex items-center justify-center hover:opacity-95 transition-colors duration-state-change">' +
+              '<span data-design-text-token="label-lg">Trang bị</span>' +
+            '</button>';
+        }
+
+        var progressBarHtml = '';
+        if (!skin.unlocked) {
+          progressBarHtml =
+            '<div class="flex flex-col gap-xs pt-xs">' +
+              '<div class="flex items-center justify-between gap-xs">' +
+                '<span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">' + skin.stat + '</span>' +
+                '<span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums">' + skin.progressText + '</span>' +
+              '</div>' +
+              '<div class="w-full h-1.5 rounded-full bg-surface overflow-hidden">' +
+                '<div class="h-full rounded-full bg-primary" style="width: ' + skin.progressPct + '%;"></div>' +
+              '</div>' +
+            '</div>';
+        }
+
+        return (
+          '<!-- Large Black & White Pair -->' +
+          '<div class="w-full grid grid-cols-2 rounded overflow-hidden border border-outline-variant">' +
+            '<div class="bg-slate-blue aspect-square flex items-center justify-center p-md">' + drawSkinSvg(skin.id, true, 'w-20 h-20') + '</div>' +
+            '<div class="bg-ivory aspect-square flex items-center justify-center p-md">' + drawSkinSvg(skin.id, false, 'w-20 h-20') + '</div>' +
+          '</div>' +
+
+          '<!-- Skin Info -->' +
+          '<div class="flex flex-col gap-xs">' +
+            '<h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">' + skin.name + '</h2>' +
+            '<p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">' + skin.description + '</p>' +
+            '<p data-design-text-token="label-md" class="font-label text-label-md text-on-surface pt-xs">' + skin.requirement + '</p>' +
+            progressBarHtml +
+          '</div>' +
+
+          '<!-- 4x4 Interactive-Looking Board Preview -->' +
+          '<div class="pt-sm border-t border-outline-variant flex flex-col gap-sm">' +
+            '<span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Xem trước trên bàn cờ 4×4</span>' +
+            buildBoard4x4(skin.id) +
+          '</div>' +
+
+          actionHtml +
+
+          '<p data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant text-center">Chỉ thay đổi hình dáng quân úp</p>'
+        );
+      }
+
+      function renderPreview() {
+        var skin = skins.find(function (s) { return s.id === selectedId; }) || skins[1];
+        var html = buildPreviewInner(skin);
+        document.getElementById('desktop-preview-panel').innerHTML = html;
+        document.getElementById('mobile-preview-content').innerHTML = html;
+
+        document.querySelectorAll('[data-equip-btn]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var targetId = btn.getAttribute('data-equip-btn');
+            skins.forEach(function (s) {
+              s.equipped = (s.id === targetId);
+            });
+            renderGallery();
+            renderPreview();
+          });
+        });
+      }
+
+      var closeSheetBtn = document.getElementById('close-preview-sheet');
+      var sheetBackdrop = document.getElementById('preview-sheet-backdrop');
+      if (closeSheetBtn && sheetBackdrop) {
+        closeSheetBtn.addEventListener('click', function () {
+          sheetBackdrop.hidden = true;
+        });
+        sheetBackdrop.addEventListener('click', function (e) {
+          if (e.target === sheetBackdrop) {
+            sheetBackdrop.hidden = true;
+          }
+        });
+      }
+
+      renderGallery();
+      renderPreview();
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+*.md
+
+.wrangler/
+test-results/
+playwright-report/
+
+/stitch_vietnamese_chess_lobby_ui/
+
+/apps/web/src/stitch/export.css

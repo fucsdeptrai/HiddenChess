@@ -1,0 +1,946 @@
+import { DurableObject } from "cloudflare:workers";
+import { z } from "zod";
+import { chooseMove } from "@hidden-chess/bot";
+import { createGame, parseSquare } from "@hidden-chess/engine";
+import { cryptoRandomInt } from "@hidden-chess/engine/crypto-random";
+import {
+  clockDeadline,
+  createMatch,
+  expire,
+  matchView,
+  reduceMatch,
+} from "@hidden-chess/match";
+import type { Envelope, Match } from "@hidden-chess/match";
+import { activeSession } from "./auth";
+import { prepareRanked, settle } from "./results";
+import type { ResultTask, Seat } from "./results";
+import { fail, json } from "./types";
+import type { Actor, Env } from "./types";
+
+const id = z.string().min(1).max(80);
+const modes = z.enum(["friendly", "ranked"]);
+const minutes = z.union([z.literal(3), z.literal(5), z.literal(10)]);
+const rev = z.number().int().nonnegative();
+const coordinate = z
+  .string()
+  .length(2)
+  .regex(/^[a-h][1-8]$/);
+export const roomConfig = z
+  .object({ minutes, mode: modes, requestId: id })
+  .strict();
+const parsedCommand = z.discriminatedUnion("type", [
+  z
+    .object({ type: z.literal("move"), from: coordinate, to: coordinate })
+    .strict(),
+  z
+    .object({
+      type: z.literal("promote"),
+      choice: z.enum(["Q", "R", "B", "N"]),
+    })
+    .strict(),
+  z
+    .object({ type: z.literal("offer"), kind: z.enum(["draw", "undo"]) })
+    .strict(),
+  z
+    .object({ type: z.literal("reply"), offerId: id, accept: z.boolean() })
+    .strict(),
+  z.object({ type: z.literal("withdraw"), offerId: id }).strict(),
+  z.object({ type: z.literal("gift") }).strict(),
+  z.object({ type: z.literal("resign") }).strict(),
+  z.object({ type: z.literal("rematch") }).strict(),
+]);
+const incoming = z.discriminatedUnion("type", [
+  z.object({ v: z.literal(1), type: z.literal("sync") }).strict(),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal("ready"),
+      ready: z.boolean(),
+      revision: rev,
+    })
+    .strict(),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal("configure"),
+      minutes,
+      mode: modes,
+      revision: rev,
+    })
+    .strict(),
+  z.object({ v: z.literal(1), type: z.literal("leave") }).strict(),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal("game"),
+      gameId: id,
+      id,
+      expectedRev: rev,
+      body: parsedCommand,
+    })
+    .strict(),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal("chat"),
+      id,
+      text: z.string().trim().min(1).max(400),
+    })
+    .strict(),
+]);
+
+const wireCommands = new Set([
+  "move",
+  "promote",
+  "offer",
+  "respond",
+  "cancelOffer",
+  "giveTime",
+  "resign",
+  "rematch",
+]);
+const wireNames: Record<string, string> = {
+  respond: "reply",
+  cancelOffer: "withdraw",
+  giveTime: "gift",
+};
+function normalizePacket(value: unknown): unknown {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("type" in value) ||
+    typeof value.type !== "string" ||
+    !wireCommands.has(value.type)
+  )
+    return value;
+  const packet = value as Record<string, unknown>;
+  const type = value.type;
+  if (
+    packet.body !== undefined &&
+    (!packet.body ||
+      typeof packet.body !== "object" ||
+      Array.isArray(packet.body))
+  )
+    return value;
+  const body: Record<string, unknown> = {
+    ...(packet.body as Record<string, unknown>),
+    type: wireNames[type] ?? type,
+  };
+  if (type === "offer" && typeof body.kind === "string")
+    body.kind = body.kind.toLowerCase();
+  return {
+    v: packet.v,
+    gameId: packet.gameId,
+    id: packet.id,
+    expectedRev: packet.expectedRev,
+    type: "game",
+    body,
+  };
+}
+
+type Lobby = {
+  id: string;
+  code: string;
+  owner: Seat;
+  guest: Seat | null;
+  ready: string[];
+  minutes: 3 | 5 | 10;
+  mode: z.infer<typeof modes>;
+  expires: number;
+  revision: number;
+  ownerAway?: number;
+  closed?: true;
+  quickAt?: number;
+};
+type Chat = { id: string; side: "w" | "b"; text: string; at: number };
+type Room = {
+  lobby: Lobby;
+  game: Match | null;
+  seats: ResultTask["seats"] | null;
+  startedAt: number;
+  rating?: {
+    gameId: string;
+    w: { before: number; after: number };
+    b: { before: number; after: number };
+  };
+  outbox: ResultTask[];
+  retryAt?: number;
+  blockedSettlements?: string[];
+  rankedStart?: { match: Match; seats: ResultTask["seats"]; retryAt: number };
+  chat: Chat[];
+  chatted: Record<"w" | "b", number[]>;
+  botRef?: string;
+};
+type QueueEntry = { roomId: string; ref: string; until: number };
+type Attachment = { actor: Actor; connection: string };
+const startPosition = () => createGame(cryptoRandomInt(crypto));
+const nextGame = () => ({
+  gameId: crypto.randomUUID(),
+  position: startPosition(),
+});
+const member = (lobby: Lobby, ref: string) =>
+  lobby.owner.ref === ref || lobby.guest?.ref === ref;
+const seat = (actor: Actor): Seat => ({
+  ref: actor.ref,
+  name: actor.name,
+  userId: actor.userId,
+});
+const chatTtl = 30 * 60 * 1000;
+
+export function roomCall(
+  env: Env,
+  roomId: string,
+  path: string,
+  actor: Actor,
+  body?: unknown,
+  upgrade?: string,
+) {
+  const headers = new Headers({
+    "x-room-actor": encodeURIComponent(JSON.stringify(actor)),
+  });
+  if (upgrade) headers.set("upgrade", upgrade);
+  return env.ROOMS.get(env.ROOMS.idFromName(roomId)).fetch(
+    new Request("https://room.internal" + path, {
+      method: body === undefined ? "GET" : "POST",
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+  );
+}
+
+export class RoomDO extends DurableObject<Env> {
+  private read() {
+    return this.ctx.storage.get<Room>("room");
+  }
+
+  private async write(room: Room) {
+    const { lobby, game } = room;
+    const deadlines = [
+      lobby.closed || game ? undefined : lobby.expires,
+      lobby.closed || game ? undefined : lobby.ownerAway,
+      game ? clockDeadline(game.clock) : undefined,
+      room.retryAt,
+      room.rankedStart?.retryAt,
+      room.chat[0] ? room.chat[0].at + chatTtl : undefined,
+      !lobby.closed && !game && this.ownerConnected(room)
+        ? lobby.quickAt
+        : undefined,
+      this.botDue(room),
+    ].filter((time): time is number => time !== undefined);
+    await this.ctx.storage.transaction(async (transaction) => {
+      await transaction.put("room", room);
+      if (deadlines.length) await transaction.setAlarm(Math.min(...deadlines));
+      else await transaction.deleteAlarm();
+    });
+  }
+
+  private snapshot(room: Room, actor: Actor) {
+    const { lobby, game, seats } = room;
+    const side: "w" | "b" | null =
+      seats?.w.ref === actor.ref
+        ? "w"
+        : seats?.b.ref === actor.ref
+          ? "b"
+          : null;
+    return {
+      v: 1,
+      type: "snapshot",
+      serverNow: Date.now(),
+      side,
+      lobby: {
+        code: lobby.code,
+        id: lobby.id,
+        owner: lobby.owner.name,
+        guest: lobby.guest?.name ?? null,
+        ownerReady: lobby.ready.includes(lobby.owner.ref),
+        guestReady: !!lobby.guest && lobby.ready.includes(lobby.guest.ref),
+        isOwner: lobby.owner.ref === actor.ref,
+        minutes: lobby.minutes,
+        mode: lobby.mode,
+        revision: lobby.revision,
+        closed: !!lobby.closed,
+        quick: lobby.quickAt !== undefined,
+        bot: !!room.botRef,
+        rankedAvailable:
+          this.env.RANKED_ENABLED === "true" &&
+          !!lobby.owner.userId &&
+          !!lobby.guest?.userId,
+      },
+      game: game ? matchView(game) : null,
+      chat: this.env.CHAT_ENABLED === "false" ? [] : room.chat,
+      chatEnabled: !room.botRef && this.env.CHAT_ENABLED !== "false",
+      rating: room.rating?.gameId === game?.gameId ? room.rating : undefined,
+      ratingBlocked: !!game && !!room.blockedSettlements?.includes(game.gameId),
+      ratingPending: room.outbox.some(
+        (entry) =>
+          entry.match.gameId === game?.gameId && game.mode === "ranked",
+      ),
+    };
+  }
+
+  private send(socket: WebSocket, payload: unknown) {
+    if (socket.readyState === WebSocket.READY_STATE_OPEN)
+      socket.send(JSON.stringify(payload));
+  }
+
+  private broadcast(room: Room) {
+    for (const socket of this.ctx.getWebSockets()) {
+      const attachment = socket.deserializeAttachment() as Attachment;
+      if (attachment.actor.expires <= Date.now())
+        socket.close(4003, "session-expired");
+      else if (member(room.lobby, attachment.actor.ref))
+        this.send(socket, this.snapshot(room, attachment.actor));
+      else socket.close(4003, "seat-left");
+    }
+  }
+
+  private ownerConnected(room: Room) {
+    return this.ctx
+      .getWebSockets(room.lobby.owner.ref)
+      .some((socket) => socket.readyState === WebSocket.READY_STATE_OPEN);
+  }
+
+  private beginQuick(room: Room, opponent: Seat, now: number) {
+    const { lobby } = room;
+    lobby.guest = opponent;
+    lobby.ready = [lobby.owner.ref, opponent.ref];
+    lobby.revision++;
+    const seats =
+      cryptoRandomInt(crypto)(2) === 0
+        ? { w: lobby.owner, b: opponent }
+        : { w: opponent, b: lobby.owner };
+    const origin = nextGame();
+    room.game = createMatch(
+      {
+        gameId: origin.gameId,
+        initialMs: lobby.minutes * 60000,
+        mode: room.botRef ? "bot" : "friendly",
+        players: { w: seats.w.name, b: seats.b.name },
+      },
+      origin.position,
+      now,
+    );
+    room.seats = seats;
+    room.startedAt = now;
+  }
+
+  private botSide(room: Room) {
+    if (!room.botRef || !room.seats) return undefined;
+    return room.seats.w.ref === room.botRef ? "w" : "b";
+  }
+
+  private botDue(room: Room) {
+    const { game } = room;
+    const side = this.botSide(room);
+    if (!side || !game || game.result || room.lobby.closed) return undefined;
+    if (game.clock.active === side || (game.offer && game.offer.by !== side))
+      return game.clock.anchorMs + 300;
+    return undefined;
+  }
+
+  private async quickQueue(actor: Actor, duration: z.infer<typeof minutes>) {
+    const waiting = await this.ctx.storage.get<QueueEntry>("waiting");
+    if (waiting && waiting.until > Date.now()) {
+      const isOwner = waiting.ref === actor.ref;
+      const matched = await roomCall(
+        this.env,
+        waiting.roomId,
+        isOwner ? "/view" : "/quick-pair",
+        actor,
+        isOwner ? undefined : {},
+      );
+      if (matched.ok) {
+        if (!isOwner) await this.ctx.storage.delete("waiting");
+        return matched;
+      }
+      if (matched.status !== 409 && matched.status !== 410) return matched;
+    }
+    const roomId = crypto.randomUUID();
+    const until = Date.now() + 5000;
+    // Keep quick rooms in the directory for membership and logout, without an invite code.
+    await this.env.DB.prepare("INSERT INTO rooms VALUES (?,?,?,?,?,?)")
+      .bind(roomId, roomId, actor.ref, "quick", until + 60000, roomId)
+      .run();
+    const created = await roomCall(this.env, roomId, "/init", actor, {
+      id: roomId,
+      code: "",
+      minutes: duration,
+      mode: "friendly",
+      quickAt: until,
+      expires: until + 60000,
+    });
+    if (created.ok)
+      await this.ctx.storage.put("waiting", { roomId, ref: actor.ref, until });
+    return created;
+  }
+
+  private async tick(room: Room, now: number) {
+    let changed = false;
+    if (room.rankedStart && room.rankedStart.retryAt <= now) {
+      await this.completeRankedStart(room, now);
+      changed = true;
+    }
+    if (
+      !room.lobby.closed &&
+      !room.game &&
+      Math.min(room.lobby.expires, room.lobby.ownerAway ?? Infinity) <= now
+    ) {
+      room.lobby.closed = true;
+      room.lobby.revision++;
+      changed = true;
+    }
+    const chat = room.chat.filter((message) => message.at + chatTtl > now);
+    if (chat.length !== room.chat.length) {
+      room.chat = chat;
+      changed = true;
+    }
+    if (room.game) {
+      const timed = expire(room.game, now);
+      if (timed !== room.game) {
+        this.changeGame(room, timed, now);
+        changed = true;
+      }
+    }
+    const quickAt = room.lobby.quickAt;
+    if (
+      !room.game &&
+      !room.lobby.closed &&
+      quickAt !== undefined &&
+      quickAt <= now &&
+      this.ownerConnected(room)
+    ) {
+      const bot = await this.env.DB.prepare(
+        "SELECT id, display_name FROM bot_profiles WHERE id=?",
+      )
+        .bind(1 + cryptoRandomInt(crypto)(100))
+        .first<{ id: number; display_name: string }>();
+      if (!bot) throw new Error("BOT_PROFILE_MISSING");
+      room.botRef = `bot:${bot.id}`;
+      this.beginQuick(room, { ref: room.botRef, name: bot.display_name }, now);
+      changed = true;
+    }
+    const botAt = this.botDue(room);
+    const side = this.botSide(room);
+    const game = room.game;
+    if (botAt !== undefined && botAt <= now && side && game) {
+      const command: Envelope["command"] | null =
+        game.offer && game.offer.by !== side
+          ? { type: "reply", offerId: game.offer.id, accept: false }
+          : chooseMove(
+              matchView(game),
+              { samples: 2, deadline: now + 75, now: Date.now, maxSteps: 200 },
+              cryptoRandomInt(crypto),
+            );
+      if (command) {
+        const reply = reduceMatch(
+          game,
+          side,
+          {
+            gameId: game.gameId,
+            revision: game.revision,
+            id: `bot:${game.revision}`,
+            command,
+          },
+          now,
+        );
+        this.changeGame(room, reply.match, now);
+        changed ||= reply.match !== game;
+      }
+    }
+    if (changed) {
+      await this.write(room);
+      this.broadcast(room);
+    }
+    return changed;
+  }
+
+  private async completeRankedStart(room: Room, now: number) {
+    const pending = room.rankedStart;
+    if (!pending) return false;
+    let reserved: boolean;
+    try {
+      reserved = await prepareRanked(
+        this.env,
+        pending.match.gameId,
+        pending.seats,
+        now,
+      );
+    } catch {
+      pending.retryAt = now + 5000;
+      await this.write(room);
+      return false;
+    }
+    delete room.rankedStart;
+    if (reserved) {
+      const match = {
+        ...pending.match,
+        clock: { ...pending.match.clock, anchorMs: now },
+      };
+      this.changeGame(room, match, now);
+      room.seats = pending.seats;
+      room.startedAt = now;
+    } else if (!room.game) {
+      room.lobby.ready = [];
+    }
+    await this.write(room);
+    return reserved;
+  }
+
+  private async beginRanked(
+    room: Room,
+    match: Match,
+    seats: ResultTask["seats"],
+    now: number,
+  ) {
+    room.rankedStart = { match, seats, retryAt: now };
+    await this.write(room);
+    return this.completeRankedStart(room, now);
+  }
+
+  private changeGame(room: Room, game: Match, now: number) {
+    if (game.result && !room.game?.result && room.seats) {
+      room.outbox.push({
+        roomId: room.lobby.id,
+        startedAt: room.startedAt,
+        endedAt: now,
+        match: game,
+        seats: room.seats,
+      });
+      room.retryAt = now;
+    }
+    if (room.game && game.gameId !== room.game.gameId && room.seats) {
+      room.seats = { w: room.seats.b, b: room.seats.w };
+      room.startedAt = now;
+      room.chat = [];
+      room.chatted = { w: [], b: [] };
+    }
+    room.game = game;
+  }
+
+  async fetch(request: Request) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const url = new URL(request.url);
+      const actor = JSON.parse(
+        decodeURIComponent(request.headers.get("x-room-actor") ?? "null"),
+      ) as Actor | null;
+      if (!actor) return fail("Cần phiên hợp lệ.", 401);
+      if (url.pathname === "/quick-queue") {
+        const duration = minutes.safeParse(await request.json());
+        return duration.success
+          ? this.quickQueue(actor, duration.data)
+          : fail("Thời gian không hợp lệ.");
+      }
+      let room = await this.read();
+      const now = Date.now();
+      if (url.pathname === "/init") {
+        if (room)
+          return room.lobby.owner.ref === actor.ref
+            ? json(this.snapshot(room, actor))
+            : fail("Phòng đã tồn tại.", 409);
+        const data =
+          await request.json<
+            Pick<
+              Lobby,
+              "id" | "code" | "minutes" | "mode" | "expires" | "quickAt"
+            >
+          >();
+        room = {
+          lobby: {
+            ...data,
+            owner: seat(actor),
+            guest: null,
+            ready: [],
+            revision: 0,
+          },
+          game: null,
+          seats: null,
+          startedAt: 0,
+          outbox: [],
+          chat: [],
+          chatted: { w: [], b: [] },
+        };
+        await this.write(room);
+        return json(this.snapshot(room, actor));
+      }
+      if (!room) return fail("Không tìm thấy phòng.", 404);
+      if (url.pathname === "/revoke") {
+        for (const socket of this.ctx.getWebSockets(actor.ref)) {
+          const previous = (socket.deserializeAttachment() as Attachment).actor;
+          if (
+            (actor.guestHash && actor.guestHash === previous.guestHash) ||
+            (actor.authSession && actor.authSession === previous.authSession)
+          ) {
+            socket.close(4003, "session-expired");
+          }
+        }
+        return json({ ok: true });
+      }
+      if (url.pathname === "/quick-cancel") {
+        const { lobby } = room;
+        if (lobby.quickAt === undefined || lobby.owner.ref !== actor.ref)
+          return fail("Bạn chưa có quyền hủy.", 403);
+        if (room.game) return fail("Ván đã bắt đầu.", 409);
+        if (!lobby.closed) {
+          lobby.closed = true;
+          lobby.revision++;
+          await this.write(room);
+          this.broadcast(room);
+        }
+        return json({ ok: true });
+      }
+      await this.tick(room, now);
+      if (room.lobby.closed)
+        return fail("Bàn đã đóng hoặc mã đã hết hạn.", 410);
+      if (url.pathname === "/quick-pair") {
+        const { lobby } = room;
+        if (lobby.quickAt !== undefined && lobby.guest?.ref === actor.ref)
+          return json(this.snapshot(room, actor));
+        if (
+          lobby.quickAt === undefined ||
+          lobby.quickAt <= now ||
+          lobby.ownerAway ||
+          room.game ||
+          member(lobby, actor.ref)
+        )
+          return fail("Không còn đối thủ chờ.", 409);
+        this.beginQuick(room, seat(actor), now);
+        await this.write(room);
+        this.broadcast(room);
+        return json(this.snapshot(room, actor));
+      }
+      if (url.pathname === "/join") {
+        if (!member(room.lobby, actor.ref)) {
+          if (room.lobby.guest || room.game)
+            return fail("Bàn đã đủ hai người.", 409);
+          room.lobby.guest = seat(actor);
+          room.lobby.ready = [];
+          room.lobby.revision++;
+          await this.write(room);
+          this.broadcast(room);
+        }
+        return json(this.snapshot(room, actor));
+      }
+      if (!member(room.lobby, actor.ref))
+        return fail("Bạn chưa có ghế ở bàn này.", 403);
+      if (request.headers.get("upgrade") !== "websocket")
+        return json(this.snapshot(room, actor));
+      const sockets = new WebSocketPair();
+      const [client, server] = Object.values(sockets);
+      for (const old of this.ctx.getWebSockets(actor.ref)) {
+        this.send(old, { v: 1, type: "superseded" });
+        old.close(4002, "superseded");
+      }
+      const attachment: Attachment = { actor, connection: crypto.randomUUID() };
+      this.ctx.acceptWebSocket(server, [actor.ref]);
+      server.serializeAttachment(attachment);
+      if (
+        actor.ref === room.lobby.owner.ref &&
+        (room.lobby.ownerAway ||
+          (!room.game && room.lobby.quickAt !== undefined))
+      ) {
+        delete room.lobby.ownerAway;
+        await this.tick(room, now);
+        await this.write(room);
+      }
+      this.send(server, this.snapshot(room, actor));
+      return new Response(null, { status: 101, webSocket: client });
+    });
+  }
+
+  async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const { actor } = socket.deserializeAttachment() as Attachment;
+      if (socket.readyState !== WebSocket.READY_STATE_OPEN) return;
+      const reject = (error: string, room?: Room) =>
+        this.send(socket, {
+          v: 1,
+          type: "rejected",
+          error,
+          snapshot: room ? this.snapshot(room, actor) : undefined,
+        });
+      if (typeof raw !== "string" || raw.length > 4096)
+        return reject("Lệnh quá dài hoặc sai định dạng.");
+      let body: unknown;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return reject("Lệnh không hợp lệ.");
+      }
+      const parsed = incoming.safeParse(normalizePacket(body));
+      if (!parsed.success) return reject("Lệnh không hợp lệ.");
+      const message = parsed.data;
+      const room = await this.read();
+      if (
+        !room ||
+        !member(room.lobby, actor.ref) ||
+        !(await activeSession(this.env, actor))
+      ) {
+        socket.close(4003, "session-expired");
+        return;
+      }
+      const now = Date.now();
+      await this.tick(room, now);
+      const lobby = room.lobby;
+      if (lobby.closed) return reject("Bàn đã đóng.", room);
+      if (room.rankedStart && message.type !== "sync")
+        return reject("Đang xác nhận xếp hạng.", room);
+      if (message.type === "sync")
+        return this.send(socket, this.snapshot(room, actor));
+      if (message.type === "leave") {
+        if (room.game && !room.game.result && room.seats) {
+          const side = room.seats.w.ref === actor.ref ? "w" : "b";
+          const { match } = reduceMatch(
+            room.game,
+            side,
+            {
+              id: crypto.randomUUID(),
+              gameId: room.game.gameId,
+              revision: room.game.revision,
+              command: { type: "resign" },
+            },
+            now,
+          );
+          this.changeGame(room, match, now);
+        }
+        if (lobby.owner.ref === actor.ref || room.game) lobby.closed = true;
+        else lobby.guest = null;
+        lobby.ready = [];
+        lobby.revision++;
+      } else if (message.type === "ready" || message.type === "configure") {
+        if (lobby.quickAt !== undefined)
+          return reject("Không đổi thiết lập khi ghép trận nhanh.", room);
+        if (room.game || lobby.revision !== message.revision)
+          return reject("Bàn đã thay đổi. Hãy thử lại.", room);
+        if (message.type === "configure") {
+          if (lobby.owner.ref !== actor.ref)
+            return reject("Chỉ chủ bàn được đổi thiết lập.", room);
+          if (
+            message.mode === "ranked" &&
+            (this.env.RANKED_ENABLED !== "true" ||
+              !lobby.owner.userId ||
+              !lobby.guest?.userId)
+          )
+            return reject("Xếp hạng cần hai tài khoản.", room);
+          lobby.minutes = message.minutes;
+          lobby.mode = message.mode;
+          lobby.ready = [];
+        } else {
+          lobby.ready = lobby.ready.filter((ref) => ref !== actor.ref);
+          if (message.ready) lobby.ready.push(actor.ref);
+          if (lobby.guest && lobby.ready.length === 2) {
+            const origin = nextGame();
+            const seats =
+              cryptoRandomInt(crypto)(2) === 0
+                ? { w: lobby.owner, b: lobby.guest }
+                : { w: lobby.guest, b: lobby.owner };
+            const next = createMatch(
+              {
+                gameId: origin.gameId,
+                initialMs: lobby.minutes * 60000,
+                mode: lobby.mode,
+                players: { w: seats.w.name, b: seats.b.name },
+              },
+              origin.position,
+              now,
+            );
+            if (lobby.mode === "ranked") {
+              lobby.revision++;
+              const started = await this.beginRanked(room, next, seats, now);
+              this.broadcast(room);
+              if (!started) return reject("Chưa thể vào ván xếp hạng.", room);
+              return;
+            }
+            room.seats = seats;
+            room.startedAt = now;
+            room.game = next;
+          }
+        }
+        lobby.revision++;
+      } else {
+        const side: "w" | "b" | null =
+          room.seats?.w.ref === actor.ref
+            ? "w"
+            : room.seats?.b.ref === actor.ref
+              ? "b"
+              : null;
+        if (!side || !room.game) return reject("Ván chưa bắt đầu.", room);
+        if (message.type === "chat") {
+          if (room.botRef || this.env.CHAT_ENABLED === "false")
+            return reject("Chat đang tắt.", room);
+          if (Array.from(message.text).length > 200)
+            return reject("Tin nhắn tối đa 200 ký tự.", room);
+          if (
+            room.chat.some(
+              (entry) => entry.side === side && entry.id === message.id,
+            )
+          )
+            return;
+          const recent = room.chatted[side].filter((at) => now - at < 10000);
+          if (recent.length >= 5) return reject("Bạn gửi tin quá nhanh.", room);
+          room.chatted[side] = [...recent, now];
+          room.chat = [
+            ...room.chat,
+            { id: message.id, side, text: message.text, at: now },
+          ].slice(-50);
+        } else {
+          const command = message.body;
+          const converted: Envelope["command"] =
+            command.type === "move"
+              ? {
+                  type: "move",
+                  move: {
+                    from: parseSquare(command.from)!,
+                    to: parseSquare(command.to)!,
+                  },
+                }
+              : command;
+          const origin =
+            converted.type === "rematch" &&
+            (room.botRef || room.game.rematch.length)
+              ? nextGame()
+              : undefined;
+          const reply = reduceMatch(
+            room.game,
+            side,
+            {
+              gameId: message.gameId,
+              id: message.id,
+              revision: message.expectedRev,
+              command: converted,
+            },
+            now,
+            origin ? () => origin : undefined,
+          );
+          if (reply.error) return reject(reply.error, room);
+          if (reply.duplicate)
+            return this.send(socket, {
+              v: 1,
+              type: "ack",
+              id: message.id,
+              snapshot: this.snapshot(room, actor),
+            });
+          if (
+            origin &&
+            reply.match.gameId === origin.gameId &&
+            reply.match.mode === "ranked" &&
+            room.seats
+          ) {
+            if (room.outbox.length)
+              return reject("Đang chờ chốt xếp hạng.", room);
+            const started = await this.beginRanked(
+              room,
+              reply.match,
+              { w: room.seats.b, b: room.seats.w },
+              now,
+            );
+            if (!started) return reject("Chưa thể tái đấu xếp hạng.", room);
+          } else {
+            this.changeGame(room, reply.match, now);
+          }
+          await this.write(room);
+          this.send(socket, {
+            v: 1,
+            type: "ack",
+            id: message.id,
+            snapshot: this.snapshot(room, actor),
+          });
+          this.broadcast(room);
+          return;
+        }
+      }
+      await this.write(room);
+      this.broadcast(room);
+    });
+  }
+
+  async webSocketClose(socket: WebSocket) {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const room = await this.read();
+      const attachment = socket.deserializeAttachment() as Attachment | null;
+      if (
+        !room ||
+        room.game ||
+        room.lobby.closed ||
+        room.lobby.owner.ref !== attachment?.actor.ref
+      )
+        return;
+      if (
+        this.ctx
+          .getWebSockets(attachment.actor.ref)
+          .some(
+            (other) =>
+              other !== socket &&
+              other.readyState === WebSocket.READY_STATE_OPEN,
+          )
+      )
+        return;
+      room.lobby.ownerAway = Date.now() + 60000;
+      await this.write(room);
+    });
+  }
+
+  async alarm() {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const room = await this.read();
+      if (!room) return;
+      const now = Date.now();
+      const changed = await this.tick(room, now);
+      if (room.retryAt !== undefined && room.retryAt <= now) {
+        const remaining: ResultTask[] = [];
+        let retry = false;
+        for (const task of room.outbox) {
+          const gameId = task.match.gameId;
+          if (room.blockedSettlements?.includes(gameId)) {
+            remaining.push(task);
+            continue;
+          }
+          try {
+            await settle(this.env, task);
+            if (task.match.mode !== "ranked" || gameId !== room.game?.gameId)
+              continue;
+            const rows = await this.env.DB.prepare(
+              "SELECT user_id,before_rating AS before,after_rating AS after FROM rating_events WHERE game_id=?",
+            )
+              .bind(gameId)
+              .all<{ user_id: string; before: number; after: number }>();
+            const w = rows.results.find(
+              (row) => row.user_id === task.seats.w.userId,
+            );
+            const b = rows.results.find(
+              (row) => row.user_id === task.seats.b.userId,
+            );
+            if (w && b)
+              room.rating = {
+                gameId,
+                w: { before: w.before, after: w.after },
+                b: { before: b.before, after: b.after },
+              };
+          } catch (error) {
+            remaining.push(task);
+            if (
+              error instanceof Error &&
+              error.message === "RESULT_DIGEST_MISMATCH"
+            ) {
+              room.blockedSettlements = [
+                ...(room.blockedSettlements ?? []),
+                gameId,
+              ];
+              console.error(
+                JSON.stringify({ code: "RESULT_DIGEST_MISMATCH", gameId }),
+              );
+            } else {
+              retry = true;
+            }
+          }
+        }
+        room.outbox = remaining;
+        if (retry) room.retryAt = now + 30000;
+        else delete room.retryAt;
+        await this.write(room);
+        this.broadcast(room);
+      } else if (!changed) {
+        await this.write(room);
+      }
+    });
+  }
+}

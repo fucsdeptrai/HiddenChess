@@ -1,0 +1,6 @@
+# Tùy chọn cho OAuth local. Dùng OAuth client riêng và đăng ký callback
+# http://127.0.0.1:8787/api/auth/callback/google trước khi điền.
+APP_ORIGIN=http://127.0.0.1:8787
+BETTER_AUTH_SECRET=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

@@ -1,0 +1,44 @@
+{
+  "name": "hidden-chess-test",
+  "main": "../../tests/fixtures/api.ts",
+  "compatibility_date": "2026-12-14",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ws/*", "/__fixture/*"],
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOMS",
+        "class_name": "TestRoomDO",
+      },
+    ],
+  },
+  "migrations": [
+    {
+      "tag": "test-v1",
+      "new_sqlite_classes": ["TestRoomDO"],
+    },
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hidden-chess-local",
+      "database_id": "00000000-0000-4000-8000-000000000001",
+      "migrations_dir": "../../migrations",
+    },
+  ],
+  "vars": {
+    "RANKED_ENABLED": "true",
+    "LOCAL_TEST_AUTH": "true",
+    "ONLINE_ENABLED": "true",
+    "CHAT_ENABLED": "true",
+  },
+  "dev": {
+    "ip": "127.0.0.1",
+    "port": 8787,
+  },
+}

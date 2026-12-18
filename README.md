@@ -3,6 +3,10 @@ Bản 1.0 • Dựa trên MVP 0.3 và quyết định chọn Joker • Web tiế
 
 **Đích đầu tiên là chơi trọn một ván trên cùng máy.** Sau đó mở lần lượt đấu máy, bàn mời, Elo và bộ sưu tập. Mọi mốc đều thuộc phạm vi phát hành đầu tiên. Bộ tài liệu dưới đây mô tả phạm vi phát hành đầu tiên. Xem PROGRESS.md để biết phần đã triển khai.
 
+## Chơi thử trên Cloudflare
+
+[Mở bản staging](https://hidden-chess-staging.nbkfucs.workers.dev/). Bản này mở ghép nhanh và bàn mời với tài khoản khách. Google OAuth, chat và đấu xếp hạng chưa bật. Xem [hướng dẫn triển khai](docs/release-runbook.md#staging-cloudflare).
+
 ## Dùng trong 5 phút
 
 1. Tạo thư mục dự án, giải nén để README.md, AGENTS.md, docs/ và design/ cùng cấp. Nếu đã có repo, đặt cả bộ vào thư mục kế hoạch riêng, giữ nguyên README và AGENTS hiện tại. Khi đó dẫn Codex tới đúng thư mục trong prompt.
@@ -22,7 +26,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`pnpm dev` áp dụng migration D1 local rồi chạy Vite và API Wrangler (cổng 8787). Mở [sảnh dev](http://localhost:5173/), chọn thời lượng và bấm **Ghép trận nhanh**. Mục **Bảng xếp hạng** ở sảnh hoặc địa chỉ [/?view=leaderboard](http://localhost:5173/?view=leaderboard) hiển thị 200 hồ sơ ảo Elo 200–2000 do migration `0005_virtual_leaderboard.sql` nạp. Để thử với hai người, dùng một cửa sổ thường và một cửa sổ ẩn danh, chọn cùng thời lượng trong vòng 5 giây. Nếu chưa có đối thủ, hệ thống ghép bot. Khi dev đang chạy, dùng `pnpm exec playwright test -c playwright.dev.config.ts` để kiểm tra ghép trận qua Vite.
+`pnpm dev` áp dụng migration D1 local rồi chạy Vite và API Wrangler (cổng 8787). Mở [sảnh dev](http://localhost:5173/), chọn thời lượng và bấm **Ghép trận nhanh**. Mục **Bảng xếp hạng** ở sảnh hoặc địa chỉ [/?view=leaderboard](http://localhost:5173/?view=leaderboard) hiển thị 200 hồ sơ ảo Elo 200–2000 do migration `0005_virtual_leaderboard.sql` nạp và `0006_replace_historical_names.sql` cập nhật tên người nổi tiếng đương đại. Để thử với hai người, dùng một cửa sổ thường và một cửa sổ ẩn danh, chọn cùng thời lượng trong vòng 5 giây. Nếu chưa có đối thủ, hệ thống ghép bot. Khi dev đang chạy, dùng `pnpm exec playwright test -c playwright.dev.config.ts` để kiểm tra ghép trận qua Vite.
 
 Để chỉ chơi chung thiết bị hoặc đấu máy mà không chạy API, dùng `pnpm --filter @hidden-chess/web dev`. Ván local lưu trong trình duyệt và không cần biến môi trường.
 

@@ -1,0 +1,111 @@
+{
+  "name": "hidden-chess-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-14",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ws/*"],
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOMS",
+        "class_name": "RoomDO",
+      },
+    ],
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RoomDO"],
+    },
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hidden-chess-local",
+      "database_id": "00000000-0000-4000-8000-000000000001",
+      "migrations_dir": "../../migrations",
+    },
+  ],
+  "vars": {
+    "RANKED_ENABLED": "false",
+    "LOCAL_TEST_AUTH": "false",
+    "ONLINE_ENABLED": "true",
+    "CHAT_ENABLED": "true",
+  },
+  "dev": {
+    "ip": "127.0.0.1",
+    "port": 8787,
+  },
+  "env": {
+    "staging": {
+      "name": "hidden-chess-staging",
+      "workers_dev": true,
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "ROOMS",
+            "class_name": "RoomDO",
+          },
+        ],
+      },
+      "migrations": [
+        {
+          "tag": "v1",
+          "new_sqlite_classes": ["RoomDO"],
+        },
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "hidden-chess-staging",
+          "database_id": "51c9f5dc-1ff1-4c75-a535-df302c2f320c",
+          "migrations_dir": "../../migrations",
+        },
+      ],
+      "vars": {
+        "RANKED_ENABLED": "false",
+        "LOCAL_TEST_AUTH": "false",
+        "APP_ORIGIN": "https://hidden-chess-staging.nbkfucs.workers.dev",
+        "ONLINE_ENABLED": "true",
+        "CHAT_ENABLED": "false",
+      },
+    },
+    "production": {
+      "name": "hidden-chess-production",
+      "workers_dev": false,
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "ROOMS",
+            "class_name": "RoomDO",
+          },
+        ],
+      },
+      "migrations": [
+        {
+          "tag": "v1",
+          "new_sqlite_classes": ["RoomDO"],
+        },
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "hidden-chess-production",
+          "database_id": "00000000-0000-4000-8000-000000000003",
+          "migrations_dir": "../../migrations",
+        },
+      ],
+      "vars": {
+        "RANKED_ENABLED": "false",
+        "LOCAL_TEST_AUTH": "false",
+        "ONLINE_ENABLED": "false",
+        "CHAT_ENABLED": "false",
+      },
+    },
+  },
+}
