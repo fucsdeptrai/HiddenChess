@@ -304,3 +304,6 @@ Cập nhật tiêu đề tab, thanh điều hướng, iframe, mẫu giao diện,
 ### Tiếng Việt và English
 
 Đổi ngôn ngữ ở đầu Sảnh. Mặc định vi, lưu maskchess-language trên trình duyệt và tải lại sảnh. Màn hình nhỏ (rộng tối đa 600px và cao tối đa 860px) ẩn hình Joker trang trí để dành chỗ cho bộ chọn. Không dịch tên người chơi và nội dung chat. Kiểm tra đổi sang English, tải lại, thử xếp hạng khi chưa đăng nhập, mở Collection, Profile, Pass and play rồi chuyển về Tiếng Việt. Đạt build, typecheck, lint, 61/61 Vitest và 8/8 Playwright với -g 'Đổi ngôn ngữ|Sảnh MaskChess|Ghép nhanh xếp hạng từ chối|Sảnh Stitch'. [Chrome](docs/evidence/language-chromium.png) · [iPhone mô phỏng](docs/evidence/language-mobile.png). Chưa triển khai cloud.
+
+### Đăng nhập Google từ sảnh
+Dùng chung Better Auth với Hồ sơ, giữ liên kết mời và cho thử lại khi hủy. Mở sảnh khi là khách, chọn Đăng nhập bằng Google. Đã kiểm tra chuyển hướng local đến Google với callback 127.0.0.1:8787, chặn trước khi gửi tới Google. Build, typecheck, lint, 61/61 unit và 2/2 Playwright với -g 'Google đăng nhập' (mô phỏng lỗi OAuth) đạt. [Desktop](docs/evidence/google-chromium.png) · [Mobile](docs/evidence/google-mobile.png). Còn kiểm tra đăng nhập thật.

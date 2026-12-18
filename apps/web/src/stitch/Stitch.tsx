@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import framework from "./export.css?raw";
-import { skins, type Profile } from "../Account";
+import { GoogleLogin, useAuthOptions, skins, type Profile } from "../Account";
 
 export type Destination =
   | "home"
@@ -66,11 +66,14 @@ const templateText = {
 };
 
 const liveCSS = `
+.google-login{min-height:44px;padding:0 16px;background:#f4effa;color:#241d2c;border-radius:24px;font:600 14px system-ui;cursor:pointer}
+.google-login:hover{background:#e7d4ff}
+.google-login:disabled{opacity:.7}
 .hc-language{display:flex;align-items:center;gap:6px;margin-left:auto;min-height:44px;color:#e3d3f8}
 .hc-language select{font:600 13px system-ui;color:inherit;background:#292631;border:1px solid #51465e;border-radius:8px;padding:0 8px;min-height:44px;cursor:pointer}
 header:has(.hc-language){flex-wrap:wrap;gap:8px}
 @media(max-width:600px) and (max-height:860px){[data-component-id="card-action"] .order-1:has(img){display:none}}
-@media(max-width:600px){header:has(.hc-language) h1{flex-basis:100%}header:has(.hc-language) a{padding:0;min-height:44px}.hc-language select{appearance:none;text-align:center}}
+@media(max-width:600px){header:has(.hc-language) h1{flex-basis:100%}header:has(.google-login) h1{flex-basis:auto;order:-2}header:has(.google-login) .hc-language{order:-1}header:has(.hc-language) a{padding:0;min-height:44px}.hc-language select{appearance:none;text-align:center}}
 
 ${resultCSS}
 @media(max-width:767px){[data-component-id="card-action"] img{height:48px}}
@@ -395,6 +398,7 @@ export function StitchHome({
   room: (intent: RoomIntent) => void;
   resume: boolean;
 }) {
+  const options = useAuthOptions();
   const [doc, setDoc] = useState<Document | null>(null);
   useLayoutEffect(() => {
     if (!doc) return;
@@ -502,6 +506,10 @@ export function StitchHome({
       <Frame kind="home" loaded={setDoc} />
       {doc &&
         createPortal(<Navigation page="home" navigate={navigate} />, doc.body)}
+      {header &&
+        options?.google &&
+        (!profile || profile.guest) &&
+        createPortal(<GoogleLogin returnTo="/" />, header)}
       {header &&
         createPortal(
           <label className="hc-language">

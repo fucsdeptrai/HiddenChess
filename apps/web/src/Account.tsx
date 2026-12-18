@@ -35,6 +35,61 @@ export const skins = [
   { id: "F", name: "Mystery", target: 25 },
 ] as const;
 
+export function useAuthOptions() {
+  const [options, setOptions] = useState<Options | null>(null);
+  useEffect(() => {
+    void api<Options>("/api/auth/options")
+      .then(setOptions)
+      .catch(() => undefined);
+  }, []);
+  return options;
+}
+
+export function GoogleLogin({ returnTo }: { returnTo: string }) {
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(() =>
+    new URLSearchParams(location.search).has("loginFailed"),
+  );
+  async function login() {
+    setPending(true);
+    setFailed(false);
+    try {
+      const result = await api<{ url?: string }>("/api/auth/sign-in/social", {
+        provider: "google",
+        callbackURL: sessionStorage.getItem("hidden-chess-invite") || returnTo,
+        errorCallbackURL: "/?view=account&loginFailed=1",
+      });
+      if (!result.url) throw new Error();
+      location.assign(result.url);
+    } catch {
+      setPending(false);
+      setFailed(true);
+    }
+  }
+  return (
+    <>
+      <button
+        className="google-login"
+        type="button"
+        disabled={pending}
+        onClick={() => void login()}
+      >
+        {pending
+          ? tr("Đang chuyển…", "Redirecting…")
+          : tr("Đăng nhập bằng Google", "Sign in with Google")}
+      </button>
+      {failed && (
+        <span role="alert">
+          {tr(
+            "Đăng nhập Google chưa hoàn tất. Hãy thử lại.",
+            "Google sign-in did not finish. Please try again.",
+          )}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function Account({
   profile,
   change,
@@ -46,7 +101,7 @@ export function Account({
   collection: boolean;
   editing?: boolean;
 }) {
-  const [options, setOptions] = useState<Options | null>(null);
+  const options = useAuthOptions();
   const [error, setError] = useState("");
   const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
   const [saved, setSaved] = useState(false);
@@ -55,11 +110,6 @@ export function Account({
   const [backgroundId, setBackground] = useState(
     profile?.background_id ?? "charcoal",
   );
-  useEffect(() => {
-    void api<Options>("/api/auth/options")
-      .then(setOptions)
-      .catch(() => undefined);
-  }, []);
   useEffect(() => {
     if (editing || !profile || profile.guest) return;
     const channel = new BroadcastChannel("profile-saved");
@@ -354,22 +404,9 @@ export function Account({
           </p>
           <div className="actions">
             {options?.google && (
-              <button
-                onClick={() =>
-                  run(async () => {
-                    const callbackURL =
-                      sessionStorage.getItem("hidden-chess-invite") ||
-                      (editing ? "/?view=edit-profile" : "/?view=account");
-                    const result = await api<{ url?: string }>(
-                      "/api/auth/sign-in/social",
-                      { provider: "google", callbackURL },
-                    );
-                    if (result.url) location.assign(result.url);
-                  })
-                }
-              >
-                {tr("Đăng nhập Google", "Sign in with Google")}
-              </button>
+              <GoogleLogin
+                returnTo={editing ? "/?view=edit-profile" : "/?view=account"}
+              />
             )}
             {options?.testAccounts.map(({ id, name }) => (
               <button

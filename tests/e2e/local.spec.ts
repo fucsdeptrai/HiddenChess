@@ -725,3 +725,32 @@ test("Đổi ngôn ngữ sảnh và giữ English sau tải lại", async ({ pag
     home(page).getByRole("heading", { name: "Chơi cờ" }),
   ).toBeVisible();
 });
+
+test("Google đăng nhập từ sảnh và thử lại từ hồ sơ", async ({ page }, info) => {
+  await page.route("**/api/auth/options", (route) =>
+    route.fulfill({ json: { google: true, testAccounts: [] } }),
+  );
+  await page.route("**/api/auth/sign-in/social", (route) =>
+    route.fulfill({ json: { url: "/?view=account&loginFailed=1" } }),
+  );
+  await page.goto("/");
+  const login = home(page).getByRole("button", {
+    name: "Đăng nhập bằng Google",
+  });
+  await expect(login).toBeVisible();
+  if (process.env.HC_EVIDENCE)
+    await page.screenshot({
+      path: `docs/evidence/google-${info.project.name}.png`,
+    });
+  const request = page.waitForRequest("**/api/auth/sign-in/social");
+  await login.click();
+  expect((await request).postDataJSON()).toEqual({
+    provider: "google",
+    callbackURL: "/",
+    errorCallbackURL: "/?view=account&loginFailed=1",
+  });
+  await expect(page.getByRole("alert")).toContainText("chưa hoàn tất");
+  await expect(
+    page.getByRole("button", { name: "Đăng nhập bằng Google" }),
+  ).toBeEnabled();
+});
