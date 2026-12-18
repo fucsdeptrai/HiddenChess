@@ -5,7 +5,9 @@
   "compatibility_date": "2026-12-14",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  "build": { "command": "pnpm build" },
+  "build": {
+    "command": "VITE_PIECE_ORIGIN=https://pub-f60cb11157ea4ddb9aa6c913bca3a406.r2.dev pnpm build",
+  },
   "assets": {
     "directory": "./apps/web/dist",
     "binding": "ASSETS",

@@ -21,6 +21,31 @@ async function firstMove(page: Page) {
     .click();
 }
 
+test("Tải trước quân có thể lật của cả hai màu khi vào bàn", async ({
+  page,
+}) => {
+  const loaded = new Set<string>();
+  page.on("response", (response) => {
+    const path = new URL(response.url()).pathname;
+    if (response.ok() && path.startsWith("/pieces/")) loaded.add(path);
+  });
+  await page.goto("/game");
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  const expected = ["w", "b"].flatMap((color) =>
+    ["P", "R", "N", "Bishop", "Q"].map(
+      (kind) => `/pieces/${color}-${kind}.svg`,
+    ),
+  );
+  await expect
+    .poll(() => expected.every((path) => loaded.has(path)))
+    .toBe(true);
+  await firstMove(page);
+  await expect(frame(page).locator('[aria-label^="c3,"] img')).toHaveJSProperty(
+    "complete",
+    true,
+  );
+});
+
 test("U01–U04 · ván chung máy, kích thước bàn, bàn phím, kéo và tái đấu", async ({
   page,
 }) => {

@@ -268,3 +268,7 @@ Kiểm tra tại `http://127.0.0.1:8787/?view=account` với tài khoản thử 
 ### 18/12/2026 · Workers Builds từ thư mục gốc
 
 Build 3656b44b của commit 8e07efd dừng vì Wrangler tự dò ứng dụng ở gốc workspace. Thêm wrangler.jsonc tại gốc cho hiddenchess, ghim Wrangler 4.173.1 và thay bước build CI bằng dry-run có chạy pnpm build. Bản sao sạch commit trên kèm cấu hình, package.json và lockfile mới đạt pnpm install --offline --frozen-lockfile và npx wrangler deploy --dry-run (33 file, D1 staging, R2 hiddenchess, RoomDO). D1 staging không còn migration chờ. Prettier đạt. Chưa push hay deploy thật. Sau push kiểm tra Workers Builds của hiddenchess và /api/health.
+
+### 18/12/2026 · Tải trước ảnh quân cờ
+
+Board.tsx tải trước 10 SVG có thể lật trong iframe của bàn, dùng ảnh cùng ứng dụng khi tải R2 lỗi. Wrangler gốc đặt VITE_PIECE_ORIGIN khi build hiddenchess. Dev mặc định vẫn dùng ảnh local. Đối chiếu 24/24 SVG trên R2 giống bản local. Ca Tải trước quân trong local.spec.ts thất bại trước thay đổi và đạt sau sửa. Typecheck, lint, Vitest 60/60, Wrangler dry-run và Playwright 4/4 trên Chrome và iPhone mô phỏng đạt. Trên bản preview vào bàn chung máy, chờ 1,2 giây rồi đi b1–c3, Chrome ghi nhận 0 yêu cầu ảnh quân mới cả khi dùng R2 thật và khi chặn R2. Chưa deploy hoặc đo độ trễ WebSocket.

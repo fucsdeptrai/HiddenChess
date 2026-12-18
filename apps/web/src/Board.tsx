@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import type {
+  KeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  SyntheticEvent,
+} from "react";
 import { formatSquare } from "@hidden-chess/engine";
 import type {
   Color,
@@ -24,6 +28,25 @@ function asset(kind: Kind | string, covered: boolean) {
   return kind === "B" && !covered ? "Bishop" : kind;
 }
 
+const pieceOrigin = import.meta.env.VITE_PIECE_ORIGIN ?? "";
+const unavailable = new Set<string>();
+
+function pieceUrl(color: Color, kind: string) {
+  const path = `/pieces/${color}-${kind}.svg`;
+  return unavailable.has(path) ? path : pieceOrigin + path;
+}
+
+function fallback(image: HTMLImageElement) {
+  if (!pieceOrigin || !image.src.startsWith(pieceOrigin + "/pieces/")) return;
+  const path = new URL(image.src).pathname;
+  unavailable.add(path);
+  image.src = path;
+}
+
+function onPieceError(event: SyntheticEvent<HTMLImageElement>) {
+  fallback(event.currentTarget);
+}
+
 export function PieceImage({
   color,
   kind,
@@ -37,7 +60,8 @@ export function PieceImage({
 }) {
   return (
     <img
-      src={`/pieces/${color}-${asset(kind, covered)}.svg`}
+      src={pieceUrl(color, asset(kind, covered))}
+      onError={onPieceError}
       alt=""
       width={size}
       height={size}
@@ -88,6 +112,18 @@ export function Board({
   const [focusIndex, setFocusIndex] = useState(0);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const boardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const doc = boardRef.current?.ownerDocument;
+    if (!doc) return;
+    // Warm the board iframe's image cache without revealing any hidden piece.
+    for (const color of ["w", "b"] as const) {
+      for (const kind of ["P", "R", "N", "Bishop", "Q"]) {
+        const image = doc.createElement("img");
+        image.onerror = () => fallback(image);
+        image.src = pieceUrl(color, kind);
+      }
+    }
+  }, []);
   const pointer = useRef<{
     from: number;
     id: number;
@@ -356,7 +392,8 @@ export function Board({
             return (
               <img
                 className="drag-piece"
-                src={`/pieces/${piece.color}-${asset(kind, piece.hidden)}.svg`}
+                src={pieceUrl(piece.color, asset(kind, piece.hidden))}
+                onError={onPieceError}
                 alt=""
                 draggable={false}
                 style={{
