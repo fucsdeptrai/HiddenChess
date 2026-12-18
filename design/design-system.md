@@ -1,11 +1,11 @@
 ---
-name: "Cờ vua úp — Design System"
+name: "MaskChess — Design System"
 description: "Dark charcoal and graphite design system with lavender primary actions and flat chess illustrations for a Vietnamese blind-chess web app."
 ---
 
 ## Overview
 
-Cờ vua úp is a focused, calm, desktop-first Vietnamese chess lobby designed for quick match creation without visual noise. The interface pairs a deep charcoal canvas with restrained graphite surfaces, crisp typography in Be Vietnam Pro, and a single lavender accent reserved for the primary action and active navigation state. Flat original chess illustrations sit quietly alongside prominent, tactile controls, avoiding glossy gradients, decorative charts, or promotional clutter.
+MaskChess is a focused, calm, desktop-first Vietnamese chess lobby designed for quick match creation without visual noise. The interface pairs a deep charcoal canvas with restrained graphite surfaces, crisp typography in Be Vietnam Pro, and a single lavender accent reserved for the primary action and active navigation state. Flat original chess illustrations sit quietly alongside prominent, tactile controls, avoiding glossy gradients, decorative charts, or promotional clutter.
 
 ## Colors
 

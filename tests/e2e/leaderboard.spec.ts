@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-test("Bảng xếp hạng có 200 kỳ thủ ảo, Trấn Thành dẫn đầu", async ({ page }) => {
+test("Bảng xếp hạng có 200 kỳ thủ ảo, SilentKnight dẫn đầu", async ({
+  page,
+}) => {
   await page.goto("/");
-  const home = page.frameLocator('iframe[title="Sảnh Cờ vua úp"]');
+  const home = page.frameLocator('iframe[title="Sảnh MaskChess"]');
   await home.getByRole("button", { name: "Xếp hạng", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Bảng xếp hạng", exact: true }),
@@ -26,10 +28,10 @@ test("Bảng xếp hạng có 200 kỳ thủ ảo, Trấn Thành dẫn đầu", 
     .locator("tbody tr");
   await expect(rows).toHaveCount(entries.length);
   await expect(rows.first()).toContainText("1");
-  await expect(rows.first()).toContainText("Trấn Thành");
+  await expect(rows.first()).toContainText("SilentKnight");
   await expect(rows.first()).toContainText("2000");
   await expect(rows.last()).toContainText("200");
-  await expect(rows.last()).toContainText("Khoai Lang Thang");
+  await expect(rows.last()).toContainText("ArcticArcher");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -40,7 +42,7 @@ test("Bảng xếp hạng có 200 kỳ thủ ảo, Trấn Thành dẫn đầu", 
 test("Ảnh cá nhân được lưu và hiển thị trong cột kỳ thủ", async ({
   page,
 }, info) => {
-  await page.goto("/?view=account");
+  await page.goto("/?view=edit-profile");
   await page.getByRole("button", { name: "Thử với An", exact: true }).click();
   const upload = page.getByLabel("Tải ảnh lên", { exact: true });
   await expect(upload).toBeAttached();
@@ -70,7 +72,7 @@ test("Ảnh cá nhân được lưu và hiển thị trong cột kỳ thủ", as
       path: `docs/evidence/avatar-profile-${info.project.name}.png`,
     });
   await page.goto("/");
-  const home = page.frameLocator('iframe[title="Sảnh Cờ vua úp"]');
+  const home = page.frameLocator('iframe[title="Sảnh MaskChess"]');
   const link = home.getByRole("link", { name: "Đổi ảnh đại diện" });
   await expect(link.locator("img")).toHaveJSProperty("naturalWidth", 80);
   await link.click();
@@ -85,7 +87,7 @@ test("Ảnh cá nhân được lưu và hiển thị trong cột kỳ thủ", as
     await page.screenshot({
       path: `docs/evidence/avatar-${info.project.name}.png`,
     });
-  await page.goto("/?view=account");
+  await page.goto("/?view=edit-profile");
   await page.getByRole("button", { name: "Cáo", exact: true }).click();
   await expect(photo).toHaveCount(0);
   const reset = page.waitForResponse(
@@ -100,7 +102,7 @@ test("Ảnh cá nhân được lưu và hiển thị trong cột kỳ thủ", as
 });
 
 test("Ảnh nền hồ sơ lưu và khôi phục màu", async ({ page }, info) => {
-  await page.goto("/?view=account");
+  await page.goto("/?view=edit-profile");
   await page.getByRole("button", { name: "Thử với Linh" }).click();
   const cover = page.locator(".profile-name");
   const preview = page.getByAltText("Xem trước ảnh nền");

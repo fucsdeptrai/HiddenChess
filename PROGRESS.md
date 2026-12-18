@@ -272,3 +272,35 @@ Build 3656b44b của commit 8e07efd dừng vì Wrangler tự dò ứng dụng �
 ### 18/12/2026 · Tải trước ảnh quân cờ
 
 Board.tsx tải trước 10 SVG có thể lật trong iframe của bàn, dùng ảnh cùng ứng dụng khi tải R2 lỗi. Wrangler gốc đặt VITE_PIECE_ORIGIN khi build hiddenchess. Dev mặc định vẫn dùng ảnh local. Đối chiếu 24/24 SVG trên R2 giống bản local. Ca Tải trước quân trong local.spec.ts thất bại trước thay đổi và đạt sau sửa. Typecheck, lint, Vitest 60/60, Wrangler dry-run và Playwright 4/4 trên Chrome và iPhone mô phỏng đạt. Trên bản preview vào bàn chung máy, chờ 1,2 giây rồi đi b1–c3, Chrome ghi nhận 0 yêu cầu ảnh quân mới cả khi dùng R2 thật và khi chặn R2. Chưa deploy hoặc đo độ trễ WebSocket.
+
+### 18/12/2026 · Phản hồi nước đi và hiệu ứng
+
+Bàn chung máy và đấu bot cập nhật trước khi lưu IndexedDB, đồng hồ tự cập nhật trong Player. Online hiển thị nước đi tạm, giữ quân úp đến khi server xác nhận. Hiệu ứng theo docs/02-design.md và thẻ kết quả có thể đóng. Mở /game, đi b1–c3, thử kéo thả, đầu hàng rồi Xem lại. [Desktop](docs/evidence/motion-desktop.png) · [Cảm ứng mô phỏng](docs/evidence/motion-mobile.png).
+
+Đạt build, format:check, lint, typecheck, 60/60 Vitest và 20/20 Playwright Chrome và mobile (Tải trước, U01–U04, U05, U06, G14, B02, N02–N11, P07). P07 mô phỏng lệnh sai revision trễ 100 ms và lệnh hợp lệ trễ 500 ms, kiểm tra trả quân và chờ xác nhận mới lật. Preview Chrome local 24 nước tự động, p95 từ click đến callback khung hình tiếp theo 18 ms. Chưa đo thời gian hiển thị thực trên điện thoại hoặc bản deploy. Bước tiếp theo đo lại với hai thiết bị sau triển khai.
+
+### Ghép nhanh xếp hạng và Elo bot trên D1 local
+
+Đăng nhập thử, chọn Xếp hạng → Ghép trận nhanh. Đợi 5 giây, kiểm tra tên Bot và 1200 Elo. Đầu hàng, đối chiếu Elo với Hồ sơ rồi thử tái đấu. Hàng đợi tách theo mode và thời gian. Chỉ tài khoản thật được khóa và ghi điểm, bot không tăng tiến độ skin. Chỉ bật ranked local. D1 cloud hiddenchess báo 0 bảng và khác binding hidden-chess-staging ở cấu hình gốc, chưa đổi binding hay triển khai cloud.
+
+Đạt build, typecheck, lint, 61/61 Vitest. Playwright trên cổng 8797 với D1 tạm đạt 6/6 ca 'Ghép nhanh xếp|Ghép nhanh chờ|Ghép nhanh ưu' và 8/8 ca 'Ghép nhanh xếp|N02–N03|Ghép nhanh có' (có lặp). [Chrome](docs/evidence/ranked-bot-chromium.png) · [iPhone mô phỏng](docs/evidence/ranked-bot-mobile.png). Chưa thử máy thật. Trước phát hành cần xác nhận D1 đích và đánh giá nguy cơ cày điểm bot.
+
+### Chỉnh sửa hồ sơ trong tab riêng
+
+Mở Hồ sơ, bấm Chỉnh sửa hồ sơ cạnh tên để mở /?view=edit-profile. Đổi nền rồi lưu, tab cũ tự tải lại thông tin và giữ lịch sử. Đăng xuất vẫn ở Hồ sơ. Đạt build, typecheck, lint và 6/6 ca Playwright với -g 'Ảnh cá nhân|Ảnh nền hồ sơ|N02–N03' trên [Chrome](docs/evidence/profile-editor-chromium.png) và [iPhone mô phỏng](docs/evidence/profile-editor-mobile.png). Chưa thử trên thiết bị thật.
+
+### Bố cục tab chỉnh sửa hồ sơ
+
+Account.tsx, profile.css và style.css tách phần xem trước, tên hiển thị, ảnh đại diện, ảnh nền và hàng lưu. Mở Chỉnh sửa hồ sơ, chọn avatar, thay nền và lưu. Đạt build, typecheck, lint và 6/6 ca Playwright -g 'Ảnh cá nhân|Ảnh nền hồ sơ|N02–N03'. [Desktop](docs/evidence/profile-editor-chromium.png) · [iPhone mô phỏng](docs/evidence/profile-editor-mobile.png). Chưa thử máy thật.
+
+### Biệt danh tiếng Anh trên bảng xếp hạng
+
+Đã áp dụng 0007_english_nicknames.sql trên D1 local. Chỉ đổi display_name của virtual:001–200. Mở /leaderboard kiểm tra SilentKnight đứng đầu nhóm hồ sơ ảo. Vitest leaderboard.test.ts đạt 3/3, Playwright -g '200 kỳ thủ' đạt 2/2 trên Chrome và iPhone mô phỏng. Chưa áp dụng trên cloud.
+
+### Đổi tên thương hiệu thành MaskChess
+
+Cập nhật tiêu đề tab, thanh điều hướng, iframe, mẫu giao diện, tên ứng dụng Better Auth, tài liệu và kiểm thử. Giữ khóa lưu trữ, tên package và binding Cloudflare. Mở sảnh, kiểm tra tiêu đề tab và rê chuột vào thanh bên. Đạt build, typecheck, lint, Vitest 61/61 và Playwright 6/6 với -g 'Sảnh MaskChess|200 kỳ thủ|Ghép nhanh ưu'. [Desktop](docs/evidence/maskchess-chromium.png) · [iPhone mô phỏng](docs/evidence/maskchess-mobile.png). Chưa triển khai cloud.
+
+### Tiếng Việt và English
+
+Đổi ngôn ngữ ở đầu Sảnh. Mặc định vi, lưu maskchess-language trên trình duyệt và tải lại sảnh. Màn hình nhỏ (rộng tối đa 600px và cao tối đa 860px) ẩn hình Joker trang trí để dành chỗ cho bộ chọn. Không dịch tên người chơi và nội dung chat. Kiểm tra đổi sang English, tải lại, thử xếp hạng khi chưa đăng nhập, mở Collection, Profile, Pass and play rồi chuyển về Tiếng Việt. Đạt build, typecheck, lint, 61/61 Vitest và 8/8 Playwright với -g 'Đổi ngôn ngữ|Sảnh MaskChess|Ghép nhanh xếp hạng từ chối|Sảnh Stitch'. [Chrome](docs/evidence/language-chromium.png) · [iPhone mô phỏng](docs/evidence/language-mobile.png). Chưa triển khai cloud.

@@ -32,6 +32,7 @@ beforeEach(async () => {
     "0004_bot_profiles.sql",
     "0005_virtual_leaderboard.sql",
     "0006_replace_historical_names.sql",
+    "0007_english_nicknames.sql",
   ]) {
     const sql = await readFile(
       new URL(`../../../migrations/${file}`, import.meta.url),
@@ -71,7 +72,7 @@ test("migration 0005 tạo đủ 200 hồ sơ ảo, Elo đều 200–2000 và t�
   expect(rows.every((row) => row.user_id.startsWith("virtual:"))).toBe(true);
   expect(rows[0]).toMatchObject({
     user_id: "virtual:001",
-    display_name: "Trấn Thành",
+    display_name: "SilentKnight",
     rating: 2000,
     peak_rating: 2000,
   });
@@ -90,83 +91,14 @@ test("migration 0005 tạo đủ 200 hồ sơ ảo, Elo đều 200–2000 và t�
   ).toBe(true);
 });
 
-test("migration 0006 thay hết tên nhân vật lịch sử và kỳ thủ cờ vua", async () => {
-  const rows = (
-    await env.DB.prepare(
-      "SELECT user_id,display_name FROM profiles WHERE user_id LIKE 'virtual:%' ORDER BY user_id",
-    ).all<{ user_id: string; display_name: string }>()
-  ).results;
-  expect(rows).toHaveLength(200);
-  expect(new Set(rows.map((row) => row.display_name)).size).toBe(200);
-  const removed = [
-    "Nguyễn Du",
-    "Nguyễn Trãi",
-    "Hồ Xuân Hương",
-    "Xuân Diệu",
-    "Huy Cận",
-    "Tố Hữu",
-    "Chế Lan Viên",
-    "Nguyễn Bỉnh Khiêm",
-    "Nguyễn Đình Chiểu",
-    "Nguyễn Khuyến",
-    "Trần Tế Xương",
-    "Vũ Trọng Phụng",
-    "Nam Cao",
-    "Ngô Tất Tố",
-    "Nguyên Hồng",
-    "Tô Hoài",
-    "Nguyễn Tuân",
-    "Thạch Lam",
-    "Xuân Quỳnh",
-    "Lưu Quang Vũ",
-    "Hồ Chí Minh",
-    "Võ Nguyên Giáp",
-    "Trần Hưng Đạo",
-    "Nguyễn Huệ",
-    "Lê Lợi",
-    "Lý Thường Kiệt",
-    "Phan Bội Châu",
-    "Phan Chu Trinh",
-    "Nguyễn Thái Học",
-    "Trương Định",
-    "Tôn Thất Thuyết",
-    "Hoàng Hoa Thám",
-    "Nguyễn Trung Trực",
-    "Nguyễn Công Trứ",
-    "Chu Văn An",
-    "Hai Bà Trưng",
-    "Triệu Thị Trinh",
-    "Lê Quý Đôn",
-    "Lê Hữu Trác",
-    "Trần Đại Nghĩa",
-    "Tạ Quang Bửu",
-    "Nguyễn Văn Hiệu",
-    "Đặng Văn Ngữ",
-    "Tôn Thất Tùng",
-    "Phạm Ngọc Thạch",
-    "Võ Tòng Xuân",
-    "Ngô Bảo Châu",
-    "Nguyễn Ngọc Ký",
-    "Võ Trọng Nghĩa",
-    "Hoàng Thúc Hào",
-    "Lê Quang Liêm",
-    "Nguyễn Ngọc Trường Sơn",
-    "Phạm Lê Thảo Nguyên",
-    "Nguyễn Thị Mai Hưng",
-    "Trần Tuấn Minh",
-    "Đào Thiên Hải",
-    "Nguyễn Anh Dũng",
-    "Từ Hoàng Thông",
-    "Nguyễn Thị Thanh An",
-  ];
-  expect(rows.filter((row) => removed.includes(row.display_name))).toEqual([]);
-  const name = (id: string) =>
-    rows.find((row) => row.user_id === id)?.display_name;
-  expect(name("virtual:086")).toBe("Hồng Vân");
-  expect(name("virtual:126")).toBe("H'Hen Niê");
-  expect(name("virtual:137")).toBe("Charlie Nguyễn");
-  expect(name("virtual:184")).toBe("Châu Tuyết Vân");
-  expect(name("virtual:192")).toBe("Trần Văn Vũ");
+test("0007 dùng biệt danh tiếng Anh cho toàn bộ hồ sơ ảo", async () => {
+  const { entries } = await leaderboard(env);
+  expect(
+    entries.every((entry) =>
+      /^[A-Z][a-z]+[A-Z][a-z]+$/.test(entry.display_name),
+    ),
+  ).toBe(true);
+  expect(entries.at(-1)?.display_name).toBe("ArcticArcher");
 });
 
 test("bảng xếp hạng trả đủ 200 hạng theo Elo giảm dần", async () => {
@@ -176,7 +108,7 @@ test("bảng xếp hạng trả đủ 200 hạng theo Elo giảm dần", async (
   expect(body.entries[0]).toEqual({
     rank: 1,
     user_id: "virtual:001",
-    display_name: "Trấn Thành",
+    display_name: "SilentKnight",
     avatar_id: "fox",
     rating: 2000,
     peak_rating: 2000,

@@ -1,10 +1,11 @@
+import { tr } from "./language";
 import { StitchGame } from "./stitch/Stitch";
 import type { Destination, RoomIntent } from "./stitch/Stitch";
 import { useEffect, useRef, useState } from "react";
 import { formatSquare, premoveMoves } from "@hidden-chess/engine";
 import type { Move } from "@hidden-chess/engine";
 import { opposite } from "@hidden-chess/engine/game";
-import { Player, GameStatus, RecordNav } from "./GamePanel";
+import { Player, GameStatus, RecordNav, ResultCard } from "./GamePanel";
 import type { GameAudio } from "./GamePanel";
 import { reviewBoard } from "./reviewBoard";
 import {
@@ -52,7 +53,11 @@ export function Online({
   const [premove, setPremove] = useState<Move | null>(null);
   const [seenChat, setSeenChat] = useState<number>(0);
   const [muted, setMuted] = useState(false);
-  const [now, setNow] = useState(0);
+  const [preview, setPreview] = useState<{
+    move: Move;
+    revision: number;
+    gameId: string;
+  }>();
   const offset = useRef(0);
   const remote = useRef<RemoteSession | null>(null);
   const entering = useRef(false);
@@ -62,8 +67,18 @@ export function Online({
     const previous = previousGame.current;
     previousGame.current = next.game;
     if (next.lobby.quick) {
-      setFinding(!next.game && !next.lobby.closed);
-      if (next.game && !previous) onMatched?.();
+      setFinding(!next.game);
+      if (next.lobby.closed && !next.game)
+        setError(
+          tr(
+            "Không thể bắt đầu ván. Kiểm tra ván xếp hạng đang chơi rồi thử lại.",
+            "Cannot start. Check for an active ranked game and try again.",
+          ),
+        );
+      if (next.game && !previous) {
+        setError("");
+        onMatched?.();
+      }
     }
     if (next.game) sound.play(previous, next.game);
     if (next.game?.gameId !== previous?.gameId) setFlipped(false);
@@ -75,10 +90,23 @@ export function Online({
     )
       setReview(null);
     offset.current = next.serverNow - performance.now();
-    setNow(next.serverNow);
+    if (
+      next.game?.revision !== previous?.revision ||
+      next.game?.gameId !== previous?.gameId ||
+      next.game?.result
+    )
+      setPreview(undefined);
     setSnapshot(next);
   }
 
+  function rejected(message: string) {
+    setPreview(undefined);
+    setError(message);
+  }
+  function connectionChanged(message: string) {
+    if (message) setPreview(undefined);
+    setConnection(message);
+  }
   function connect(room: Snapshot) {
     remote.current?.dispose();
     receive(room);
@@ -86,8 +114,8 @@ export function Online({
     remote.current = new RemoteSession(
       room.lobby.id,
       receive,
-      setConnection,
-      setError,
+      connectionChanged,
+      rejected,
     );
   }
 
@@ -99,18 +127,14 @@ export function Online({
       remote.current = new RemoteSession(
         roomId,
         receive,
-        setConnection,
-        setError,
+        connectionChanged,
+        rejected,
       );
-    const timer = window.setInterval(
-      () => setNow(performance.now() + offset.current),
-      100,
-    );
     const wake = () => remote.current?.reconnect();
     document.addEventListener("visibilitychange", wake);
     return () => {
       mounted.current = false;
-      window.clearInterval(timer);
+
       document.removeEventListener("visibilitychange", wake);
       remote.current?.dispose();
     };
@@ -134,14 +158,14 @@ export function Online({
     );
     if (!outcome.move && !outcome.stale) return;
     setPremove(null);
-    if (outcome.move)
-      remote.current?.send({
-        id: crypto.randomUUID(),
-        gameId: game.gameId,
-        revision: game.revision,
-        command: { type: "move", move: outcome.move },
-      });
-    else setError("Nước đi trước không còn hợp lệ nên đã bỏ.");
+    if (outcome.move) send({ type: "move", move: outcome.move });
+    else
+      setError(
+        tr(
+          "Nước đi trước không còn hợp lệ nên đã bỏ.",
+          "Invalid premove cancelled.",
+        ),
+      );
   }, [premove, snapshot, connection]);
 
   async function enter(kind: RoomIntent["kind"], selection?: RoomIntent) {
@@ -162,6 +186,7 @@ export function Online({
             })
           : kind === "quick"
             ? await api<Snapshot>("/api/quick-match", {
+                mode: selection?.mode ?? "friendly",
                 minutes: selection?.minutes ?? time.minutes,
                 increment: selection?.increment ?? time.increment,
               })
@@ -171,7 +196,11 @@ export function Online({
       if (mounted.current) connect(room);
     } catch (cause) {
       if (mounted.current)
-        setError(cause instanceof Error ? cause.message : "Không mở được bàn.");
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : tr("Không mở được bàn.", "Cannot open room."),
+        );
     } finally {
       entering.current = false;
       if (mounted.current) setStatus("");
@@ -179,13 +208,15 @@ export function Online({
   }
 
   async function leave() {
-    if (snapshot?.lobby.quick && !snapshot.game) {
+    if (snapshot?.lobby.quick && !snapshot.game && !snapshot.lobby.closed) {
       setCancelling(true);
       try {
         await api("/api/quick-match/cancel", { roomId: snapshot.lobby.id });
       } catch (cause) {
         setError(
-          cause instanceof Error ? cause.message : "Không hủy được ghép trận.",
+          cause instanceof Error
+            ? cause.message
+            : tr("Không hủy được ghép trận.", "Cannot cancel matchmaking."),
         );
         return;
       } finally {
@@ -215,13 +246,20 @@ export function Online({
   function send(command: Envelope["command"]) {
     if (command.type === "move" || command.type === "promote") sound.enable();
     if (canSend && game) setError("");
-    if (canSend && game)
-      remote.current?.send({
+    if (canSend && game) {
+      const sent = remote.current?.trySend({
         id: crypto.randomUUID(),
         gameId: game.gameId,
         revision: game.revision,
         command,
       });
+      if (sent && command.type === "move")
+        setPreview({
+          move: command.move,
+          revision: game.revision,
+          gameId: game.gameId,
+        });
+    }
   }
   function chat(content: string) {
     if (!content.trim() || !canSend) return;
@@ -233,11 +271,26 @@ export function Online({
     setText("");
   }
 
+  useEffect(() => {
+    if (!finding || error) return;
+    const timer = window.setTimeout(
+      () =>
+        setError(
+          tr(
+            "Chưa nhận được ván. Hãy kiểm tra kết nối và thử lại.",
+            "No match received. Check your connection and try again.",
+          ),
+        ),
+      15000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [finding, error]);
+
   if (finding || cancelling)
     return (
       <dialog
         className="match-search"
-        aria-label="Ghép trận nhanh"
+        aria-label={tr("Ghép trận nhanh", "Quick match")}
         ref={(dialog) => {
           if (dialog && !dialog.open) dialog.showModal();
         }}
@@ -249,13 +302,17 @@ export function Online({
         {!error && <span className="match-spinner" aria-hidden="true" />}
         <p role="status">
           {error ||
-            (cancelling ? "Đang hủy…" : connection || "Đang ghép trận…")}
+            (cancelling
+              ? tr("Đang hủy…", "Cancelling…")
+              : connection || tr("Đang ghép trận…", "Finding a match…"))}
         </p>
         <button
           disabled={cancelling || (!lobby && !error)}
           onClick={() => void leave()}
         >
-          {error && !lobby ? "Đóng" : "Hủy ghép trận"}
+          {error && !lobby
+            ? tr("Đóng", "Close")
+            : tr("Hủy ghép trận", "Cancel search")}
         </button>
       </dialog>
     );
@@ -265,10 +322,15 @@ export function Online({
       <>
         <section className="panel studio-create">
           <div>
-            <h3>Tạo bàn mời</h3>
-            <p>Giao hữu với bạn bè bằng mã mời.</p>
+            <h3>{tr("Tạo bàn mời", "Create private room")}</h3>
+            <p>
+              {tr(
+                "Giao hữu với bạn bè bằng mã mời.",
+                "Play a friend with an invite code.",
+              )}
+            </p>
             <fieldset className="studio-time">
-              <legend>Thời gian mỗi bên</legend>
+              <legend>{tr("Thời gian mỗi bên", "Time per player")}</legend>
               {timePresets.map((preset) => (
                 <label key={`${preset.minutes}+${preset.increment}`}>
                   <input
@@ -290,9 +352,11 @@ export function Online({
               className="primary studio-create-button"
               onClick={() => void enter("create")}
             >
-              Tạo bàn
+              {tr("Tạo bàn", "Create room")}
             </button>
-            <button onClick={() => void enter("quick")}>Ghép trận nhanh</button>
+            <button onClick={() => void enter("quick")}>
+              {tr("Ghép trận nhanh", "Quick match")}
+            </button>
           </div>
           <div className="studio-art" aria-hidden="true">
             <div className="art-tiles" />
@@ -303,8 +367,13 @@ export function Online({
         </section>
         <section className="panel studio-join">
           <div>
-            <h3>Nhập mã mời</h3>
-            <p>Vào bàn của bạn bè bằng mã 6 ký tự.</p>
+            <h3>{tr("Nhập mã mời", "Enter invite code")}</h3>
+            <p>
+              {tr(
+                "Vào bàn của bạn bè bằng mã 6 ký tự.",
+                "Join a friend with a six-character code.",
+              )}
+            </p>
           </div>
           <form
             onSubmit={(event) => {
@@ -313,14 +382,14 @@ export function Online({
             }}
           >
             <input
-              aria-label="Mã mời"
-              placeholder="Mã mời"
+              aria-label={tr("Mã mời", "Invite code")}
+              placeholder={tr("Mã mời", "Invite code")}
               autoComplete="off"
               value={code}
               maxLength={12}
               onChange={(event) => setCode(event.target.value.toUpperCase())}
             />
-            <button>Vào bàn</button>
+            <button>{tr("Vào bàn", "Join room")}</button>
           </form>
         </section>
         {(error || connection || status) && (
@@ -335,11 +404,19 @@ export function Online({
   const label = (color: "w" | "b") => (
     <Player
       view={game}
-      name={lobby.quick ? (color === side ? "Bạn" : "Đối thủ") : undefined}
+      name={
+        lobby.quick
+          ? color === side
+            ? tr("Bạn", "You")
+            : lobby.bot
+              ? `${lobby.guest} · 1200 Elo`
+              : tr("Đối thủ", "Opponent")
+          : undefined
+      }
       color={color}
-      now={now}
+      offset={offset.current}
       initialMs={lobby.minutes * 60000}
-      giftLabel="Tặng đối thủ 15 giây"
+      giftLabel={tr("Tặng đối thủ 15 giây", "Give opponent 15 seconds")}
       gift={
         color !== side &&
         canSend &&
@@ -362,14 +439,25 @@ export function Online({
     !!game && !!side && !yourTurn && !game.result && !game.pendingPromotion;
   const premoveChoices =
     premoving && side ? premoveMoves(game.board, side) : undefined;
+  const pending =
+    preview &&
+    game &&
+    preview.gameId === game.gameId &&
+    preview.revision === game.revision &&
+    review === null &&
+    !connection
+      ? preview.move
+      : undefined;
   const offer = game?.offer;
   const link = new URL("/join", location.href);
   link.searchParams.set("code", lobby.code);
   const heading = (
     <h2>
       {lobby.quick
-        ? "Ghép trận nhanh"
-        : `${lobby.mode === "ranked" ? "Xếp hạng" : "Giao hữu"} · ${lobby.code}`}
+        ? lobby.mode === "ranked"
+          ? tr("Ghép trận nhanh · Xếp hạng", "Quick match · Ranked")
+          : tr("Ghép trận nhanh", "Quick match")
+        : `${lobby.mode === "ranked" ? tr("Xếp hạng", "Ranked") : tr("Giao hữu", "Casual")} · ${lobby.code}`}
     </h2>
   );
   const copyLink = !lobby.quick && (
@@ -377,16 +465,16 @@ export function Online({
       onClick={() => {
         void navigator.clipboard
           .writeText(link.href)
-          .then(() => setStatus("Đã sao chép liên kết."))
+          .then(() => setStatus(tr("Đã sao chép liên kết.", "Link copied.")))
           .catch(() => setStatus(link.href));
       }}
     >
-      Sao chép link
+      {tr("Sao chép link", "Copy link")}
     </button>
   );
   const leaveButton = (
     <button disabled={cancelling} onClick={() => void leave()}>
-      Rời bàn
+      {tr("Rời bàn", "Leave room")}
     </button>
   );
   const controls = (
@@ -410,20 +498,27 @@ export function Online({
         <p role="status">
           {connection ||
             status ||
-            (lobby.closed ? "Bàn đã đóng." : "Đang chờ sẵn sàng")}
+            (lobby.closed
+              ? tr("Bàn đã đóng.", "Room closed.")
+              : tr("Đang chờ sẵn sàng", "Waiting for players"))}
         </p>
       )}
       {premove && game && !game.result ? (
         <div className="actions">
           <p>
-            Nước đi trước: {formatSquare(premove.from)} →{" "}
+            {tr("Nước đi trước:", "Premove:")} {formatSquare(premove.from)} →{" "}
             {formatSquare(premove.to)}
           </p>
-          <button onClick={() => setPremove(null)}>Bỏ nước đi trước</button>
+          <button onClick={() => setPremove(null)}>
+            {tr("Bỏ nước đi trước", "Cancel premove")}
+          </button>
         </div>
       ) : premoving && review === null ? (
         <p className="hint">
-          Chưa tới lượt: chạm hoặc kéo quân để xếp nước đi trước.
+          {tr(
+            "Chưa tới lượt: chạm hoặc kéo quân để xếp nước đi trước.",
+            "Tap or drag a piece to queue a premove while you wait.",
+          )}
         </p>
       ) : null}
       {(!game || lobby.closed) && (
@@ -435,12 +530,15 @@ export function Online({
       {!game && !lobby.closed && !lobby.quick && (
         <>
           <p>
-            {lobby.owner} {lobby.ownerReady ? "· Sẵn sàng" : "· Chưa sẵn sàng"}
+            {lobby.owner}{" "}
+            {lobby.ownerReady
+              ? tr("· Sẵn sàng", "· Ready")
+              : tr("· Chưa sẵn sàng", "· Not ready")}
           </p>
           <p>
             {lobby.guest
-              ? `${lobby.guest} ${lobby.guestReady ? "· Sẵn sàng" : "· Chưa sẵn sàng"}`
-              : "Đang chờ người thứ hai"}
+              ? `${lobby.guest} ${lobby.guestReady ? tr("· Sẵn sàng", "· Ready") : tr("· Chưa sẵn sàng", "· Not ready")}`
+              : tr("Đang chờ người thứ hai", "Waiting for opponent")}
           </p>
           <div className="actions">
             <button
@@ -454,17 +552,17 @@ export function Online({
                 })
               }
             >
-              {ready ? "Hủy sẵn sàng" : "Sẵn sàng"}
+              {ready ? tr("Hủy sẵn sàng", "Unready") : tr("Sẵn sàng", "Ready")}
             </button>
             {!lobby.isOwner && (
               <span>
-                Thời gian {lobby.minutes}+{lobby.increment}
+                {tr("Thời gian", "Time")} {lobby.minutes}+{lobby.increment}
               </span>
             )}
             {lobby.isOwner && (
               <>
                 <label>
-                  Thời gian{" "}
+                  {tr("Thời gian", "Time")}{" "}
                   <select
                     disabled={!canSend}
                     value={`${lobby.minutes}+${lobby.increment}`}
@@ -500,8 +598,8 @@ export function Online({
                   }
                 >
                   {lobby.mode === "ranked"
-                    ? "Đổi sang giao hữu"
-                    : "Đổi sang xếp hạng"}
+                    ? tr("Đổi sang giao hữu", "Switch to casual")
+                    : tr("Đổi sang xếp hạng", "Switch to ranked")}
                 </button>
               </>
             )}
@@ -512,14 +610,20 @@ export function Online({
         <>
           {snapshot.rating && (
             <p>
-              Elo của bạn {snapshot.rating[side].before} →{" "}
+              {tr("Elo của bạn", "Your Elo")} {snapshot.rating[side].before} →{" "}
               {snapshot.rating[side].after}
             </p>
           )}
           {snapshot.ratingBlocked ? (
-            <p role="status">Kết quả Elo cần đối soát.</p>
+            <p role="status">
+              {tr("Kết quả Elo cần đối soát.", "Rating needs review.")}
+            </p>
           ) : (
-            snapshot.ratingPending && <p role="status">Đang cập nhật Elo…</p>
+            snapshot.ratingPending && (
+              <p role="status">
+                {tr("Đang cập nhật Elo…", "Updating rating…")}
+              </p>
+            )
           )}
           {game.result && (
             <div className="actions">
@@ -527,22 +631,25 @@ export function Online({
                 disabled={!canSend || game.rematch.includes(side)}
                 onClick={() => send({ type: "rematch" })}
               >
-                Tái đấu
+                {tr("Tái đấu", "Rematch")}
               </button>
             </div>
           )}
           {offer && (
             <div className="actions">
               <p>
-                {colorName(offer.by)} xin{" "}
-                {offer.kind === "draw" ? "hòa" : "hoàn nước"}.
+                {colorName(offer.by)} {tr("xin", "requests")}{" "}
+                {offer.kind === "draw"
+                  ? tr("hòa", "a draw")
+                  : tr("hoàn nước", "a takeback")}
+                .
               </p>
               {offer.by === side ? (
                 <button
                   disabled={!canSend}
                   onClick={() => send({ type: "withdraw", offerId: offer.id })}
                 >
-                  Rút đề nghị
+                  {tr("Rút đề nghị", "Withdraw offer")}
                 </button>
               ) : (
                 [true, false].map((accept) => (
@@ -553,7 +660,7 @@ export function Online({
                       send({ type: "reply", offerId: offer.id, accept })
                     }
                   >
-                    {accept ? "Đồng ý" : "Từ chối"}
+                    {accept ? tr("Đồng ý", "Accept") : tr("Từ chối", "Decline")}
                   </button>
                 ))
               )}
@@ -574,9 +681,14 @@ export function Online({
             {leaveButton}
           </div>
           {chatOpen && snapshot.chatEnabled && (
-            <section className="room-chat" aria-label="Trò chuyện">
+            <section
+              className="room-chat"
+              aria-label={tr("Trò chuyện", "Chat")}
+            >
               <button onClick={() => setMuted(!muted)}>
-                {muted ? "Hiện tin nhắn" : "Ẩn tin nhắn"}
+                {muted
+                  ? tr("Hiện tin nhắn", "Show messages")
+                  : tr("Ẩn tin nhắn", "Hide messages")}
               </button>
               {!muted && (
                 <>
@@ -595,12 +707,12 @@ export function Online({
                     }}
                   >
                     <input
-                      aria-label="Tin nhắn"
+                      aria-label={tr("Tin nhắn", "Message")}
                       value={text}
                       maxLength={400}
                       onChange={(event) => setText(event.target.value)}
                     />
-                    <button disabled={!canSend}>Gửi</button>
+                    <button disabled={!canSend}>{tr("Gửi", "Send")}</button>
                   </form>
                   <div className="actions">
                     {emojis.map((emoji) => (
@@ -618,7 +730,9 @@ export function Online({
             </section>
           )}
           {review !== null && (
-            <button onClick={() => setReview(null)}>Về thế cuối</button>
+            <button onClick={() => setReview(null)}>
+              {tr("Về thế cuối", "Latest position")}
+            </button>
           )}
           <MoveHistory
             history={game.history}
@@ -639,7 +753,11 @@ export function Online({
             resign={
               canSend && !game.result && review === null
                 ? () => {
-                    if (window.confirm("Bạn muốn đầu hàng?"))
+                    if (
+                      window.confirm(
+                        tr("Bạn muốn đầu hàng?", "Resign this game?"),
+                      )
+                    )
                       send({ type: "resign" });
                   }
                 : undefined
@@ -663,7 +781,7 @@ export function Online({
   );
   return game && orientation && !lobby.closed ? (
     <StitchGame
-      label={`${lobby.quick ? "Ghép nhanh" : `Bàn ${lobby.code}`} · ${lobby.minutes}+${lobby.increment}`}
+      label={`${lobby.quick ? tr("Ghép nhanh", "Quick match") : `${tr("Bàn", "Room")} ${lobby.code}`} · ${lobby.minutes}+${lobby.increment}`}
       top={label(opposite(orientation))}
       bottom={label(orientation)}
       controls={
@@ -684,13 +802,33 @@ export function Online({
       navigate={navigate}
       board={
         <Board
+          children={
+            <ResultCard
+              view={game}
+              live={review === null && !connection}
+              side={side ?? null}
+              rating={side ? snapshot.rating?.[side] : undefined}
+              home={() => {
+                void leave();
+                navigate("home");
+              }}
+              again={() => send({ type: "rematch" })}
+            />
+          }
+          prepareSound={sound.enable}
           key={game.gameId}
+          gameId={game.gameId}
+          live={review === null && !connection}
+          ply={game.history.length}
+          preview={pending}
           board={
             review === null ? game.board : reviewBoard(game.history, review)
           }
           orientation={orientation}
           skin={skin}
-          moves={review === null && yourTurn && canSend ? game.moves : []}
+          moves={
+            review === null && yourTurn && canSend && !pending ? game.moves : []
+          }
           premoves={review === null && canSend ? premoveChoices : undefined}
           premove={review === null ? premove : null}
           queuePremove={setPremove}

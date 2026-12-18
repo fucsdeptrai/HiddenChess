@@ -1,3 +1,4 @@
+import { tr } from "./language";
 import { createGame } from "@hidden-chess/engine";
 import { publicReplay } from "@hidden-chess/engine/game";
 import type { GameCommand } from "@hidden-chess/engine/game";
@@ -45,7 +46,9 @@ export async function loadMatch(): Promise<Match | null> {
       !value.match.clock ||
       !value.match.gameId
     ) {
-      throw new Error("Phiên bản ván lưu không hợp lệ.");
+      throw new Error(
+        tr("Phiên bản ván lưu không hợp lệ.", "Unsupported save version."),
+      );
     }
     return { ...value.match, incrementMs: value.match.incrementMs ?? 0 };
   } finally {
@@ -150,7 +153,10 @@ export class LocalSession implements GameSession {
     if (response.match !== this.match)
       this.commit(response.match, response.archived);
     if (response.error)
-      this.error(errorText[response.error] ?? "Thao tác không còn hợp lệ.");
+      this.error(
+        errorText[response.error] ??
+          tr("Thao tác không còn hợp lệ.", "Action no longer available."),
+      );
   }
 
   reconnect() {
@@ -181,22 +187,30 @@ export class LocalSession implements GameSession {
     this.saving = this.saving
       .then(() => saveMatch(match, archived))
       .catch(() => {
-        this.error("Không lưu được ván. Giữ tab này mở để tiếp tục.");
-      })
-      .then(() => {
-        if (this.match !== match) return;
-        const view = matchView(match);
-        for (const listener of this.listeners) listener(view);
+        this.error(
+          tr(
+            "Không lưu được ván. Giữ tab này mở để tiếp tục.",
+            "Could not save. Keep this tab open to continue.",
+          ),
+        );
       });
+    const view = matchView(match);
+    for (const listener of this.listeners) listener(view);
     this.reconnect();
     return this.saving;
   }
 }
 
 const errorText: Record<string, string> = {
-  "opening-timeout": "Hủy ván vì quá 10 giây chưa đi nước đầu.",
-  timeout: "Đã hết giờ.",
-  "illegal-move": "Nước đi không hợp lệ.",
-  cooldown: "Hãy chờ trước khi thử lại.",
-  unavailable: "Thao tác này hiện chưa khả dụng.",
+  "opening-timeout": tr(
+    "Hủy ván vì quá 10 giây chưa đi nước đầu.",
+    "Game cancelled. No opening move within 10 seconds.",
+  ),
+  timeout: tr("Đã hết giờ.", "Time expired."),
+  "illegal-move": tr("Nước đi không hợp lệ.", "Illegal move."),
+  cooldown: tr(
+    "Hãy chờ trước khi thử lại.",
+    "Please wait before trying again.",
+  ),
+  unavailable: tr("Thao tác này hiện chưa khả dụng.", "Action unavailable."),
 };

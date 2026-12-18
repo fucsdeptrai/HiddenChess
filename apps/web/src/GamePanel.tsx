@@ -1,3 +1,5 @@
+import { tr } from "./language";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Color } from "@hidden-chess/engine";
 import { clockAt, openingDeadline } from "@hidden-chess/match";
@@ -5,15 +7,18 @@ import type { View } from "./local";
 import { PieceImage, colorName } from "./Board";
 
 const resultText = {
-  mate: "Chiếu hết",
-  stalemate: "Hết nước hợp lệ",
-  kings: "Chỉ còn hai Vua",
-  repetition: "Lặp thế ba lần",
-  quiet: "100 nửa nước yên tĩnh",
-  timeout: "Hết giờ",
-  resign: "Đầu hàng",
-  agreement: "Đồng ý hòa",
-  "opening-timeout": "Hủy ván vì quá 10 giây chưa đi nước đầu.",
+  mate: tr("Chiếu hết", "Checkmate"),
+  stalemate: tr("Hết nước hợp lệ", "Stalemate"),
+  kings: tr("Chỉ còn hai Vua", "Only kings left"),
+  repetition: tr("Lặp thế ba lần", "Threefold repetition"),
+  quiet: tr("100 nửa nước yên tĩnh", "Fifty-move rule"),
+  timeout: tr("Hết giờ", "Time expired"),
+  resign: tr("Đầu hàng", "Resign"),
+  agreement: tr("Đồng ý hòa", "Draw by agreement"),
+  "opening-timeout": tr(
+    "Hủy ván vì quá 10 giây chưa đi nước đầu.",
+    "Game cancelled. No opening move within 10 seconds.",
+  ),
 };
 
 function clockLabel(milliseconds: number) {
@@ -26,7 +31,7 @@ function clockLabel(milliseconds: number) {
 export function Player({
   view,
   color,
-  now,
+  offset,
   initialMs,
   gift,
   giftLabel,
@@ -34,18 +39,33 @@ export function Player({
 }: {
   view: View | null;
   color: Color;
-  now: number;
+  offset?: number;
   initialMs: number;
   gift?: () => void;
   giftLabel?: string;
   name?: string;
 }) {
+  const [, tick] = useState(0);
+  const activeClock = view?.clock.active;
+  useEffect(() => {
+    if (!activeClock) return;
+    const timer = setInterval(() => tick((n) => n + 1), 100);
+    return () => clearInterval(timer);
+  }, [activeClock]);
+  const now = offset === undefined ? Date.now() : performance.now() + offset;
   const clock = view && clockAt(view.clock, now);
   const remaining = clock?.remaining[color] ?? initialMs;
   const openingDue = view && openingDeadline(view.clock);
   const active = clock?.active === color;
   const label =
-    name ?? (view && view.mode !== "local" ? view.players[color] : undefined);
+    name ??
+    (view?.mode === "bot"
+      ? view.players[color] === "Máy"
+        ? tr("Máy", "Bot")
+        : tr("Bạn", "You")
+      : view && view.mode !== "local"
+        ? view.players[color]
+        : undefined);
   return (
     <div className="player">
       <span
@@ -59,21 +79,29 @@ export function Player({
           {colorName(color)}
           {label && label !== colorName(color) ? " · " + label : ""}
         </strong>
-        {active && " · Đến lượt"}
+        {active && " " + tr("· Đến lượt", "· To move")}
       </span>
       <div className="actions">
         {gift && (
           <button
             onClick={gift}
-            aria-label={giftLabel ?? `Tặng ${colorName(color)} 15 giây`}
-            title="+15 giây"
+            aria-label={
+              giftLabel ??
+              tr(
+                `Tặng ${colorName(color)} 15 giây`,
+                `Give ${colorName(color)} 15 seconds`,
+              )
+            }
+            title={tr("+15 giây", "+15 seconds")}
           >
-            +15 giây
+            {tr("+15 giây", "+15 seconds")}
           </button>
         )}
         {openingDue && active ? (
           <span>
-            Nước đầu · {Math.max(0, Math.ceil((openingDue - now) / 1000))} giây
+            {tr("Nước đầu ·", "First move ·")}{" "}
+            {Math.max(0, Math.ceil((openingDue - now) / 1000))}{" "}
+            {tr("giây", "seconds")}
           </span>
         ) : null}
         <time className={active ? "clock active" : "clock"}>
@@ -99,10 +127,10 @@ export function GameStatus({ view }: { view: View }) {
       {view.result
         ? view.result.reason === "opening-timeout"
           ? resultText[view.result.reason]
-          : `${view.result.winner ? colorName(view.result.winner) + " thắng" : "Hòa"} · ${resultText[view.result.reason]}`
+          : `${view.result.winner ? colorName(view.result.winner) + " " + tr("thắng", "wins") : tr("Hòa", "Draw")} · ${resultText[view.result.reason]}`
         : view.pendingPromotion
-          ? `${colorName(view.sideToMove)} chọn phong cấp`
-          : `Lượt ${colorName(view.sideToMove)}${view.check ? " · Đang bị chiếu" : ""}`}
+          ? `${colorName(view.sideToMove)} ${tr("chọn phong cấp", "to promote")}`
+          : `${tr("Lượt " + colorName(view.sideToMove), colorName(view.sideToMove) + " to move")}${view.check ? " " + tr("· Đang bị chiếu", "· In check") : ""}`}
     </p>
   );
 }
@@ -182,13 +210,16 @@ export function RecordNav({
   children?: ReactNode;
 }) {
   return (
-    <nav className="record-nav" aria-label="Điều hướng ván cờ">
+    <nav
+      className="record-nav"
+      aria-label={tr("Điều hướng ván cờ", "Game navigation")}
+    >
       {(
         [
-          ["Về đầu ván", "⏮", 0],
-          ["Nước trước", "◀", current - 1],
-          ["Nước sau", "▶", current + 1],
-          ["Về cuối ván", "⏭", total],
+          [tr("Về đầu ván", "Start of game"), "⏮", 0],
+          [tr("Nước trước", "Previous move"), "◀", current - 1],
+          [tr("Nước sau", "Next move"), "▶", current + 1],
+          [tr("Về cuối ván", "End of game"), "⏭", total],
         ] as const
       ).map(([label, icon, ply]) => (
         <button
@@ -202,15 +233,18 @@ export function RecordNav({
         </button>
       ))}
       <details>
-        <summary aria-label="Tùy chọn ván cờ" title="Tùy chọn ván cờ">
+        <summary
+          aria-label={tr("Tùy chọn ván cờ", "Game options")}
+          title={tr("Tùy chọn ván cờ", "Game options")}
+        >
           ☰
         </summary>
         <div className="actions">
           <div className="record-nav-tools">
             <button
               type="button"
-              aria-label="Xoay bàn"
-              title="Xoay bàn"
+              aria-label={tr("Xoay bàn", "Flip board")}
+              title={tr("Xoay bàn", "Flip board")}
               onClick={(event) => {
                 event.currentTarget.closest("details")?.removeAttribute("open");
                 flip();
@@ -220,8 +254,16 @@ export function RecordNav({
             </button>
             <button
               type="button"
-              aria-label={sound.muted ? "Bật âm" : "Tắt âm"}
-              title={sound.muted ? "Bật âm" : "Tắt âm"}
+              aria-label={
+                sound.muted
+                  ? tr("Bật âm", "Enable sound")
+                  : tr("Tắt âm", "Mute sound")
+              }
+              title={
+                sound.muted
+                  ? tr("Bật âm", "Enable sound")
+                  : tr("Tắt âm", "Mute sound")
+              }
               onClick={(event) => {
                 event.currentTarget.closest("details")?.removeAttribute("open");
                 sound.toggle();
@@ -234,5 +276,109 @@ export function RecordNav({
         </div>
       </details>
     </nav>
+  );
+}
+
+export function ResultCard({
+  view,
+  side,
+  rating,
+  live,
+  home,
+  again,
+}: {
+  view: View;
+  side: Color | null;
+  rating?: { before: number; after: number };
+  live: boolean;
+  home: () => void;
+  again: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [previous, setPrevious] = useState(view);
+  if (previous !== view) {
+    setPrevious(view);
+    if (!view.result || view.gameId !== previous.gameId) setOpen(false);
+    else if (!previous.result && live) setOpen(true);
+  }
+  useEffect(() => {
+    if (!live) setOpen(false);
+  }, [live]);
+  const result = view.result;
+  if (!open || !live || !result) return null;
+  const cancelled = result.reason === "opening-timeout";
+  const won = result.winner && (!side || side === result.winner);
+  const title = cancelled
+    ? tr("Ván đã hủy", "Game cancelled")
+    : !result.winner
+      ? tr("Hòa cờ", "Draw")
+      : !side
+        ? colorName(result.winner) + " " + tr("thắng", "wins")
+        : won
+          ? tr("Bạn thắng!", "You won!")
+          : tr("Bạn thua", "You lost");
+  const score = cancelled
+    ? ""
+    : result.winner === "w"
+      ? "1–0"
+      : result.winner === "b"
+        ? "0–1"
+        : "½–½";
+  return (
+    <section
+      className="hc-result"
+      aria-label={tr("Kết quả ván đấu", "Game result")}
+      style={{
+        borderColor: won ? "#f7cc65" : result.winner ? "#f48787" : "#9ecbff",
+      }}
+    >
+      {won &&
+        Array.from({ length: 22 }, (_, i) => (
+          <i
+            key={i}
+            style={{
+              left: ((i * 37) % 100) + "%",
+              background: ["#ffd873", "#bd97ff", "#82debb"][i % 3],
+              animationDelay: (i % 5) * 55 + "ms",
+            }}
+          />
+        ))}
+      <div aria-hidden="true">
+        {cancelled ? "◷" : won ? "🏆" : result.winner ? "♚" : "🤝"}
+      </div>
+      <h2>{title}</h2>
+      <p>
+        {score && score + " · "}
+        {resultText[result.reason]}
+      </p>
+      {rating && (
+        <p>
+          Elo {rating.before} → {rating.after}
+        </p>
+      )}
+      <footer>
+        <button
+          disabled={!!side && view.rematch.includes(side)}
+          onClick={() => {
+            again();
+            setOpen(false);
+          }}
+          aria-label={tr("Yêu cầu chơi lại", "Request rematch")}
+        >
+          {!side && view.rematch.length === 0
+            ? tr("Đề nghị tái đấu", "Offer rematch")
+            : tr("Tái đấu", "Rematch")}
+        </button>
+        <button onClick={() => setOpen(false)}>
+          {tr("Xem lại", "Review")}
+        </button>
+        <button
+          onClick={home}
+          aria-label={tr("Trở về sảnh chính", "Return to lobby")}
+        >
+          {tr("Về sảnh", "Lobby")}
+        </button>
+      </footer>
+    </section>
   );
 }

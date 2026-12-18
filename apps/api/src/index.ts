@@ -341,12 +341,22 @@ export default {
         await request.json().catch(() => null),
       );
       if (!input.success) return fail("Thời gian không hợp lệ.");
+      if (
+        input.data.mode === "ranked" &&
+        (!actor.userId || env.RANKED_ENABLED !== "true")
+      )
+        return fail(
+          !actor.userId
+            ? "Đăng nhập để ghép trận xếp hạng."
+            : "Xếp hạng chưa khả dụng.",
+          403,
+        );
       if (!(await bounded(env, request, `quick:${actor.ref}`, 10)))
         return fail("Thử lại sau một phút.", 429);
       const duration = input.data;
       const room = await roomCall(
         env,
-        `quick-queue:${duration.minutes}+${duration.increment}`,
+        `quick-queue:${duration.mode}:${duration.minutes}+${duration.increment}`,
         "/quick-queue",
         actor,
         duration,

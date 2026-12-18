@@ -1,3 +1,4 @@
+import { tr } from "./language";
 import { ProfileHistory } from "./ProfileHistory";
 import { Avatar, avatars, isProfileImage, prepareProfilePhoto } from "./Avatar";
 import { useEffect, useState } from "react";
@@ -20,7 +21,11 @@ type Options = {
   google: boolean;
   testAccounts: { id: string; name: string }[];
 };
-const backgrounds = { charcoal: "Than", midnight: "Xanh đêm", gray: "Xám" };
+const backgrounds = {
+  charcoal: tr("Than", "Charcoal"),
+  midnight: tr("Xanh đêm", "Midnight"),
+  gray: tr("Xám", "Gray"),
+};
 export const skins = [
   { id: "A", name: "Joker", target: 0 },
   { id: "B", name: "Shadow", target: 5 },
@@ -34,14 +39,17 @@ export function Account({
   profile,
   change,
   collection,
+  editing = false,
 }: {
   profile: Profile | null;
   change: (profile: Profile | null) => void;
   collection: boolean;
+  editing?: boolean;
 }) {
   const [options, setOptions] = useState<Options | null>(null);
   const [error, setError] = useState("");
   const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
+  const [saved, setSaved] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [avatarId, setAvatar] = useState(profile?.avatar_id ?? "fox");
   const [backgroundId, setBackground] = useState(
@@ -52,6 +60,14 @@ export function Account({
       .then(setOptions)
       .catch(() => undefined);
   }, []);
+  useEffect(() => {
+    if (editing || !profile || profile.guest) return;
+    const channel = new BroadcastChannel("profile-saved");
+    channel.onmessage = () => {
+      void refresh().catch(() => undefined);
+    };
+    return () => channel.close();
+  }, [editing, profile]);
   function refresh() {
     return api<Profile>("/api/me").then((next) => {
       change(next);
@@ -63,13 +79,17 @@ export function Account({
   function run(action: () => Promise<unknown>) {
     setError("");
     void action().catch((reason: unknown) =>
-      setError(reason instanceof Error ? reason.message : "Thao tác thất bại."),
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : tr("Thao tác thất bại.", "Action failed."),
+      ),
     );
   }
   if (collection)
     return (
       <section className="studio-collection">
-        <h2>Bộ sưu tập</h2>
+        <h2>{tr("Bộ sưu tập", "Collection")}</h2>
         <ul className="collection">
           {skins.map(({ id, name, target }) => {
             const owned = id === "A" || !!profile?.unlocked?.includes(id);
@@ -87,8 +107,8 @@ export function Account({
                 <strong>{name}</strong>
                 <p>
                   {owned
-                    ? "Đã mở"
-                    : `Ván hoàn tất ${profile?.games_count ?? 0}/${target}`}
+                    ? tr("Đã mở", "Unlocked")
+                    : `${tr("Ván hoàn tất", "Games completed")} ${profile?.games_count ?? 0}/${target}`}
                 </p>
                 <button
                   disabled={
@@ -102,7 +122,9 @@ export function Account({
                     )
                   }
                 >
-                  {(profile?.skin_id ?? "A") === id ? "Đang dùng" : "Trang bị"}
+                  {(profile?.skin_id ?? "A") === id
+                    ? tr("Đang dùng", "Equipped")
+                    : tr("Trang bị", "Equip")}
                 </button>
               </li>
             );
@@ -118,7 +140,9 @@ export function Account({
   const custom = isProfileImage(backgroundId);
   const upload = (kind: "avatar" | "background") => (
     <label className="avatar-upload">
-      {kind === "avatar" ? "Tải ảnh lên" : "Tải ảnh nền lên"}
+      {kind === "avatar"
+        ? tr("Tải ảnh lên", "Upload photo")
+        : tr("Tải ảnh nền lên", "Upload cover")}
       <input
         type="file"
         accept="image/jpeg,image/png,image/webp"
@@ -142,7 +166,16 @@ export function Account({
   );
   return (
     <section className="profile-page">
-      <h1>Hồ sơ</h1>
+      {editing && (
+        <a className="editor-back" href="/?view=account">
+          {tr("← Về hồ sơ", "← Back to profile")}
+        </a>
+      )}
+      <h1>
+        {editing
+          ? tr("Chỉnh sửa hồ sơ", "Edit profile")
+          : tr("Hồ sơ", "Profile")}
+      </h1>
       {profile && !profile.guest ? (
         <>
           <div
@@ -158,112 +191,21 @@ export function Account({
           >
             <Avatar id={avatarId} />
             <div>
-              <strong>{profile.display_name}</strong>
+              <strong>{editing ? displayName : profile.display_name}</strong>
               <p>
-                Elo {profile.rating} · Cao nhất {profile.peak_rating}
+                Elo {profile.rating} {tr("· Cao nhất", "· Peak")}{" "}
+                {profile.peak_rating}
               </p>
-              <a href="#profile-settings">Chỉnh sửa hồ sơ</a>
+              {!editing && (
+                <a href="/?view=edit-profile" target="_blank" rel="noopener">
+                  {tr("Chỉnh sửa hồ sơ", "Edit profile")}
+                </a>
+              )}
             </div>
           </div>
-          <ProfileHistory profile={profile} />
-          <form
-            id="profile-settings"
-            className="panel setup"
-            onSubmit={(event) => {
-              event.preventDefault();
-              run(async () => {
-                const next = await api<Profile>(
-                  "/api/me",
-                  {
-                    displayName,
-                    avatarId:
-                      avatarId === profile.avatar_id ? undefined : avatarId,
-                    backgroundId:
-                      backgroundId === profile.background_id
-                        ? undefined
-                        : backgroundId,
-                  },
-                  "PATCH",
-                );
-                change(next);
-                setAvatar(next.avatar_id);
-                setBackground(next.background_id);
-              });
-            }}
-          >
-            <h3>Chỉnh sửa hồ sơ</h3>
-            <label>
-              Tên hiển thị{" "}
-              <input
-                required
-                maxLength={32}
-                value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-              />
-            </label>
-            <fieldset className="avatar-picker" disabled={processing}>
-              <legend>Ảnh đại diện</legend>
-              <span className="avatar-preview" aria-hidden="true">
-                <Avatar id={avatarId} />
-              </span>
-              {upload("avatar")}
-              {Object.entries(avatars).map(([key, [name, icon]]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-label={name}
-                  aria-pressed={avatarId === key}
-                  onClick={() => {
-                    setAvatar(key);
-                    setError("");
-                  }}
-                >
-                  {icon}
-                </button>
-              ))}
-              <small>
-                JPG, PNG hoặc WebP tối đa 5 MB. Ảnh sẽ hiển thị công khai trên
-                bảng xếp hạng sau khi lưu.
-              </small>
-            </fieldset>
-            <fieldset className="avatar-picker" disabled={processing}>
-              <legend>Ảnh nền hồ sơ</legend>
-              {custom && (
-                <img
-                  src={backgroundId}
-                  alt="Xem trước ảnh nền"
-                  style={{ width: "100%", borderRadius: 8 }}
-                />
-              )}
-              {upload("background")}
-              <select
-                aria-label="Nền"
-                value={custom ? "custom" : backgroundId}
-                onChange={(event) => {
-                  setBackground(event.target.value);
-                  setError("");
-                }}
-              >
-                {custom && (
-                  <option value="custom" disabled>
-                    Ảnh cá nhân
-                  </option>
-                )}
-                {Object.entries(backgrounds).map(([key, name]) => (
-                  <option key={key} value={key}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <small>
-                JPG, PNG hoặc WebP tối đa 5 MB. Ảnh có liên kết công khai và
-                được cắt giữa theo tỉ lệ 3:1. Chọn màu để bỏ ảnh nền.
-              </small>
-            </fieldset>
-            <div className="actions">
-              <button className="primary" disabled={processing}>
-                Lưu hồ sơ
-              </button>
+          {!editing ? (
+            <>
+              <ProfileHistory profile={profile} />
               <button
                 type="button"
                 onClick={() =>
@@ -274,15 +216,141 @@ export function Account({
                   })
                 }
               >
-                Đăng xuất
+                {tr("Đăng xuất", "Sign out")}
               </button>
-            </div>
-          </form>
+            </>
+          ) : (
+            <form
+              id="profile-settings"
+              onChange={() => setSaved(false)}
+              onClick={(e) => {
+                if ((e.target as Element).closest("button")) setSaved(false);
+              }}
+              className="editor-fields"
+              onSubmit={(event) => {
+                event.preventDefault();
+                run(async () => {
+                  const next = await api<Profile>(
+                    "/api/me",
+                    {
+                      displayName,
+                      avatarId:
+                        avatarId === profile.avatar_id ? undefined : avatarId,
+                      backgroundId:
+                        backgroundId === profile.background_id
+                          ? undefined
+                          : backgroundId,
+                    },
+                    "PATCH",
+                  );
+                  change(next);
+                  setAvatar(next.avatar_id);
+                  setBackground(next.background_id);
+                  setDisplayName(next.display_name);
+                  setSaved(true);
+                  const channel = new BroadcastChannel("profile-saved");
+                  channel.postMessage("saved");
+                  channel.close();
+                });
+              }}
+            >
+              <label className="editor-row">
+                <strong>{tr("Tên hiển thị", "Display name")}</strong>
+                <input
+                  required
+                  maxLength={32}
+                  value={displayName}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                />
+              </label>
+              <fieldset className="editor-row" disabled={processing}>
+                <legend>{tr("Ảnh đại diện", "Avatar")}</legend>
+                <div className="editor-options">
+                  <div className="avatar-picker">
+                    {Object.entries(avatars).map(([key, [name, icon]]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-label={name}
+                        aria-pressed={avatarId === key}
+                        onClick={() => {
+                          setAvatar(key);
+                          setError("");
+                        }}
+                      >
+                        {icon}
+                      </button>
+                    ))}
+                  </div>
+                  {upload("avatar")}
+                  <small>
+                    {tr(
+                      "JPG, PNG hoặc WebP, tối đa 5 MB. Ảnh hiển thị công khai trên bảng xếp hạng.",
+                      "JPG, PNG or WebP, up to 5 MB. Your photo will appear on the public leaderboard.",
+                    )}
+                  </small>
+                </div>
+              </fieldset>
+              <fieldset className="editor-row" disabled={processing}>
+                <legend>{tr("Ảnh nền hồ sơ", "Profile cover")}</legend>
+                <div className="editor-options">
+                  {custom && (
+                    <img
+                      src={backgroundId}
+                      alt={tr("Xem trước ảnh nền", "Cover preview")}
+                      style={{ width: "100%", borderRadius: 8 }}
+                    />
+                  )}
+                  <div className="cover-actions">
+                    {upload("background")}
+                    <select
+                      aria-label={tr("Nền", "Background")}
+                      value={custom ? "custom" : backgroundId}
+                      onChange={(event) => {
+                        setBackground(event.target.value);
+                        setError("");
+                      }}
+                    >
+                      {custom && (
+                        <option value="custom" disabled>
+                          {tr("Ảnh cá nhân", "Custom image")}
+                        </option>
+                      )}
+                      {Object.entries(backgrounds).map(([key, name]) => (
+                        <option key={key} value={key}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <small>
+                    {tr(
+                      "JPG, PNG hoặc WebP tối đa 5 MB. Ảnh có liên kết công khai và được cắt giữa theo tỉ lệ 3:1. Chọn màu để bỏ ảnh nền.",
+                      "JPG, PNG or WebP up to 5 MB. Images are public and cropped to 3:1. Choose a color to remove the cover.",
+                    )}
+                  </small>
+                </div>
+              </fieldset>
+              <div className="editor-save">
+                <button className="primary" disabled={processing}>
+                  {tr("Lưu hồ sơ", "Save profile")}
+                </button>
+                {saved && (
+                  <span role="status">
+                    {tr("Đã lưu hồ sơ.", "Profile saved.")}
+                  </span>
+                )}
+              </div>
+            </form>
+          )}
         </>
       ) : (
         <div className="panel">
           <p>
-            Đăng nhập để đổi ảnh đại diện, xem biến động Elo và lịch sử ván đấu.
+            {tr(
+              "Đăng nhập để đổi ảnh đại diện, xem biến động Elo và lịch sử ván đấu.",
+              "Sign in to change your avatar and see your ratings and game history.",
+            )}
           </p>
           <div className="actions">
             {options?.google && (
@@ -291,7 +359,7 @@ export function Account({
                   run(async () => {
                     const callbackURL =
                       sessionStorage.getItem("hidden-chess-invite") ||
-                      "/?view=account";
+                      (editing ? "/?view=edit-profile" : "/?view=account");
                     const result = await api<{ url?: string }>(
                       "/api/auth/sign-in/social",
                       { provider: "google", callbackURL },
@@ -300,7 +368,7 @@ export function Account({
                   })
                 }
               >
-                Đăng nhập Google
+                {tr("Đăng nhập Google", "Sign in with Google")}
               </button>
             )}
             {options?.testAccounts.map(({ id, name }) => (
@@ -313,7 +381,7 @@ export function Account({
                   })
                 }
               >
-                Thử với {name}
+                {tr("Thử với", "Try as")} {name}
               </button>
             ))}
             <button
@@ -324,7 +392,7 @@ export function Account({
                 })
               }
             >
-              Tiếp tục với tư cách khách
+              {tr("Tiếp tục với tư cách khách", "Continue as guest")}
             </button>
           </div>
         </div>

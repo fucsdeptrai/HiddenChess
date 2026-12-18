@@ -13,7 +13,7 @@ import {
 } from "@hidden-chess/match";
 import type { Envelope, Match, TimeControl } from "@hidden-chess/match";
 import { activeSession } from "./auth";
-import { prepareRanked, settle } from "./results";
+import { botRating, prepareRanked, settle } from "./results";
 import type { ResultTask, Seat } from "./results";
 import { fail, json } from "./types";
 import type { Actor, Env } from "./types";
@@ -26,7 +26,9 @@ function validTime({ minutes, increment }: TimeControl) {
     (preset) => preset.minutes === minutes && preset.increment === increment,
   );
 }
-export const timeConfig = z.strictObject(timeFields).refine(validTime);
+export const timeConfig = z
+  .strictObject({ ...timeFields, mode: modes.default("friendly") })
+  .refine(validTime);
 const rev = z.number().int().nonnegative();
 const coordinate = z
   .string()
@@ -226,13 +228,13 @@ export class RoomDO extends DurableObject<Env> {
   private async write(room: Room) {
     const { lobby, game } = room;
     const deadlines = [
-      lobby.closed || game ? undefined : lobby.expires,
-      lobby.closed || game ? undefined : lobby.ownerAway,
+      lobby.closed || game || room.rankedStart ? undefined : lobby.expires,
+      lobby.closed || game || room.rankedStart ? undefined : lobby.ownerAway,
       game ? clockDeadline(game.clock) : undefined,
       room.retryAt,
       room.rankedStart?.retryAt,
       room.chat[0] ? room.chat[0].at + chatTtl : undefined,
-      !lobby.closed && !game && this.ownerConnected(room)
+      !lobby.closed && !game && !room.rankedStart && this.ownerConnected(room)
         ? lobby.quickAt
         : undefined,
       this.botDue(room),
@@ -311,7 +313,7 @@ export class RoomDO extends DurableObject<Env> {
       .some((socket) => socket.readyState === WebSocket.READY_STATE_OPEN);
   }
 
-  private beginQuick(room: Room, opponent: Seat, now: number) {
+  private async beginQuick(room: Room, opponent: Seat, now: number) {
     const { lobby } = room;
     lobby.guest = opponent;
     lobby.ready = [lobby.owner.ref, opponent.ref];
@@ -321,17 +323,24 @@ export class RoomDO extends DurableObject<Env> {
         ? { w: lobby.owner, b: opponent }
         : { w: opponent, b: lobby.owner };
     const origin = nextGame();
-    room.game = createMatch(
+    const match = createMatch(
       {
         gameId: origin.gameId,
         initialMs: lobby.minutes * 60000,
         incrementMs: (lobby.increment ?? 0) * 1000,
-        mode: room.botRef ? "bot" : "friendly",
+        mode:
+          lobby.mode === "ranked" ? "ranked" : room.botRef ? "bot" : "friendly",
+        botOpponent: !!room.botRef,
         players: { w: seats.w.name, b: seats.b.name },
       },
       origin.position,
       now,
     );
+    if (match.mode === "ranked") {
+      await this.beginRanked(room, match, seats, now);
+      return;
+    }
+    room.game = match;
     room.seats = seats;
     room.startedAt = now;
   }
@@ -377,7 +386,6 @@ export class RoomDO extends DurableObject<Env> {
       id: roomId,
       code: "",
       ...duration,
-      mode: "friendly",
       quickAt: until,
       expires: until + 60000,
     });
@@ -395,6 +403,7 @@ export class RoomDO extends DurableObject<Env> {
     if (
       !room.lobby.closed &&
       !room.game &&
+      !room.rankedStart &&
       Math.min(room.lobby.expires, room.lobby.ownerAway ?? Infinity) <= now
     ) {
       room.lobby.closed = true;
@@ -417,6 +426,7 @@ export class RoomDO extends DurableObject<Env> {
     if (
       !room.game &&
       !room.lobby.closed &&
+      !room.rankedStart &&
       quickAt !== undefined &&
       quickAt <= now &&
       this.ownerConnected(room)
@@ -428,7 +438,11 @@ export class RoomDO extends DurableObject<Env> {
         .first<{ id: number; display_name: string }>();
       if (!bot) throw new Error("BOT_PROFILE_MISSING");
       room.botRef = `bot:${bot.id}`;
-      this.beginQuick(room, { ref: room.botRef, name: bot.display_name }, now);
+      await this.beginQuick(
+        room,
+        { ref: room.botRef, name: bot.display_name },
+        now,
+      );
       changed = true;
     }
     const botAt = this.botDue(room);
@@ -493,6 +507,7 @@ export class RoomDO extends DurableObject<Env> {
       room.startedAt = now;
     } else if (!room.game) {
       room.lobby.ready = [];
+      if (room.lobby.quickAt !== undefined) room.lobby.closed = true;
     }
     await this.write(room);
     return reserved;
@@ -597,7 +612,7 @@ export class RoomDO extends DurableObject<Env> {
         const { lobby } = room;
         if (lobby.quickAt === undefined || lobby.owner.ref !== actor.ref)
           return fail("Bạn chưa có quyền hủy.", 403);
-        if (room.game) return fail("Ván đã bắt đầu.", 409);
+        if (room.game || room.rankedStart) return fail("Ván đã bắt đầu.", 409);
         if (!lobby.closed) {
           lobby.closed = true;
           lobby.revision++;
@@ -614,6 +629,7 @@ export class RoomDO extends DurableObject<Env> {
         if (lobby.quickAt !== undefined && lobby.guest?.ref === actor.ref)
           return json(this.snapshot(room, actor));
         if (
+          room.rankedStart ||
           lobby.quickAt === undefined ||
           lobby.quickAt <= now ||
           lobby.ownerAway ||
@@ -621,7 +637,7 @@ export class RoomDO extends DurableObject<Env> {
           member(lobby, actor.ref)
         )
           return fail("Không còn đối thủ chờ.", 409);
-        this.beginQuick(room, seat(actor), now);
+        await this.beginQuick(room, seat(actor), now);
         await this.write(room);
         this.broadcast(room);
         return json(this.snapshot(room, actor));
@@ -923,12 +939,13 @@ export class RoomDO extends DurableObject<Env> {
             )
               .bind(gameId)
               .all<{ user_id: string; before: number; after: number }>();
-            const w = rows.results.find(
-              (row) => row.user_id === task.seats.w.userId,
-            );
-            const b = rows.results.find(
-              (row) => row.user_id === task.seats.b.userId,
-            );
+            const fixed = { before: botRating, after: botRating };
+            const w = task.seats.w.ref.startsWith("bot:")
+              ? fixed
+              : rows.results.find((row) => row.user_id === task.seats.w.userId);
+            const b = task.seats.b.ref.startsWith("bot:")
+              ? fixed
+              : rows.results.find((row) => row.user_id === task.seats.b.userId);
             if (w && b)
               room.rating = {
                 gameId,

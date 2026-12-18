@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 const frame = (page: Page) => page.frameLocator('iframe[title="Ván cờ"]');
 const home = (page: Page) =>
-  page.frameLocator('iframe[title="Sảnh Cờ vua úp"]');
+  page.frameLocator('iframe[title="Sảnh MaskChess"]');
 const pick = (page: Page, name: string | RegExp) =>
   page
     .locator(".setup-choice")
@@ -39,7 +39,18 @@ test("Tải trước quân có thể lật của cả hai màu khi vào bàn", a
   await expect
     .poll(() => expected.every((path) => loaded.has(path)))
     .toBe(true);
+  const board = frame(page).locator(".board");
+  await board.evaluate((el) => {
+    const proto = el.ownerDocument.defaultView!.Element.prototype;
+    const animate = proto.animate;
+    proto.animate = function (frames, options) {
+      if (this.closest(".square") && JSON.stringify(frames).includes("rotateY"))
+        el.setAttribute("data-flipped", "yes");
+      return animate.call(this, frames, options);
+    };
+  });
   await firstMove(page);
+  await expect(board).toHaveAttribute("data-flipped", "yes");
   await expect(frame(page).locator('[aria-label^="c3,"] img')).toHaveJSProperty(
     "complete",
     true,
@@ -48,6 +59,7 @@ test("Tải trước quân có thể lật của cả hai màu khi vào bàn", a
 
 test("U01–U04 · ván chung máy, kích thước bàn, bàn phím, kéo và tái đấu", async ({
   page,
+  hasTouch,
 }) => {
   await page.goto("/game");
   await page.getByRole("button", { name: "Vào bàn" }).click();
@@ -156,6 +168,17 @@ test("U01–U04 · ván chung máy, kích thước bàn, bàn phím, kéo và t�
     .getByRole("button", { name: "Đầu hàng", exact: true })
     .click();
   await expect(frame(page).getByRole("status")).toContainText("Đen thắng");
+  const card = frame(page).getByRole("region", { name: "Kết quả ván đấu" });
+  await expect(card).toContainText("Đen thắng");
+  if (process.env.HC_EVIDENCE)
+    await frame(page)
+      .locator(".board")
+      .screenshot({
+        animations: "disabled",
+        path: `docs/evidence/motion-${hasTouch ? "mobile" : "desktop"}.png`,
+      });
+  await card.getByRole("button", { name: "Xem lại" }).click();
+  await expect(card).toBeHidden();
   await frame(page).getByRole("button", { name: "Trắng tái đấu" }).click();
   await frame(page).getByRole("button", { name: "Đen tái đấu" }).click();
   await expect(frame(page).locator(".square").first()).toHaveAttribute(
@@ -467,12 +490,13 @@ test("Sảnh Stitch mở chế độ chơi và giữ giao diện trong khung đi
   await expect(frame(page).locator(".move-entry")).toHaveCount(2);
 });
 
-test("Sảnh Cờ vua úp dùng biểu tượng thời gian và không dư đáy trang", async ({
+test("Sảnh MaskChess dùng biểu tượng thời gian và không dư đáy trang", async ({
   page,
 }, info) => {
   if (info.project.name !== "mobile")
     await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveTitle("MaskChess");
   const lobby = home(page);
   const controls = lobby
     .getByRole("radiogroup", { name: "Thời gian" })
@@ -492,14 +516,20 @@ test("Sảnh Cờ vua úp dùng biểu tượng thời gian và không dư đáy
   const titles = lobby.locator(".hc-time-title");
   await expect(titles).toHaveText(["Siêu chớp", "Chớp", "Nhanh"]);
   await expect(titles.locator("svg")).toHaveCount(3);
+  if (info.project.name === "chromium") {
+    const nav = lobby.getByRole("navigation", { name: "Điều hướng chính" });
+    await nav.hover();
+    await expect(nav.getByText("MaskChess")).toHaveCSS("opacity", "1");
+    await expect(nav).toHaveCSS("width", "208px");
+  }
   if (process.env.HC_EVIDENCE)
     await page.screenshot({
-      path: `docs/evidence/time-controls-${info.project.name}.png`,
+      path: `docs/evidence/maskchess-${info.project.name}.png`,
     });
   if (info.project.name === "mobile") return;
   const spare = await page.evaluate(() => {
     const frame = document.querySelector(
-      'iframe[title="Sảnh Cờ vua úp"]',
+      'iframe[title="Sảnh MaskChess"]',
     ) as HTMLIFrameElement;
     const doc = frame.contentDocument!;
     return doc.documentElement.scrollHeight - frame.contentWindow!.innerHeight;
@@ -653,3 +683,45 @@ for (const touch of [false, true]) {
     await page.close();
   });
 }
+
+test("Đổi ngôn ngữ sảnh và giữ English sau tải lại", async ({ page }, info) => {
+  await page.goto("/");
+  await home(page).getByLabel("Ngôn ngữ").selectOption("en");
+  const lobby = page.frameLocator('iframe[title="MaskChess lobby"]');
+  await expect(
+    lobby.getByRole("heading", { name: "Play chess" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(lobby.getByLabel("Language")).toHaveValue("en");
+  await expect(
+    lobby.getByRole("button", { name: "Quick match" }),
+  ).toBeVisible();
+  if (process.env.HC_EVIDENCE)
+    await page.screenshot({
+      path: `docs/evidence/language-${info.project.name}.png`,
+    });
+  await lobby.getByRole("radio", { name: "Ranked" }).click();
+  await lobby.getByRole("button", { name: "Quick match" }).click();
+  await expect(page.getByText("Sign in to play ranked matches.")).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await lobby.getByRole("button", { name: "Collection", exact: true }).click();
+  const gallery = page.frameLocator('iframe[title="Collection"]');
+  await expect(
+    gallery.getByRole("heading", { name: "Collection" }),
+  ).toBeVisible();
+  await gallery.getByRole("button", { name: "Profile", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await page.getByRole("button", { name: "Lobby", exact: true }).click();
+  await lobby.getByRole("button", { name: /Pass and play/ }).click();
+  await page.getByRole("button", { name: "Start game" }).click();
+  const game = page.frameLocator('iframe[title="Chess game"]');
+  await expect(
+    game.getByRole("button", { name: /^b1, hidden piece/ }),
+  ).toBeVisible();
+  await page.goto("/");
+  await lobby.getByLabel("Language").selectOption("vi");
+  await expect(
+    home(page).getByRole("heading", { name: "Chơi cờ" }),
+  ).toBeVisible();
+});

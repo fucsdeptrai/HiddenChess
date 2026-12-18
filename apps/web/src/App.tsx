@@ -1,5 +1,6 @@
+import { tr } from "./language";
 import { Navigation } from "./Navigation";
-import { Player, GameStatus, RecordNav } from "./GamePanel";
+import { Player, GameStatus, RecordNav, ResultCard } from "./GamePanel";
 import { StitchCollection, StitchGame, StitchHome } from "./stitch/Stitch";
 import type { RoomIntent } from "./stitch/Stitch";
 import { useEffect, useRef, useState } from "react";
@@ -73,10 +74,13 @@ export function App() {
     | "rules"
     | "online"
     | "account"
+    | "edit-profile"
     | "collection"
     | "leaderboard"
   >(() => {
     if (typeof location === "undefined") return "home";
+    if (new URLSearchParams(location.search).get("view") === "edit-profile")
+      return "edit-profile";
     if (new URLSearchParams(location.search).get("view") === "account")
       return "account";
     if (
@@ -106,7 +110,7 @@ export function App() {
       );
   }, []);
   useEffect(() => {
-    if (page !== "collection" && page !== "account") return;
+    if (page !== "collection" && page !== "account" && page !== "home") return;
     let active = true;
     void api<Profile>("/api/me")
       .then((next) => {
@@ -128,7 +132,7 @@ export function App() {
   const [premove, setPremove] = useState<Move | null>(null);
   const [error, setError] = useState("");
   const [locked, setLocked] = useState(true);
-  const [now, setNow] = useState(0);
+
   const [muted, setMuted] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -152,7 +156,7 @@ export function App() {
     if (previous && previous.gameId !== next.gameId && previous.result)
       setOrientation((color) => opposite(color));
     setView(next);
-    setNow(Date.now());
+
     playSound(previous, next);
   }
 
@@ -195,7 +199,12 @@ export function App() {
         }
       } catch {
         if (!disposed)
-          setError("Không đọc được ván đã lưu. Có thể bắt đầu ván mới.");
+          setError(
+            tr(
+              "Không đọc được ván đã lưu. Có thể bắt đầu ván mới.",
+              "Could not read the saved game. You can start a new one.",
+            ),
+          );
       }
       if (!disposed) setLocked(false);
     };
@@ -207,7 +216,10 @@ export function App() {
           if (disposed) return;
           if (!lock) {
             setError(
-              "Ván đang được điều khiển ở tab khác. Tải lại sau khi đóng tab đó.",
+              tr(
+                "Ván đang được điều khiển ở tab khác. Tải lại sau khi đóng tab đó.",
+                "This game is active in another tab. Close it and reload.",
+              ),
             );
             return;
           }
@@ -219,7 +231,12 @@ export function App() {
         },
       );
     } else {
-      setError("Trình duyệt này không hỗ trợ khóa ván giữa các tab.");
+      setError(
+        tr(
+          "Trình duyệt này không hỗ trợ khóa ván giữa các tab.",
+          "This browser cannot lock games across tabs.",
+        ),
+      );
     }
     const resync = () => session.current?.reconnect();
     document.addEventListener("visibilitychange", resync);
@@ -232,12 +249,6 @@ export function App() {
       else release?.();
     };
   }, []);
-
-  useEffect(() => {
-    if (!view?.clock.active) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 100);
-    return () => window.clearInterval(timer);
-  }, [view?.clock.active]);
 
   useEffect(() => {
     if (!view || view.mode !== "bot" || view.result || locked) return;
@@ -351,16 +362,15 @@ export function App() {
     const previous = session.current;
     const local = previous ?? new LocalSession(next, setError);
     session.current = local;
-    void local.replace(next).then(() => {
-      if (session.current !== local) return;
-      if (!previous) local.subscribe(receive);
-      starting.current = false;
-      setDraft(false);
-    });
+    void local.replace(next);
+    if (!previous) local.subscribe(receive);
+    starting.current = false;
+    setDraft(false);
     if (mode === "bot") setOrientation(side);
   }
 
   function enterBoard() {
+    enableAudio();
     setDraft(true);
     setReview(null);
     setOrientation("w");
@@ -448,7 +458,12 @@ export function App() {
       enableAudio();
       send({ type: "move", move: outcome.move }, yourSide);
     } else {
-      setError("Nước đi trước không còn hợp lệ nên đã bỏ.");
+      setError(
+        tr(
+          "Nước đi trước không còn hợp lệ nên đã bỏ.",
+          "Invalid premove cancelled.",
+        ),
+      );
     }
   }, [premove, view, yourSide, page]);
   useEffect(() => {
@@ -458,7 +473,6 @@ export function App() {
     <Player
       view={view}
       color={color}
-      now={now}
       initialMs={session.current?.initialMs ?? minutes * 60000}
       gift={
         view &&
@@ -469,6 +483,18 @@ export function App() {
       }
     />
   );
+  if (page === "edit-profile")
+    return (
+      <main className="profile-editor" data-background={profile?.background_id}>
+        <Account
+          key={profile && !profile.guest ? "member" : "guest"}
+          profile={profile}
+          change={setProfile}
+          collection={false}
+          editing
+        />
+      </main>
+    );
   const quick = roomIntent?.kind === "quick";
   if (page === "home" || (page === "online" && quick))
     return (
@@ -485,7 +511,12 @@ export function App() {
               if (
                 savedView &&
                 !savedView.result &&
-                !window.confirm("Bỏ ván hiện tại và chơi ván mới?")
+                !window.confirm(
+                  tr(
+                    "Bỏ ván hiện tại và chơi ván mới?",
+                    "Leave this game and start another?",
+                  ),
+                )
               )
                 return;
               setHuman("w");
@@ -518,9 +549,9 @@ export function App() {
     return (
       <main className="game-setup-page">
         <section className="panel setup" aria-labelledby="setup-title">
-          <h1 id="setup-title">Thiết lập ván</h1>
+          <h1 id="setup-title">{tr("Thiết lập ván", "Game setup")}</h1>
           <fieldset className="setup-group">
-            <legend>Chế độ</legend>
+            <legend>{tr("Chế độ", "Mode")}</legend>
             <div className="setup-choices setup-choices--mode">
               <label className="setup-choice">
                 <input
@@ -538,8 +569,8 @@ export function App() {
                   <PieceImage color="b" kind="K" size={28} />
                 </span>
                 <span className="setup-choice-label">
-                  <strong>Chơi chung</strong>
-                  <small>Thiết bị</small>
+                  <strong>{tr("Chơi chung", "Pass and play")}</strong>
+                  <small>{tr("Thiết bị", "One device")}</small>
                 </span>
               </label>
               <label className="setup-choice">
@@ -554,21 +585,21 @@ export function App() {
                   <RobotIcon />
                 </span>
                 <span className="setup-choice-label">
-                  <strong>Đấu máy</strong>
-                  <small>Một cấp</small>
+                  <strong>{tr("Đấu máy", "Play a bot")}</strong>
+                  <small>{tr("Một cấp", "One level")}</small>
                 </span>
               </label>
             </div>
           </fieldset>
           {mode === "bot" && (
             <fieldset className="setup-group">
-              <legend>Bên cầm</legend>
+              <legend>{tr("Bên cầm", "Play as")}</legend>
               <div className="setup-choices setup-choices--side">
                 {(
                   [
-                    ["w", "Trắng"],
-                    ["b", "Đen"],
-                    ["random", "Ngẫu nhiên"],
+                    ["w", tr("Trắng", "White")],
+                    ["b", tr("Đen", "Black")],
+                    ["random", tr("Ngẫu nhiên", "Random")],
                   ] as const
                 ).map(([value, label]) => (
                   <label className="setup-choice" key={value}>
@@ -602,9 +633,9 @@ export function App() {
           )}
           <fieldset className="setup-group">
             <legend>
-              Thời gian mỗi bên
+              {tr("Thời gian mỗi bên", "Time per player")}
               <span className="setup-hint" aria-hidden="true">
-                phút + giây cộng mỗi nước
+                {tr("phút + giây cộng mỗi nước", "minutes + seconds per move")}
               </span>
             </legend>
             <div className="setup-choices setup-choices--time">
@@ -632,10 +663,10 @@ export function App() {
                     </strong>
                     <small>
                       {preset.minutes < 3
-                        ? "Siêu chớp"
+                        ? tr("Siêu chớp", "Bullet")
                         : preset.minutes < 10
-                          ? "Chớp"
-                          : "Nhanh"}
+                          ? tr("Chớp", "Blitz")
+                          : tr("Nhanh", "Rapid")}
                     </small>
                   </span>
                 </label>
@@ -644,7 +675,7 @@ export function App() {
           </fieldset>
           <div className="actions">
             <button type="button" onClick={() => setPage("home")}>
-              Về sảnh
+              {tr("Về sảnh", "Back to lobby")}
             </button>
             <button
               type="button"
@@ -652,7 +683,7 @@ export function App() {
               disabled={locked}
               onClick={enterBoard}
             >
-              Vào bàn
+              {tr("Vào bàn", "Start game")}
             </button>
           </div>
           {error && (
@@ -705,26 +736,32 @@ export function App() {
         {page === "leaderboard" && <Leaderboard profile={profile} />}
         {page === "rules" && (
           <section className="panel">
-            <h2>Cách chơi</h2>
+            <h2>{tr("Cách chơi", "How to play")}</h2>
             <p>
-              Quân úp đi theo vai trò ở ô gốc. Ví dụ quân ở b1 nhảy như Mã tới
-              c3, rồi lật và đi theo danh tính vừa hiện.
+              {tr(
+                "Quân úp đi theo vai trò ở ô gốc. Ví dụ quân ở b1 nhảy như Mã tới c3, rồi lật và đi theo danh tính vừa hiện.",
+                "A hidden piece moves like the piece normally on its starting square. For example, the piece on b1 can jump to c3 like a knight. Once revealed, it moves as its true piece type.",
+              )}
             </p>
             <p>
-              Quân úp bị bắt được lật cho cả hai bên. Tốt tới hàng cuối phong
-              Hậu, Xe, Tượng hoặc Mã.
+              {tr(
+                "Quân úp bị bắt được lật cho cả hai bên. Tốt tới hàng cuối phong Hậu, Xe, Tượng hoặc Mã.",
+                "Captured hidden pieces are revealed to both players. Pawns reaching the last rank promote to a queen, rook, bishop or knight.",
+              )}
             </p>
             <p>
-              Chiếu hết hoặc làm đối phương hết giờ để thắng. Hai bên có thể
-              đồng ý hòa hoặc hoàn đúng một nửa nước.
+              {tr(
+                "Chiếu hết hoặc làm đối phương hết giờ để thắng. Hai bên có thể đồng ý hòa hoặc hoàn đúng một nửa nước.",
+                "Win by checkmate or when your opponent runs out of time. Both players can agree to a draw or take back the last move.",
+              )}
             </p>
             <details>
-              <summary>Bộ quân Joker</summary>
+              <summary>{tr("Bộ quân Joker", "Joker pieces")}</summary>
               {[32, 44, 64].map((size) => (
                 <div
                   className="gallery-row"
                   key={size}
-                  aria-label={`Cỡ ${size} pixel`}
+                  aria-label={`${tr("Cỡ", "Size")} ${size} pixel`}
                 >
                   {(["w", "b"] as const).flatMap((color) =>
                     (
@@ -753,7 +790,24 @@ export function App() {
             top={player(opposite(orientation))}
             board={
               <Board
-                key={display.gameId}
+                children={
+                  <ResultCard
+                    view={display}
+                    live={!review}
+                    side={yourSide}
+                    home={() => setPage("home")}
+                    again={() => {
+                      if (yourSide) send({ type: "rematch" }, yourSide);
+                      else {
+                        const first = display.rematch.includes("w") ? "b" : "w";
+                        send({ type: "rematch" }, first);
+                      }
+                    }}
+                  />
+                }
+                gameId={display.gameId}
+                live={!review}
+                ply={shown.history.length}
                 board={shown.board}
                 orientation={orientation}
                 skin={profile?.skin_id}
@@ -776,7 +830,7 @@ export function App() {
                 last={mark}
                 checked={shown.check ? shown.sideToMove : undefined}
                 play={(move: Move) => {
-                  enableAudio();
+                  if (!audio.current) enableAudio();
                   if (view) send({ type: "move", move }, display.sideToMove);
                   else if (!locked) start(move);
                 }}
@@ -795,31 +849,38 @@ export function App() {
                 />
                 {!view && (
                   <section className="panel">
-                    {!locked && <p role="status">Lượt Trắng</p>}
+                    {!locked && (
+                      <p role="status">{tr("Lượt Trắng", "White to move")}</p>
+                    )}
                     <MoveHistory history={[]} />
                   </section>
                 )}
                 {view && (
                   <section className={view.result ? "panel finished" : "panel"}>
                     {isBotTurn && !view.result && (
-                      <p role="status">Máy đang suy nghĩ…</p>
+                      <p role="status">
+                        {tr("Máy đang suy nghĩ…", "Bot thinking…")}
+                      </p>
                     )}
                     <GameStatus view={view} />
                     {premove ? (
                       <div className="actions">
                         <p>
-                          Nước đi trước: {formatSquare(premove.from)} →{" "}
+                          {tr("Nước đi trước:", "Premove:")}{" "}
+                          {formatSquare(premove.from)} →{" "}
                           {formatSquare(premove.to)}
                         </p>
                         <button onClick={() => setPremove(null)}>
-                          Bỏ nước đi trước
+                          {tr("Bỏ nước đi trước", "Cancel premove")}
                         </button>
                       </div>
                     ) : (
                       waitingForBot && (
                         <p className="hint">
-                          Chưa tới lượt: chạm hoặc kéo quân để xếp nước đi
-                          trước.
+                          {tr(
+                            "Chưa tới lượt: chạm hoặc kéo quân để xếp nước đi trước.",
+                            "Tap or drag a piece to queue a premove while you wait.",
+                          )}
                         </p>
                       )
                     )}
@@ -837,8 +898,8 @@ export function App() {
                           >
                             {colorName(color)}{" "}
                             {view.rematch.includes(color)
-                              ? "đã đồng ý"
-                              : "tái đấu"}
+                              ? tr("đã đồng ý", "accepted")
+                              : tr("tái đấu", "rematch")}
                           </button>
                         ))}
                         <button
@@ -849,7 +910,7 @@ export function App() {
                             latest.current = null;
                           }}
                         >
-                          Về bàn mới
+                          {tr("Về bàn mới", "New board")}
                         </button>
                       </div>
                     ) : (
@@ -857,8 +918,10 @@ export function App() {
                         {view.offer && (
                           <div className="actions">
                             <p>
-                              {colorName(view.offer.by)} xin{" "}
-                              {view.offer.kind === "draw" ? "hòa" : "hoàn nước"}
+                              {colorName(view.offer.by)} {tr("xin", "requests")}{" "}
+                              {view.offer.kind === "draw"
+                                ? tr("hòa", "a draw")
+                                : tr("hoàn nước", "a takeback")}
                               .
                             </p>
                             {view.mode !== "bot" &&
@@ -878,7 +941,9 @@ export function App() {
                                       )
                                     }
                                   >
-                                    {accept ? "Đồng ý" : "Từ chối"}
+                                    {accept
+                                      ? tr("Đồng ý", "Accept")
+                                      : tr("Từ chối", "Decline")}
                                   </button>
                                 );
                               })}
@@ -891,7 +956,7 @@ export function App() {
                                 );
                               }}
                             >
-                              Rút đề nghị
+                              {tr("Rút đề nghị", "Withdraw offer")}
                             </button>
                           </div>
                         )}
@@ -899,7 +964,7 @@ export function App() {
                     )}
                     {review && (
                       <button onClick={() => setReview(null)}>
-                        Về thế cuối
+                        {tr("Về thế cuối", "Latest position")}
                       </button>
                     )}
                     <MoveHistory
@@ -944,7 +1009,9 @@ export function App() {
                                 ? opposite(view.sideToMove)
                                 : view.sideToMove;
                               if (
-                                window.confirm(`${colorName(side)} đầu hàng?`)
+                                window.confirm(
+                                  `${colorName(side)} ${tr("đầu hàng?", "resigns?")}`,
+                                )
                               )
                                 send({ type: "resign" }, side);
                             }

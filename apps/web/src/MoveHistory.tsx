@@ -1,3 +1,4 @@
+import { tr } from "./language";
 import { useEffect, useRef } from "react";
 import { formatSquare } from "@hidden-chess/engine";
 import type { Color, Kind } from "@hidden-chess/engine";
@@ -60,10 +61,11 @@ export function MoveHistory({
     const label = [
       colorName(move.color),
       `${from}${move.captured ? "×" : "–"}${to}${check}`,
-      move.rookRevealed && `nhập thành · lật ${names[move.rookRevealed]}`,
-      move.captureSquare !== undefined && "bắt qua đường",
-      move.revealed && `lật ${names[move.revealed]}`,
-      move.captured && `bắt ${names[move.captured.kind]}`,
+      move.rookRevealed &&
+        `${tr("nhập thành · lật", "castle · reveal")} ${names[move.rookRevealed]}`,
+      move.captureSquare !== undefined && tr("bắt qua đường", "en passant"),
+      move.revealed && `${tr("lật", "reveal")} ${names[move.revealed]}`,
+      move.captured && `${tr("bắt", "capture")} ${names[move.captured.kind]}`,
       move.promotion && `phong ${names[move.promotion]}`,
     ]
       .filter(Boolean)
@@ -117,7 +119,7 @@ export function MoveHistory({
           ref={record}
           role="list"
           className="history"
-          aria-label="Lịch sử nước đi"
+          aria-label={tr("Lịch sử nước đi", "Move history")}
         >
           {rounds.map((round, index) => (
             <li className="move-row" key={index}>
@@ -130,14 +132,14 @@ export function MoveHistory({
           ))}
         </ol>
       ) : (
-        <p className="move-empty">Chưa có nước đi</p>
+        <p className="move-empty">{tr("Chưa có nước đi", "No moves yet")}</p>
       )}
       {!finished && (
         <div className="move-actions">
           <button
             type="button"
-            aria-label="Hoàn 1 nước"
-            title="Hoàn 1 nước"
+            aria-label={tr("Hoàn 1 nước", "Take back")}
+            title={tr("Hoàn 1 nước", "Take back")}
             onClick={undo}
             disabled={!undo}
           >
@@ -151,8 +153,8 @@ export function MoveHistory({
           {finished !== undefined && (
             <button
               type="button"
-              aria-label="Cầu hòa"
-              title="Cầu hòa"
+              aria-label={tr("Cầu hòa", "Offer draw")}
+              title={tr("Cầu hòa", "Offer draw")}
               disabled={!draw}
               onClick={draw}
             >
@@ -161,8 +163,8 @@ export function MoveHistory({
           )}
           <button
             type="button"
-            aria-label="Đầu hàng"
-            title="Đầu hàng"
+            aria-label={tr("Đầu hàng", "Resign")}
+            title={tr("Đầu hàng", "Resign")}
             onClick={resign}
             disabled={!resign}
           >

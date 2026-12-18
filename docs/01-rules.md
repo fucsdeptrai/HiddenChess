@@ -18,9 +18,9 @@
 
 **Phiên bản luật.** Ván mới dùng `up-2` với nhập thành và bắt Tốt qua đường. Ván đã tạo theo `up-1` giữ luật cũ. Kinh tế dùng `economyVersion=1`.
 
-**Ghép trận nhanh.** Giao hữu ghép người đang chờ cùng thời lượng. Khi hết 5 giây chờ, hệ thống ghép một hồ sơ có nhãn Bot và bắt đầu ván. Ván bot không tính Elo hay tiến độ mở khóa.
+**Ghép trận nhanh.** Ghép người cùng chế độ và thời lượng. Xếp hạng yêu cầu đăng nhập. Khi hết 5 giây chờ, hệ thống ghép một hồ sơ có nhãn Bot và bắt đầu ván. Bot ghép nhanh có Elo cố định 1200. Chỉ ván xếp hạng cập nhật Elo người chơi. Ván bot không tăng tiến độ mở khóa.
 
-**Để sau.** Ghép trận xếp hạng công khai, giải đấu, xem trực tiếp, chat riêng, mua vật phẩm, AI nhiều cấp độ, ứng dụng native. Không thiết kế cửa hàng vào luồng chơi.
+**Để sau.** Giải đấu, xem trực tiếp, chat riêng, mua vật phẩm, AI nhiều cấp độ, ứng dụng native. Không thiết kế cửa hàng vào luồng chơi.
 
 ## 2. Khởi tạo và một lượt
 

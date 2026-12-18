@@ -1,3 +1,5 @@
+import { tr, language, changeLanguage } from "../language";
+import resultCSS from "../result.css?raw";
 import { timePresets, type TimeControl } from "@hidden-chess/match";
 import { Navigation } from "../Navigation";
 import navigationCSS from "../navigation.css?raw";
@@ -22,7 +24,55 @@ export type RoomIntent = TimeControl & {
   code: string;
 };
 
+const templateText = {
+  "Học luật trong 1 phút": "How to play",
+  "Chơi cờ": "Play chess",
+  "Chế độ chơi": "Game mode",
+  "Giao hữu": "Casual",
+  "Xếp hạng": "Ranked",
+  "Thời gian": "Time control",
+  "Tạo bàn": "Create room",
+  "Tham gia bàn có sẵn": "Join a room",
+  "Mã gồm 6 ký tự": "6-character code",
+  "Nhập mã bàn": "Room code",
+  "Vào bàn": "Join room",
+  "Đấu với máy": "Play a bot",
+  "Chơi chung máy": "Pass and play",
+  "Đấu trực tiếp trên một màn hình": "Two players on one device",
+  "Đổi ảnh đại diện": "Change avatar",
+  "Quay lại sảnh": "Back to lobby",
+  Sảnh: "Lobby",
+  "Bộ sưu tập": "Collection",
+  "Chi tiết bộ quân úp": "Set details",
+  "Danh sách bộ quân úp": "Piece sets",
+  "Xem trước bộ quân úp": "Set preview",
+  "Đóng xem trước": "Close preview",
+  "Chưa mở khóa": "Locked",
+  "Đã mở khóa": "Unlocked",
+  "Đang dùng": "Equipped",
+  "Trang bị": "Equip",
+  "Xem trước trên bàn cờ 4×4": "4×4 board preview",
+  "Chỉ thay đổi hình dáng quân úp":
+    "Only changes the appearance of hidden pieces",
+  "Ván hoàn tất": "Completed games",
+  "Hoàn tất ": "Complete ",
+  " ván online hợp lệ": " eligible online games",
+  " ván": " games",
+  "Thông tin ván đấu và trò chuyện": "Game information and chat",
+  "Quân Trắng": "White pieces",
+  "Quân Đen": "Black pieces",
+  "Bàn cờ MaskChess": "MaskChess board",
+  "8 nhân 8": "8 by 8",
+};
+
 const liveCSS = `
+.hc-language{display:flex;align-items:center;gap:6px;margin-left:auto;min-height:44px;color:#e3d3f8}
+.hc-language select{font:600 13px system-ui;color:inherit;background:#292631;border:1px solid #51465e;border-radius:8px;padding:0 8px;min-height:44px;cursor:pointer}
+header:has(.hc-language){flex-wrap:wrap;gap:8px}
+@media(max-width:600px) and (max-height:860px){[data-component-id="card-action"] .order-1:has(img){display:none}}
+@media(max-width:600px){header:has(.hc-language) h1{flex-basis:100%}header:has(.hc-language) a{padding:0;min-height:44px}.hc-language select{appearance:none;text-align:center}}
+
+${resultCSS}
 @media(max-width:767px){[data-component-id="card-action"] img{height:48px}}
 .hc-time-title{grid-column:1/-1;display:flex;align-items:center;gap:5px;font-size:13px;line-height:18px;font-weight:700;color:#f3f3f6}
 .hc-time-title:not(:first-child){margin-top:5px}
@@ -131,16 +181,18 @@ function timeButtons() {
     .map(({ minutes, increment }, index) => {
       const [name, icon, color] =
         minutes < 3
-          ? ["Siêu chớp", rocket, "#ffbd45"]
+          ? [tr("Siêu chớp", "Bullet"), rocket, "#ffbd45"]
           : minutes < 10
-            ? ["Chớp", bolt, "#f5d55d"]
-            : ["Nhanh", timer, "#a8d86a"];
+            ? [tr("Chớp", "Blitz"), bolt, "#f5d55d"]
+            : [tr("Nhanh", "Rapid"), timer, "#a8d86a"];
       const title =
         index % 3 === 0
           ? `<strong class="hc-time-title"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${icon}"/></svg>${name}</strong>`
           : "";
-      const label = increment ? `${minutes} + ${increment}` : `${minutes} phút`;
-      return `${title}<button type="button" role="radio" data-time-btn="${index}" aria-checked="${minutes === 5 && increment === 0}" aria-label="${label}, ${name}" title="${name} · ${minutes} phút + ${increment} giây mỗi nước">${label}</button>`;
+      const label = increment
+        ? `${minutes} + ${increment}`
+        : `${minutes} ${tr("phút", "min")}`;
+      return `${title}<button type="button" role="radio" data-time-btn="${index}" aria-checked="${minutes === 5 && increment === 0}" aria-label="${label}, ${name}" title="${name} · ${minutes} ${tr("phút", "min")} + ${increment} ${tr("giây mỗi nước", "sec per move")}">${label}</button>`;
     })
     .join("");
 }
@@ -247,6 +299,12 @@ function prepare(kind: keyof typeof documents, source: string) {
       `window.dispatchEvent(new CustomEvent('hc-equip',{detail:'ABCDEF'[skins.findIndex(function (skin) { return skin.id === targetId; })]}));`,
     );
   }
+  html = html.replace('lang="vi"', `lang="${language}"`);
+  if (language === "en") {
+    // Translate the static template before inserting player data or chat.
+    for (const [vi, en] of Object.entries(templateText))
+      html = html.replaceAll(vi, en);
+  }
   return html;
 }
 
@@ -304,13 +362,14 @@ function Frame({
   }, [kind]);
   return (
     <iframe
+      data-screen={kind}
       ref={ref}
       title={
         kind === "home"
-          ? "Sảnh Cờ vua úp"
+          ? tr("Sảnh MaskChess", "MaskChess lobby")
           : kind === "game"
-            ? "Ván cờ"
-            : "Bộ sưu tập"
+            ? tr("Ván cờ", "Chess game")
+            : tr("Bộ sưu tập", "Collection")
       }
       srcDoc={html}
       style={{
@@ -346,16 +405,16 @@ export function StitchHome({
     const profileCard = cards[0];
     const recent = cards[1];
     const name = profileCard?.querySelector("h2");
-    if (name) name.textContent = profile?.display_name ?? "Khách";
+    if (name) name.textContent = profile?.display_name ?? tr("Khách", "Guest");
     const stats = profileCard?.querySelector("h2 + div");
     if (stats)
       stats.textContent =
         profile && !profile.guest
-          ? `Elo ${profile.rating} · ${profile.games_count} ván`
-          : "Chơi với tư cách khách";
+          ? `Elo ${profile.rating} · ${profile.games_count} ${tr("ván", "games")}`
+          : tr("Chơi với tư cách khách", "Playing as guest");
     recent?.querySelector("ul")?.remove();
     const heading = recent?.querySelector("h2");
-    if (heading) heading.textContent = "Ván trên máy";
+    if (heading) heading.textContent = tr("Ván trên máy", "Local game");
     recent?.querySelector("header span")?.remove();
     let resumeButton =
       recent?.querySelector<HTMLButtonElement>("[data-resume]");
@@ -367,8 +426,8 @@ export function StitchHome({
     }
     if (resumeButton) {
       resumeButton.textContent = resume
-        ? "Tiếp tục ván"
-        : "Chưa có ván trên máy";
+        ? tr("Tiếp tục ván", "Resume game")
+        : tr("Chưa có ván trên máy", "No saved game");
       resumeButton.disabled = !resume;
     }
     const modes = doc.querySelectorAll(
@@ -376,7 +435,9 @@ export function StitchHome({
     );
     modes[0]
       ?.querySelector('[data-design-text-token="body-md"]')
-      ?.replaceChildren("Luyện tập với bot một cấp");
+      ?.replaceChildren(
+        tr("Luyện tập với bot một cấp", "Practice against a bot"),
+      );
     const code = doc.querySelector<HTMLInputElement>("#room-code-input");
     const create = doc.querySelector('[data-component-id="button-primary"]');
     if (create && !doc.querySelector("[data-quick-match]")) {
@@ -385,7 +446,7 @@ export function StitchHome({
       quick.setAttribute("data-quick-match", "");
       quick.className =
         "min-h-[48px] w-full rounded border border-primary text-primary font-semibold";
-      quick.textContent = "Ghép trận nhanh";
+      quick.textContent = tr("Ghép trận nhanh", "Quick match");
       create.after(quick);
     }
     function pickedTime() {
@@ -435,11 +496,45 @@ export function StitchHome({
     };
   }, [doc, profile, navigate, local, room, resume]);
   const avatar = doc?.querySelector(".hc-avatar");
+  const header = doc?.querySelector("main h1")?.parentElement;
   return (
     <>
       <Frame kind="home" loaded={setDoc} />
       {doc &&
         createPortal(<Navigation page="home" navigate={navigate} />, doc.body)}
+      {header &&
+        createPortal(
+          <label className="hc-language">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              fill="none"
+              strokeWidth="1.6"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <ellipse cx="12" cy="12" rx="4" ry="10" />
+              <path d="M2 12h20" />
+            </svg>
+            <select
+              aria-label={tr("Ngôn ngữ", "Language")}
+              value={language}
+              onChange={(event) =>
+                changeLanguage(event.target.value === "en" ? "en" : "vi")
+              }
+            >
+              <option lang="vi" value="vi">
+                Tiếng Việt
+              </option>
+              <option lang="en" value="en">
+                English
+              </option>
+            </select>
+          </label>,
+          header,
+        )}
       {avatar &&
         createPortal(
           profile && !profile.guest ? (
@@ -498,7 +593,7 @@ export function StitchGame({
   board,
   bottom,
   controls,
-  label = "Chơi cờ",
+  label = tr("Chơi cờ", "Play chess"),
 }: {
   navigate: (page: Destination) => void;
   top?: ReactNode;
@@ -546,9 +641,7 @@ export function StitchGame({
             boardWrap?.previousElementSibling,
             boardWrap?.nextElementSibling,
           ];
-          const aside = next.querySelector(
-            'aside[aria-label="Thông tin ván đấu và trò chuyện"]',
-          );
+          const aside = next.querySelector("main aside[aria-label]");
           if (!table || !aside || !board || !top || !bottom) return;
           bottom.nextElementSibling?.remove();
           next.getElementById("mobile-chat-sheet")?.remove();

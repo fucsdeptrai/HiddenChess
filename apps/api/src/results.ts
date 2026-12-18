@@ -4,6 +4,7 @@ import { matchView } from "@hidden-chess/match";
 import { hash } from "./types";
 import type { Env } from "./types";
 
+export const botRating = 1200;
 export type Seat = { ref: string; name: string; userId?: string };
 export type ResultTask = {
   roomId: string;
@@ -32,29 +33,34 @@ export async function prepareRanked(
   now: number,
 ) {
   const { w, b } = seats;
-  if (!w.userId || !b.userId || w.userId === b.userId) return false;
+  const users = [w, b].flatMap((seat) => (seat.userId ? [seat.userId] : []));
+  if (
+    !users.length ||
+    (users.length === 2 && w.userId === b.userId) ||
+    (users.length === 1 && !(w.userId ? b : w).ref.startsWith("bot:"))
+  )
+    return false;
   const held = async () =>
     (
       await env.DB.prepare(
         "SELECT user_id,game_id FROM ranked_locks WHERE user_id IN (?,?)",
       )
-        .bind(w.userId, b.userId)
+        .bind(w.userId ?? null, b.userId ?? null)
         .all<{ user_id: string; game_id: string }>()
     ).results;
-  const ownsBoth = (rows: Awaited<ReturnType<typeof held>>) =>
-    rows.length === 2 && rows.every((row) => row.game_id === gameId);
-  if (env.RANKED_ENABLED !== "true") return ownsBoth(await held());
+  const ownsLocks = (rows: Awaited<ReturnType<typeof held>>) =>
+    rows.length === users.length && rows.every((row) => row.game_id === gameId);
+  if (env.RANKED_ENABLED !== "true") return ownsLocks(await held());
   const statement =
     "INSERT INTO ranked_locks(user_id,game_id,acquired_at) VALUES(?,?,?)";
   try {
-    await env.DB.batch([
-      env.DB.prepare(statement).bind(w.userId, gameId, now),
-      env.DB.prepare(statement).bind(b.userId, gameId, now),
-    ]);
+    await env.DB.batch(
+      users.map((user) => env.DB.prepare(statement).bind(user, gameId, now)),
+    );
     return true;
   } catch (error) {
     const rows = await held();
-    if (ownsBoth(rows)) return true;
+    if (ownsLocks(rows)) return true;
     if (rows.some((row) => row.game_id !== gameId)) return false;
     throw error;
   }
@@ -125,23 +131,28 @@ export async function settle(env: Env, task: ResultTask) {
       .bind(match.gameId, "w", seats.w.ref, match.gameId, "b", seats.b.ref),
   ];
   const { w, b } = seats;
-  if (w.userId && b.userId && w.userId !== b.userId) {
-    const eligible = match.game.history.length >= 10 || reason === "mate";
+  const bot = w.ref.startsWith("bot:") || b.ref.startsWith("bot:");
+  if (
+    (w.userId && b.userId && w.userId !== b.userId) ||
+    (bot && match.mode === "ranked")
+  ) {
+    const eligible =
+      !bot && (match.game.history.length >= 10 || reason === "mate");
     let delta = 0;
     const ranked = match.mode === "ranked";
     const rows = ranked
       ? await db
           .prepare("SELECT user_id,rating FROM profiles WHERE user_id IN (?,?)")
-          .bind(w.userId, b.userId)
+          .bind(w.userId ?? null, b.userId ?? null)
           .all<{ user_id: string; rating: number }>()
       : null;
     if (rows) {
-      const white = rows.results.find(
-        (row) => row.user_id === w.userId,
-      )?.rating;
-      const black = rows.results.find(
-        (row) => row.user_id === b.userId,
-      )?.rating;
+      const white = w.ref.startsWith("bot:")
+        ? botRating
+        : rows.results.find((row) => row.user_id === w.userId)?.rating;
+      const black = b.ref.startsWith("bot:")
+        ? botRating
+        : rows.results.find((row) => row.user_id === b.userId)?.rating;
       if (white === undefined || black === undefined)
         throw new Error("RATING_PROFILE_MISSING");
       delta = eloDelta(
@@ -151,7 +162,8 @@ export async function settle(env: Env, task: ResultTask) {
       );
     }
     for (const side of ["w", "b"] as const) {
-      const userId = seats[side].userId!;
+      const userId = seats[side].userId;
+      if (!userId) continue;
       const change = side === "w" ? delta : -delta;
       if (ranked)
         statements.push(
@@ -174,6 +186,7 @@ export async function settle(env: Env, task: ResultTask) {
             userId,
           ),
       );
+      if (bot) continue;
       for (const [skin, rule] of Object.entries(unlockRules)) {
         statements.push(
           db

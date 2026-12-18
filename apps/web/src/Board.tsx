@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { tr } from "./language";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import type {
   KeyboardEvent,
   PointerEvent as ReactPointerEvent,
@@ -15,14 +16,15 @@ import type {
 import "./style.css";
 
 export const names: Record<Kind, string> = {
-  K: "Vua",
-  Q: "Hậu",
-  R: "Xe",
-  B: "Tượng",
-  N: "Mã",
-  P: "Tốt",
+  K: tr("Vua", "King"),
+  Q: tr("Hậu", "Queen"),
+  R: tr("Xe", "Rook"),
+  B: tr("Tượng", "Bishop"),
+  N: tr("Mã", "Knight"),
+  P: tr("Tốt", "Pawn"),
 };
-export const colorName = (color: Color) => (color === "w" ? "Trắng" : "Đen");
+export const colorName = (color: Color) =>
+  color === "w" ? tr("Trắng", "White") : tr("Đen", "Black");
 
 function asset(kind: Kind | string, covered: boolean) {
   return kind === "B" && !covered ? "Bishop" : kind;
@@ -71,6 +73,12 @@ export function PieceImage({
 }
 
 type Props = {
+  prepareSound?: () => void;
+  gameId: string;
+  live: boolean;
+  ply: number;
+  preview?: Move;
+  children?: React.ReactNode;
   board: readonly (SeenPiece | null)[];
   moves: readonly Move[];
   premoves?: readonly Move[];
@@ -90,7 +98,13 @@ type Props = {
 };
 
 export function Board({
-  board,
+  prepareSound,
+  board: confirmed,
+  preview,
+  gameId,
+  live,
+  ply,
+  children,
   moves,
   premoves,
   premove,
@@ -102,6 +116,27 @@ export function Board({
   queuePremove,
   promotion,
 }: Props) {
+  let board = confirmed;
+  if (preview) {
+    const copy = [...confirmed];
+    for (const m of [preview, preview.rook]) {
+      if (!m) continue;
+      copy[m.to] = copy[m.from]!;
+      copy[m.from] = null;
+    }
+    if (preview.captureSquare !== undefined) copy[preview.captureSquare] = null;
+    board = copy;
+  }
+  const dragged = useRef<Move | null>(null);
+  const previous = useRef<{
+    board: Props["board"];
+    gameId: string;
+    live: boolean;
+    ply: number;
+    orientation: Color;
+    preview?: Move;
+  } | null>(null);
+  const stop = useRef<() => void>(() => {});
   const [selected, setSelected] = useState<number | null>(null);
   const [grab, setGrab] = useState<{
     from: number;
@@ -121,9 +156,140 @@ export function Board({
         const image = doc.createElement("img");
         image.onerror = () => fallback(image);
         image.src = pieceUrl(color, kind);
+        void image.decode().catch(() => {});
       }
     }
   }, []);
+  useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = { board, gameId, live, ply, orientation, preview };
+    const root = boardRef.current;
+    if (!old || !root) return;
+    if (
+      !live ||
+      !old.live ||
+      old.orientation !== orientation ||
+      (old.gameId !== gameId && old.gameId !== "preview") ||
+      ply < old.ply ||
+      ply > old.ply + 1
+    ) {
+      stop.current();
+      dragged.current = null;
+      setSelected(null);
+      return;
+    }
+    const move = preview ?? last;
+    const ack = !!old.preview && !preview;
+    if (!move || (preview && preview === old.preview)) return;
+    if (
+      ack &&
+      (old.preview?.from !== move.from ||
+        old.preview.to !== move.to ||
+        !confirmed[move.to])
+    ) {
+      stop.current();
+      return;
+    }
+    if (!ack && (!old.board[move.from] || board[move.from] || !board[move.to]))
+      return;
+    const drop =
+      dragged.current?.from === move.from && dragged.current.to === move.to;
+    dragged.current = null;
+    stop.current();
+    if (
+      root.ownerDocument.defaultView?.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches
+    )
+      return;
+    const animations: Animation[] = [];
+    const square = (n: number) =>
+      root.querySelector<HTMLButtonElement>(`[data-square="${n}"]`)!;
+    function animate(
+      el: Element,
+      frames: Keyframe[],
+      duration: number,
+      delay = 0,
+    ) {
+      const a = el.animate(frames, {
+        duration,
+        delay,
+        fill: "backwards",
+        easing: "ease-out",
+      });
+      animations.push(a);
+      return a;
+    }
+    function ghost(
+      n: number,
+      piece: SeenPiece,
+      frames: Keyframe[],
+      duration: number,
+    ) {
+      const cell = square(n);
+      const img = cell.ownerDocument.createElement("span");
+      const url = pieceUrl(
+        piece.color,
+        asset(piece.hidden ? skin : piece.kind, piece.hidden),
+      );
+      img.style.cssText =
+        "position:absolute;inset:6%;pointer-events:none;z-index:4";
+      img.style.background = `center/contain no-repeat url("${url}")`;
+      cell.append(img);
+      const a = animate(img, frames, duration);
+      a.onfinish = a.oncancel = () => img.remove();
+    }
+    for (const m of [move, move.rook]) {
+      if (!m) continue;
+      const before = old.board[ack ? m.to : m.from],
+        after = board[m.to];
+      const target = square(m.to),
+        img = target.querySelector("img");
+      if (!before || !after || !img) continue;
+      const source = square(m.from);
+      const start =
+        drop && m === move
+          ? "scale(1.08)"
+          : `translate(${source.offsetLeft - target.offsetLeft}px,${source.offsetTop - target.offsetTop}px)`;
+      const travel = ack ? 0 : drop && m === move ? 60 : 100;
+      if (before.hidden && !after.hidden) {
+        ghost(
+          m.to,
+          before,
+          [
+            { transform: start },
+            { transform: "none", offset: travel / (travel + 70) },
+            { transform: "perspective(300px) rotateY(90deg)" },
+          ],
+          travel + 70,
+        );
+        animate(
+          img,
+          [
+            { transform: "perspective(300px) rotateY(-90deg)" },
+            { transform: "none" },
+          ],
+          70,
+          travel + 70,
+        );
+      } else if (travel)
+        animate(img, [{ transform: start }, { transform: "none" }], travel);
+    }
+    const captured = move.captureSquare ?? move.to;
+    const victim = old.board[captured];
+    if (!ack && victim)
+      ghost(
+        captured,
+        victim,
+        [{ opacity: 1 }, { opacity: 0, transform: "scale(.5)" }],
+        100,
+      );
+    const king = root.querySelector(".in-check");
+    if (king && checked)
+      animate(king, [{ filter: "brightness(1.6)" }, { filter: "none" }], 300);
+    stop.current = () => animations.forEach((a) => a.cancel());
+  }, [confirmed, preview, last, orientation, gameId, live, ply, checked, skin]);
+  useLayoutEffect(() => () => stop.current(), []);
   const pointer = useRef<{
     from: number;
     id: number;
@@ -161,7 +327,7 @@ export function Board({
   function select(to: number) {
     if (selected === to) setSelected(null);
     else if (selected !== null && targets.includes(to)) {
-      commit({ from: selected, to });
+      commit(candidates.find((m) => m.from === selected && m.to === to)!);
     } else {
       setSelected(candidates.some((move) => move.from === to) ? to : null);
     }
@@ -202,8 +368,10 @@ export function Board({
     const move = candidates.find(
       ({ from, to }) => from === start.from && to === Number(value),
     );
-    if (move) commit(move);
-    else setSelected(null);
+    if (move) {
+      if (!premoving) dragged.current = move;
+      commit(move);
+    } else setSelected(null);
   }
   useEffect(() => {
     const doc = boardRef.current?.ownerDocument;
@@ -241,24 +409,28 @@ export function Board({
     };
   }, []);
   const note = selectedPiece?.hidden
-    ? `Đang đi như ${names[selectedPiece.role]}`
+    ? `${tr("Đang đi như", "Moves as")} ${names[selectedPiece.role]}`
     : premove
-      ? `Nước đi trước: ${formatSquare(premove.from)} → ${formatSquare(premove.to)}`
+      ? `${tr("Nước đi trước:", "Premove:")} ${formatSquare(premove.from)} → ${formatSquare(premove.to)}`
       : premoving
-        ? "Chưa tới lượt: chạm hoặc kéo quân để xếp nước đi trước"
+        ? tr(
+            "Chưa tới lượt: chạm hoặc kéo quân để xếp nước đi trước",
+            "Tap or drag a piece to queue a premove while you wait",
+          )
         : "";
   return (
     <>
       <div
         ref={boardRef}
         className="board"
-        aria-label="Bàn cờ"
+        aria-label={tr("Bàn cờ", "Chessboard")}
         onPointerUp={finish}
         onPointerCancel={() => {
           pointer.current = null;
           setGrab(null);
         }}
       >
+        {children}
         {order.map((square, index) => {
           const piece = board[square];
           const coordinate = formatSquare(square);
@@ -279,11 +451,11 @@ export function Board({
             piece.kind === "K" &&
             piece.color === checked;
           const label = piece
-            ? `${coordinate}, ${piece.hidden ? "quân úp, đi như " + names[piece.role] : names[piece.kind]} ${colorName(piece.color)}`
-            : `${coordinate}, ô trống`;
+            ? `${coordinate}, ${piece.hidden ? tr("quân úp, đi như", "hidden piece, moves as") + " " + names[piece.role] : names[piece.kind]} ${colorName(piece.color)}`
+            : `${coordinate}, ${tr("ô trống", "empty")}`;
           const targetLabel = premoving
-            ? ", đích nước đi trước"
-            : ", đích hợp lệ";
+            ? tr(", đích nước đi trước", ", premove target")
+            : tr(", đích hợp lệ", ", legal move");
           return (
             <button
               key={square}
@@ -310,6 +482,7 @@ export function Board({
               onClick={() => select(square)}
               onPointerDown={(event) => {
                 if (!candidates.some((move) => move.from === square)) return;
+                prepareSound?.();
                 pointer.current = {
                   from: square,
                   id: event.pointerId,
@@ -361,7 +534,7 @@ export function Board({
             ref={promotionMenu}
             className="promotion-menu"
             role="group"
-            aria-label="Chọn phong cấp"
+            aria-label={tr("Chọn phong cấp", "Choose promotion")}
             style={{
               left: `${(promotionIndex % 8) * 12.5}%`,
               ...(promotionIndex < 8 ? { top: 0 } : { bottom: 0 }),

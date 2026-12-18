@@ -1,4 +1,4 @@
-# Bàn giao bản thử Cờ vua úp
+# Bàn giao bản thử MaskChess
 
 ## Diễn tập tại máy
 

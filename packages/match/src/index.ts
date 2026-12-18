@@ -59,6 +59,7 @@ export type Match = {
   gameId: string;
   revision: number;
   mode: Mode;
+  botOpponent?: boolean;
   players: Record<Color, string>;
   initialMs: number;
   incrementMs: number;
@@ -79,6 +80,7 @@ export type Match = {
 export function createMatch(
   config: Pick<Match, "gameId" | "mode" | "players" | "initialMs"> & {
     incrementMs?: number;
+    botOpponent?: boolean;
   },
   position: Position,
   now: number,
@@ -205,7 +207,7 @@ export function reduceMatch(
   if (command.type === "rematch") {
     if (!state.result || state.rematch.includes(actor))
       return reject("unavailable");
-    if (!state.rematch.length && state.mode !== "bot")
+    if (!state.rematch.length && state.mode !== "bot" && !state.botOpponent)
       return { match: { ...next, rematch: [actor] } };
     if (!newGame) return reject("unavailable");
     const { gameId, position } = newGame();
@@ -218,6 +220,7 @@ export function reduceMatch(
           players,
           gameId,
           mode: state.mode,
+          botOpponent: state.botOpponent,
           initialMs: state.initialMs,
           incrementMs: state.incrementMs ?? 0,
         },

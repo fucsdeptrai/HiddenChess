@@ -180,3 +180,21 @@ test("Mốc mới áp dụng cho hồ sơ cũ và giữ skin đã mở bằng El
   await migration("0006_skin_games.sql");
   expect(await owned()).toEqual(["B", "C", "D", "E", "F"]);
 });
+
+test("Xếp hạng với bot chỉ ghi Elo người thật một lần", async () => {
+  const result = task("bot-ranked");
+  result.seats = { w: seats.w, b: { ref: "bot:1", name: "Bot" } };
+  expect(await prepareRanked(env, result.match.gameId, result.seats, 0)).toBe(
+    true,
+  );
+  expect(await count("ranked_locks")).toBe(1);
+  await settle(env, result);
+  await settle(env, result);
+  expect(await count("rating_events")).toBe(1);
+  expect(await count("ranked_locks")).toBe(0);
+  expect(
+    await env.DB.prepare(
+      "SELECT rating,games_count FROM profiles WHERE user_id='a'",
+    ).first(),
+  ).toEqual({ rating: 1216, games_count: 0 });
+});

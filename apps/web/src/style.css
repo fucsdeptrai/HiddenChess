@@ -305,15 +305,7 @@ input {
 .avatar-picker {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 12px 0;
-  min-width: 0;
-  border: 1px solid var(--outline);
-  border-radius: 10px;
-}
-.avatar-picker small {
-  flex-basis: 100%;
-  color: var(--muted);
+  gap: 8px;
 }
 .avatar-picker button {
   width: 44px;
@@ -331,8 +323,9 @@ input {
   place-items: center;
   min-height: 44px;
   padding: 0 14px;
-  background: var(--accent);
-  color: #19121f;
+  background: var(--primary-container);
+  border: 1px solid #655078;
+  color: #efdbff;
   font-weight: 600;
   border-radius: 8px;
 }
@@ -706,13 +699,13 @@ input {
   }
 }
 
-.shell:has(iframe[title="Ván cờ"]) {
+.shell:has(iframe[data-screen="game"]) {
   padding: 0;
 }
-.shell:has(iframe[title="Ván cờ"]) > .chess-nav {
+.shell:has(iframe[data-screen="game"]) > .chess-nav {
   display: none;
 }
-.shell:has(iframe[title="Ván cờ"]) > .studio-content {
+.shell:has(iframe[data-screen="game"]) > .studio-content {
   padding: 0;
   width: 100%;
 }

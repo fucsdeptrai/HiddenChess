@@ -3,6 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { App } from "./App";
 
-test("Q01 · Trang khởi động hiển thị tiếng Việt", () => {
-  expect(renderToStaticMarkup(createElement(App))).toContain("Cờ vua úp");
+test("Q01 · Trang khởi động hiển thị tên MaskChess", () => {
+  expect(renderToStaticMarkup(createElement(App))).toContain("MaskChess");
 });

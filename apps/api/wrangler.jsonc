@@ -33,7 +33,7 @@
     },
   ],
   "vars": {
-    "RANKED_ENABLED": "false",
+    "RANKED_ENABLED": "true",
     "LOCAL_TEST_AUTH": "false",
     "ONLINE_ENABLED": "true",
     "CHAT_ENABLED": "true",

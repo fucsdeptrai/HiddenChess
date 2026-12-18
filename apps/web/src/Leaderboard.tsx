@@ -1,3 +1,4 @@
+import { tr } from "./language";
 import { Avatar } from "./Avatar";
 import { useEffect, useState } from "react";
 import type { Profile } from "./Account";
@@ -31,7 +32,10 @@ export function Leaderboard({ profile }: { profile: Profile | null }) {
         setError(
           reason instanceof Error
             ? reason.message
-            : "Không tải được bảng xếp hạng.",
+            : tr(
+                "Không tải được bảng xếp hạng.",
+                "Could not load the leaderboard.",
+              ),
         );
         setLoading(false);
       });
@@ -49,20 +53,24 @@ export function Leaderboard({ profile }: { profile: Profile | null }) {
     >
       <div className="leaderboard-head">
         <div>
-          <h2 id="leaderboard-title">Bảng xếp hạng</h2>
+          <h2 id="leaderboard-title">{tr("Bảng xếp hạng", "Leaderboard")}</h2>
           <p className="leaderboard-sub">
             {first && last
-              ? `${entries.length} kỳ thủ · Elo ${last.rating}–${first.rating}`
-              : "Xếp hạng theo Elo"}
+              ? `${entries.length} ${tr("kỳ thủ", "players")} · Elo ${last.rating}–${first.rating}`
+              : tr("Xếp hạng theo Elo", "Ranked by Elo")}
           </p>
         </div>
         {own && (
           <p className="leaderboard-self">
-            Elo của bạn <strong>{own.rating}</strong>
+            {tr("Elo của bạn", "Your Elo")} <strong>{own.rating}</strong>
           </p>
         )}
       </div>
-      {loading && <p role="status">Đang tải bảng xếp hạng…</p>}
+      {loading && (
+        <p role="status">
+          {tr("Đang tải bảng xếp hạng…", "Loading leaderboard…")}
+        </p>
+      )}
       {error && (
         <p role="status" className="error">
           {error}
@@ -72,12 +80,12 @@ export function Leaderboard({ profile }: { profile: Profile | null }) {
         <div className="leaderboard-scroll">
           <table
             className="leaderboard-table"
-            aria-label="Bảng xếp hạng theo Elo"
+            aria-label={tr("Bảng xếp hạng theo Elo", "Elo leaderboard")}
           >
             <thead>
               <tr>
-                <th scope="col">Xếp hạng</th>
-                <th scope="col">Kỳ thủ</th>
+                <th scope="col">{tr("Xếp hạng", "Rank")}</th>
+                <th scope="col">{tr("Kỳ thủ", "Player")}</th>
                 <th scope="col">Elo</th>
               </tr>
             </thead>
@@ -92,7 +100,9 @@ export function Leaderboard({ profile }: { profile: Profile | null }) {
                   }
                 >
                   <td className="leaderboard-rank">
-                    <span aria-label={`Hạng ${entry.rank}`}>{entry.rank}</span>
+                    <span aria-label={`${tr("Hạng", "Rank")} ${entry.rank}`}>
+                      {entry.rank}
+                    </span>
                   </td>
                   <td>
                     <div className="leaderboard-player">

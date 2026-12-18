@@ -201,15 +201,101 @@
   margin-left: auto;
   padding-left: 4px;
 }
-#profile-settings {
-  scroll-margin: 24px;
+.profile-editor {
+  max-width: 852px;
+  margin: auto;
+  padding: clamp(16px, 4vw, 36px);
 }
-#profile-settings > label {
-  display: flex;
-  gap: 10px;
+.editor-back {
+  display: inline-flex;
   align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.profile-editor .profile-name > :first-child {
+  width: 80px;
+  font-size: 44px;
+}
+.profile-editor .profile-name p {
+  margin-bottom: 0;
+}
+.editor-fields {
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+}
+.editor-row {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid #404149;
+  padding: 24px;
+}
+.editor-row legend,
+.editor-row strong {
+  float: left;
+  width: 30%;
+  padding: 10px 8px 0 0;
+  color: #fafafc;
+  font-weight: 650;
+  font-size: 16px;
+}
+.editor-options,
+.editor-row > input {
+  width: 70%;
+  min-width: 0;
+}
+.editor-options {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.editor-options small {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.cover-actions,
+.editor-save {
+  display: flex;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  gap: 12px;
+  align-items: center;
+}
+.editor-save {
+  flex-direction: row-reverse;
+  padding: 18px 24px;
+  color: #a8d86a;
+}
+.editor-save button {
+  padding-inline: 26px;
+}
+@media (max-width: 640px) {
+  .editor-row,
+  .editor-save {
+    padding: 18px 16px;
+  }
+  .editor-row legend,
+  .editor-row strong {
+    display: block;
+    width: 100%;
+    padding: 0 0 12px;
+  }
+  .editor-options,
+  .editor-row > input,
+  .editor-save button {
+    width: 100%;
+  }
+  .editor-options {
+    clear: both;
+  }
+  .editor-save {
+    justify-content: center;
+  }
+  .avatar-picker {
+    gap: clamp(4px, 1.4vw, 8px);
+  }
 }
 @media (max-width: 640px) {
   .profile-page .panel {
@@ -249,14 +335,4 @@
   .rating-plot {
     height: 130px;
   }
-}
-#profile-settings h3 {
-  margin-bottom: 16px;
-}
-.avatar-preview {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  font-size: 28px;
 }

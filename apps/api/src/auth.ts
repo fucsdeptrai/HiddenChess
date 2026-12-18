@@ -14,6 +14,7 @@ function auth(env: Env, origin: string) {
   )
     return null;
   return betterAuth({
+    appName: "MaskChess",
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.APP_ORIGIN ?? origin,
     database: env.DB,

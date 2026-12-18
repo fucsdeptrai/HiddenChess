@@ -1,3 +1,4 @@
+import { tr } from "./language";
 import { useEffect, useState } from "react";
 import type { Profile } from "./Account";
 import { Avatar } from "./Avatar";
@@ -24,7 +25,7 @@ type Game = {
   delta: number | null;
 };
 
-const date = new Intl.DateTimeFormat("vi-VN", {
+const date = new Intl.DateTimeFormat(tr("vi-VN", "en-US"), {
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
@@ -58,7 +59,7 @@ function RatingChart({ ratings }: { ratings: Rating[] }) {
   return (
     <section className="panel rating-chart">
       <header>
-        <h3>Biến động Elo</h3>
+        <h3>{tr("Biến động Elo", "Elo history")}</h3>
         <div>
           {[true, false].map((short) => (
             <button
@@ -69,7 +70,7 @@ function RatingChart({ ratings }: { ratings: Rating[] }) {
                 setSelected(undefined);
               }}
             >
-              {short ? "30 ngày" : "Tất cả"}
+              {short ? tr("30 ngày", "30 days") : tr("Tất cả", "All time")}
             </button>
           ))}
         </div>
@@ -79,7 +80,8 @@ function RatingChart({ ratings }: { ratings: Rating[] }) {
           <div className="rating-readout">
             <strong>{active.value}</strong> {date.format(active.time)}{" "}
             <span>
-              {signed(last.value - first.before_rating)} điểm trong kỳ
+              {signed(last.value - first.before_rating)}{" "}
+              {tr("điểm trong kỳ", "points this period")}
             </span>
           </div>
           <div
@@ -105,7 +107,7 @@ function RatingChart({ ratings }: { ratings: Rating[] }) {
               viewBox="0 0 100 100"
               preserveAspectRatio="none"
               role="img"
-              aria-label={`Elo từ ${first.before_rating} đến ${last.value} qua ${events.length} ván xếp hạng`}
+              aria-label={`Elo ${first.before_rating} → ${last.value} · ${events.length} ${tr("ván xếp hạng", "ranked games")}`}
             >
               <polyline
                 points={points
@@ -130,8 +132,14 @@ function RatingChart({ ratings }: { ratings: Rating[] }) {
       ) : (
         <p>
           {month
-            ? "Không có ván xếp hạng trong 30 ngày qua."
-            : "Biểu đồ sẽ xuất hiện sau ván xếp hạng đầu tiên."}
+            ? tr(
+                "Không có ván xếp hạng trong 30 ngày qua.",
+                "No ranked games in the past 30 days.",
+              )
+            : tr(
+                "Biểu đồ sẽ xuất hiện sau ván xếp hạng đầu tiên.",
+                "Your chart will appear after your first ranked game.",
+              )}
         </p>
       )}
     </section>
@@ -145,10 +153,10 @@ function GameRow({ game, profile }: { game: Game; profile: Profile }) {
     <li className="past-game">
       <div className="past-mode">
         {game.mode === "ranked"
-          ? "Xếp hạng"
+          ? tr("Xếp hạng", "Ranked")
           : game.mode === "bot"
-            ? "Đấu máy"
-            : "Giao hữu"}
+            ? tr("Đấu máy", "Bot game")
+            : tr("Giao hữu", "Casual")}
         <time>{date.format(game.ended_at)}</time>
       </div>
       <div>
@@ -164,7 +172,9 @@ function GameRow({ game, profile }: { game: Game; profile: Profile }) {
               <i
                 className={side}
                 role="img"
-                aria-label={side === "w" ? "Trắng" : "Đen"}
+                aria-label={
+                  side === "w" ? tr("Trắng", "White") : tr("Đen", "Black")
+                }
               />
               <b>{me ? profile.display_name : game.opponent_name}</b>
               {rating != null && <small>({rating})</small>}
@@ -178,9 +188,11 @@ function GameRow({ game, profile }: { game: Game; profile: Profile }) {
         data-result={draw ? "draw" : won ? "win" : "loss"}
       >
         {draw ? (
-          "Hòa"
+          tr("Hòa", "Draw")
         ) : (
-          <span className="sr-only">{won ? "Thắng" : "Thua"}</span>
+          <span className="sr-only">
+            {won ? tr("Thắng", "Win") : tr("Thua", "Loss")}
+          </span>
         )}
         <small>{game.delta == null ? "—" : signed(game.delta) + " Elo"}</small>
       </div>
@@ -232,17 +244,23 @@ export function ProfileHistory({ profile }: { profile: Profile }) {
       setLoading(false);
     }
   }
-  if (!games.length && loading) return <p role="status">Đang tải lịch sử…</p>;
+  if (!games.length && loading)
+    return <p role="status">{tr("Đang tải lịch sử…", "Loading history…")}</p>;
   if (!games.length && error)
     return (
-      <p role="alert">Không tải được lịch sử và Elo. Vui lòng tải lại trang.</p>
+      <p role="alert">
+        {tr(
+          "Không tải được lịch sử và Elo. Vui lòng tải lại trang.",
+          "Could not load games and ratings. Reload the page.",
+        )}
+      </p>
     );
   return (
     <>
       <RatingChart ratings={ratings} />
       <section className="panel past-games">
         <h3>
-          Lịch sử ván đấu <span>({total})</span>
+          {tr("Lịch sử ván đấu", "Game history")} <span>({total})</span>
         </h3>
         {games.length ? (
           <ul>
@@ -251,12 +269,26 @@ export function ProfileHistory({ profile }: { profile: Profile }) {
             ))}
           </ul>
         ) : (
-          <p>Chưa có ván online nào hoàn tất.</p>
+          <p>
+            {tr(
+              "Chưa có ván online nào hoàn tất.",
+              "No completed online games yet.",
+            )}
+          </p>
         )}
-        {error && <p role="alert">Không tải được các ván trước.</p>}
+        {error && (
+          <p role="alert">
+            {tr(
+              "Không tải được các ván trước.",
+              "Could not load earlier games.",
+            )}
+          </p>
+        )}
         {games.length < total && (
           <button disabled={loading} onClick={() => void more()}>
-            {loading ? "Đang tải…" : "Xem thêm"}
+            {loading
+              ? tr("Đang tải…", "Loading…")
+              : tr("Xem thêm", "Show more")}
           </button>
         )}
       </section>

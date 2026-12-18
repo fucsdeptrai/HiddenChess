@@ -37,7 +37,7 @@ Bội số khoảng cách 4px, lề 12–16px, điều khiển chạm tối thi�
 - Chạm Joker ở b1 hiện “Đang đi như Mã”, chấm đích hợp lệ, viền quanh ô có thể bắt. Chạm lại để hủy, chọn quân khác để đổi. Kéo thả hiện quân bay theo con trỏ, thả đúng ô thì đi, thả sai thì bỏ. Hỗ trợ phím mũi tên, Enter và Escape. Khi chưa đến lượt, chạm hoặc kéo quân của mình để xếp một nước đi trước; nước này tự gửi khi tới lượt nếu còn hợp lệ, nếu không thì bỏ và báo. Không tiết lộ danh tính trong nhãn đọc màn hình.
 - Đồng hồ bên đi có màu tím và biểu tượng lượt. Dưới 10 giây hiện phần mười giây. +15s phát phản hồi ngắn “Đã tặng Đen 15 giây” sau xác nhận máy chủ. Không lấy mã phòng làm mật khẩu tài khoản.
 - Đề nghị dùng thanh dưới bàn với người gửi và nút Từ chối / Đồng ý. Không che ô. Nút hoàn vô hiệu kèm lý do nếu không hợp lệ. Đầu hàng có xác nhận. Khi mất mạng khóa nước đi, vẫn hiển thị đồng hồ ước tính và trạng thái đang nối lại.
-- Chuyển động đề xuất 140ms di chuyển, 220ms lật ngang, đổi SVG ở giữa, sau đó tô viền Vua nếu chiếu. Không trì hoãn lượt vì hiệu ứng. Khi bật giảm chuyển động chỉ thay trạng thái. Chỉ phát một âm mỗi nước theo ưu tiên kết thúc > chiếu > ăn > đi. Dùng Web Audio sau thao tác đầu, không phát lại lúc tải lịch sử.
+- Quân trượt 100 ms hoặc hạ xuống trong 60 ms khi thả, lật ngang 140 ms và đổi mặt ở giữa. Quân bị bắt thu nhỏ trong 100 ms. Vua bị chiếu sáng lên trong 300 ms. Online cho di chuyển tạm sau khi gửi lệnh, chỉ lật khi máy chủ xác nhận. Nếu lệnh bị từ chối, hiển thị lại thế cờ đã xác nhận. Không trì hoãn lượt vì hiệu ứng. Khi bật giảm chuyển động chỉ thay trạng thái. Chỉ phát một âm mỗi nước theo ưu tiên kết thúc > chiếu > ăn > đi. Dùng Web Audio sau thao tác đầu, không phát lại lúc tải lịch sử.
 
 ## 4. Tài sản và tiến độ mở khóa
 
