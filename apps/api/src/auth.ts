@@ -70,14 +70,13 @@ async function actorProfile(env: Env, userId: string, initialName: string) {
     .bind(userId, initialName.trim().slice(0, 32) || "Người chơi")
     .run();
   const profile = await env.DB.prepare(
-    "SELECT display_name, avatar_id, rating FROM profiles WHERE user_id=?",
+    "SELECT display_name, avatar_id FROM profiles WHERE user_id=?",
   )
     .bind(userId)
-    .first<{ display_name: string; avatar_id: string; rating: number }>();
+    .first<{ display_name: string; avatar_id: string }>();
   return {
     name: profile?.display_name ?? initialName,
     avatarId: profile?.avatar_id,
-    rating: profile?.rating,
   };
 }
 

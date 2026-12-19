@@ -1,3 +1,5 @@
+import type { RatingMode } from "@hidden-chess/match";
+import { profileRating, ratingNames } from "./ratings";
 import { tr } from "./language";
 import { useEffect, useState } from "react";
 import type { Profile } from "./Account";
@@ -6,6 +8,7 @@ import { api } from "./remote";
 import "./profile.css";
 
 type Rating = {
+  category: RatingMode;
   started_at: number;
   ended_at: number;
   before_rating: number;
@@ -39,28 +42,66 @@ const gameDate = new Intl.DateTimeFormat(tr("vi-VN", "en-US"), {
 });
 const signed = (n: number) => (n > 0 ? "+" + n : String(n));
 
-function RatingChart({ ratings }: { ratings: Rating[] }) {
+function RatingChart({
+  ratings,
+  profile,
+}: {
+  ratings: Rating[];
+  profile: Profile;
+}) {
   const [month, setMonth] = useState(false);
-  const [cutoff] = useState(() => Date.now() - 30 * 86400000);
-  const events = month ? ratings.filter((r) => r.ended_at >= cutoff) : ratings;
-  const first = events[0];
-  const points = first
-    ? [
-        {
-          time: month ? Math.max(cutoff, first.started_at) : first.started_at,
-          value: first.before_rating,
-        },
-        ...events.map((r) => ({ time: r.ended_at, value: r.after_rating })),
-      ]
-    : [];
-  const last = points.at(-1);
-  const start = points[0]?.time ?? 0;
-  const span = Math.max(1, (last?.time ?? 0) - start);
-  const values = points.map((p) => p.value);
+  const [now] = useState(Date.now);
+  const cutoff = now - 30 * 86400000;
+  const events = month
+    ? ratings.filter((event) => event.ended_at >= cutoff)
+    : ratings;
+  const start =
+    month || !events.length
+      ? cutoff
+      : events.reduce(
+          (earliest, event) =>
+            Math.min(earliest, event.started_at, event.ended_at - 1),
+          events[0].ended_at,
+        );
+  const lastEvent = events.at(-1)?.ended_at ?? now;
+  const end = month ? Math.max(now, lastEvent) : lastEvent;
+  const span = Math.max(1, end - start);
+  const startDate = date.format(start);
+  const endDate = date.format(end);
+  const series = (["blitz", "bullet", "rapid"] as const).map((mode) => {
+    const changes = events.filter((event) => event.category === mode);
+    const score = profileRating(profile, mode).score;
+    const first = changes[0]?.before_rating ?? score;
+    const last = changes.at(-1)?.after_rating ?? score;
+    return {
+      mode,
+      last,
+      points: new Map([
+        [start, first],
+        ...changes.map(
+          (event) => [event.ended_at, event.after_rating] as const,
+        ),
+        [end, last],
+      ]),
+    };
+  });
+  const values = series.flatMap(({ points }) => [...points.values()]);
   const min = Math.floor(Math.min(...values) / 10) * 10 - 10;
   const max = Math.ceil(Math.max(...values) / 10) * 10 + 10;
   const x = (time: number) => (100 * (time - start)) / span;
-  const y = (v: number) => (100 * (max - v)) / (max - min);
+  const y = (value: number) => (100 * (max - value)) / (max - min);
+  let nextLabel = 9;
+  const labels = [...series]
+    .sort((a, b) => b.last - a.last)
+    .map(({ mode, last }, index) => {
+      const dot = y(last);
+      const top = Math.min(
+        91 - (series.length - 1 - index) * 24,
+        Math.max(nextLabel, dot),
+      );
+      nextLabel = top + 24;
+      return { mode, last, dot, top };
+    });
   return (
     <section className="panel rating-chart">
       <header>
@@ -77,38 +118,71 @@ function RatingChart({ ratings }: { ratings: Rating[] }) {
           ))}
         </div>
       </header>
-      {last && first && (
-        <>
-          <div className="rating-plot">
-            {[max, (max + min) / 2, min].map((value) => (
-              <span key={value} style={{ top: y(value) + "%" }}>
-                {value}
-              </span>
-            ))}
-            <svg
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-              role="img"
-              aria-label={`Elo ${first.before_rating} → ${last.value} · ${events.length} ${tr("ván xếp hạng", "ranked games")}`}
-            >
-              <polyline
-                points={points
-                  .map((p) => x(p.time) + "," + y(p.value))
-                  .join(" ")}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
-            <i style={{ left: x(last.time) + "%", top: y(last.value) + "%" }} />
-          </div>
-          <footer>
-            <time>{date.format(start)}</time>
-            <time>{date.format(last.time)}</time>
-          </footer>
-        </>
+      <div className="rating-plot">
+        {[max, (max + min) / 2, min].map((value) => (
+          <span
+            className="rating-tick"
+            key={value}
+            style={{ top: y(value) + "%" }}
+          >
+            {value}
+          </span>
+        ))}
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={series
+            .map(({ mode, last }) => `${ratingNames[mode]} ${last} Elo`)
+            .join(", ")}
+        >
+          {series.map(({ mode, points }) => (
+            <polyline
+              key={mode}
+              data-rating-mode={mode}
+              points={[...points]
+                .map(([time, value]) => `${x(time)},${y(value)}`)
+                .join(" ")}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+        <svg
+          className="rating-connectors"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          {labels.map(({ mode, dot, top }) => (
+            <path
+              key={mode}
+              data-rating-mode={mode}
+              d={`M0 ${dot} H22 L82 ${top} H100`}
+              fill="none"
+              stroke="currentColor"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+        {labels.map(({ mode, last, top }) => (
+          <span
+            className="rating-label"
+            key={mode}
+            data-rating-mode={mode}
+            style={{ top: top + "%" }}
+          >
+            {ratingNames[mode]} <b>{last}</b>
+          </span>
+        ))}
+      </div>
+      {events.length > 0 && (
+        <footer>
+          <time>{startDate}</time>
+          {endDate !== startDate && <time>{endDate}</time>}
+        </footer>
       )}
     </section>
   );
@@ -236,7 +310,7 @@ export function ProfileHistory({ profile }: { profile: Profile }) {
     );
   return (
     <>
-      <RatingChart ratings={ratings} />
+      <RatingChart ratings={ratings} profile={profile} />
       <section className="panel past-games">
         <h3>
           {tr("Lịch sử ván đấu", "Game history")} <span>({total})</span>

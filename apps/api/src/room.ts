@@ -8,12 +8,13 @@ import {
   createMatch,
   expire,
   matchView,
+  ratingMode,
   reduceMatch,
   timePresets,
 } from "@hidden-chess/match";
 import type { Envelope, Match, TimeControl } from "@hidden-chess/match";
 import { activeSession } from "./auth";
-import { botRating, prepareRanked, settle } from "./results";
+import { botRating, prepareRanked, readSeatRatings, settle } from "./results";
 import type { ResultTask, Seat } from "./results";
 import { fail, json } from "./types";
 import type { Actor, Env } from "./types";
@@ -204,7 +205,6 @@ const seat = (actor: Actor): Seat => ({
   name: actor.name,
   userId: actor.userId,
   avatarId: actor.avatarId,
-  rating: actor.rating,
 });
 const chatTtl = 30 * 60 * 1000;
 
@@ -361,8 +361,8 @@ export class RoomDO extends DurableObject<Env> {
       await this.beginRanked(room, match, seats, now);
       return;
     }
+    room.seats = await this.ratedSeats(seats, match);
     room.game = match;
-    room.seats = seats;
     room.startedAt = now;
   }
 
@@ -522,6 +522,18 @@ export class RoomDO extends DurableObject<Env> {
     return changed;
   }
 
+  private async ratedSeats(seats: ResultTask["seats"], match: Match) {
+    const ratings = await readSeatRatings(
+      this.env.DB,
+      seats,
+      ratingMode(match.initialMs / 60000),
+    );
+    return {
+      w: { ...seats.w, rating: ratings.w },
+      b: { ...seats.b, rating: ratings.b },
+    };
+  }
+
   private async completeRankedStart(room: Room, now: number) {
     const pending = room.rankedStart;
     if (!pending) return false;
@@ -533,6 +545,8 @@ export class RoomDO extends DurableObject<Env> {
         pending.seats,
         now,
       );
+      if (reserved)
+        pending.seats = await this.ratedSeats(pending.seats, pending.match);
     } catch {
       pending.retryAt = now + 5000;
       await this.write(room);

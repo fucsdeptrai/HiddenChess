@@ -9,6 +9,11 @@ import type { Game, GameCommand, GameResult } from "@hidden-chess/engine/game";
 import type { Color, Position } from "@hidden-chess/engine";
 
 export type TimeControl = { minutes: number; increment: number };
+export const ratingModes = ["bullet", "blitz", "rapid"] as const;
+export type RatingMode = (typeof ratingModes)[number];
+export const ratingMode = (minutes: number): RatingMode =>
+  minutes < 3 ? "bullet" : minutes < 10 ? "blitz" : "rapid";
+
 export const timePresets: readonly TimeControl[] = [
   { minutes: 1, increment: 0 },
   { minutes: 1, increment: 2 },

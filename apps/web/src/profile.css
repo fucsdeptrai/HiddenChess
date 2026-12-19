@@ -38,6 +38,9 @@
   margin: 6px 0 12px;
 }
 .profile-name a {
+  display: block;
+  width: fit-content;
+  margin-top: 6px;
   color: var(--accent);
   font-weight: 600;
 }
@@ -59,11 +62,42 @@
   background: #433458;
   color: #ebdaff;
 }
+.profile-page .profile-ratings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-block: 16px;
+}
+.profile-ratings > div {
+  padding-inline: clamp(6px, 2vw, 20px);
+}
+.profile-ratings > div:first-child {
+  padding-inline-start: 0;
+}
+.profile-ratings > div + div {
+  border-inline-start: 1px solid var(--outline);
+}
+.profile-ratings dt {
+  color: var(--rating-color);
+  font-weight: 650;
+}
+.profile-ratings dd {
+  display: grid;
+  gap: 3px;
+  margin: 4px 0 0;
+}
+.profile-ratings strong {
+  font-size: clamp(22px, 3vw, 30px);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.rating-chart {
+  --rating-label-space: 114px;
+  --rating-axis-space: 36px;
+}
 .rating-plot {
   position: relative;
-  margin: 26px 46px 16px 6px;
+  margin: 26px var(--rating-label-space) 16px var(--rating-axis-space);
   height: 168px;
-  color: var(--accent);
 }
 .rating-plot svg {
   position: absolute;
@@ -71,15 +105,38 @@
   height: 100%;
   overflow: visible;
 }
-.rating-plot span {
-  position: absolute;
-  left: 100%;
-  padding-left: 10px;
-  font-size: 12px;
-  color: var(--muted);
-  transform: translateY(-50%);
+.rating-plot svg [data-rating-mode] {
+  color: var(--rating-color);
 }
-.rating-plot:before {
+.rating-plot polyline[data-rating-mode="bullet"] {
+  stroke-dasharray: 6 6;
+}
+.rating-plot polyline[data-rating-mode="rapid"] {
+  stroke-dasharray: 1 11;
+  stroke-dashoffset: 3;
+  stroke-linecap: round;
+}
+.rating-plot .rating-connectors {
+  left: 100%;
+  width: 16px;
+}
+.rating-tick,
+.rating-label {
+  position: absolute;
+  transform: translateY(-50%);
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rating-tick {
+  right: calc(100% + 8px);
+}
+.rating-label {
+  left: calc(100% + 20px);
+  color: var(--rating-color);
+  font-weight: 600;
+}
+.rating-plot::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -90,18 +147,9 @@
     transparent 50.4%
   );
 }
-.rating-plot i {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  width: 12px;
-  height: 12px;
-  background: currentColor;
-  border: 2px solid white;
-  border-radius: 50%;
-}
 .rating-chart footer {
   font-size: 12px;
-  margin-right: 40px;
+  margin-inline: var(--rating-axis-space) var(--rating-label-space);
 }
 .past-games h3 span {
   color: var(--muted);
@@ -322,7 +370,14 @@
   .past-result {
     font-size: 13px;
   }
+  .rating-chart {
+    --rating-label-space: 100px;
+    --rating-axis-space: 32px;
+  }
   .rating-plot {
-    height: 130px;
+    height: 144px;
+  }
+  .rating-label {
+    font-size: 11px;
   }
 }

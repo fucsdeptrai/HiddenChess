@@ -1,10 +1,16 @@
 import { projectBoard } from "@hidden-chess/engine";
-import type { Match } from "@hidden-chess/match";
-import { matchView } from "@hidden-chess/match";
+import type { Match, RatingMode } from "@hidden-chess/match";
+import { matchView, ratingMode } from "@hidden-chess/match";
 import { hash } from "./types";
 import type { Env } from "./types";
 
 export const botRating = 1200;
+export const ratingColumns = {
+  bullet: { rating: "bullet_rating", peak: "bullet_peak_rating" },
+  blitz: { rating: "rating", peak: "peak_rating" },
+  rapid: { rating: "rapid_rating", peak: "rapid_peak_rating" },
+} as const satisfies Record<RatingMode, { rating: string; peak: string }>;
+
 export type Seat = {
   ref: string;
   name: string;
@@ -19,6 +25,30 @@ export type ResultTask = {
   match: Match;
   seats: Record<"w" | "b", Seat>;
 };
+
+export async function readSeatRatings(
+  db: D1Database,
+  seats: ResultTask["seats"],
+  category: RatingMode,
+) {
+  const { w, b } = seats;
+  const rows =
+    w.userId || b.userId
+      ? (
+          await db
+            .prepare(
+              `SELECT user_id,${ratingColumns[category].rating} AS rating FROM profiles WHERE user_id IN (?,?)`,
+            )
+            .bind(w.userId ?? null, b.userId ?? null)
+            .all<{ user_id: string; rating: number }>()
+        ).results
+      : [];
+  const rating = (seat: Seat) =>
+    seat.ref.startsWith("bot:")
+      ? botRating
+      : rows.find((row) => row.user_id === seat.userId)?.rating;
+  return { w: rating(w), b: rating(b) };
+}
 
 export function eloDelta(white: number, black: number, score: number) {
   return Math.round(32 * (score - 1 / (1 + 10 ** ((black - white) / 400))));
@@ -149,19 +179,10 @@ export async function settle(env: Env, task: ResultTask) {
       !bot && (match.game.history.length >= 10 || reason === "mate");
     let delta = 0;
     const ranked = match.mode === "ranked";
-    const rows = ranked
-      ? await db
-          .prepare("SELECT user_id,rating FROM profiles WHERE user_id IN (?,?)")
-          .bind(w.userId ?? null, b.userId ?? null)
-          .all<{ user_id: string; rating: number }>()
-      : null;
-    if (rows) {
-      const white = w.ref.startsWith("bot:")
-        ? botRating
-        : rows.results.find((row) => row.user_id === w.userId)?.rating;
-      const black = b.ref.startsWith("bot:")
-        ? botRating
-        : rows.results.find((row) => row.user_id === b.userId)?.rating;
+    const category = ratingMode(match.initialMs / 60000);
+    const { rating, peak } = ratingColumns[category];
+    if (ranked) {
+      const { w: white, b: black } = await readSeatRatings(db, seats, category);
       if (white === undefined || black === undefined)
         throw new Error("RATING_PROFILE_MISSING");
       delta = eloDelta(
@@ -174,26 +195,27 @@ export async function settle(env: Env, task: ResultTask) {
       const userId = seats[side].userId;
       if (!userId) continue;
       const change = side === "w" ? delta : -delta;
-      if (ranked)
+      if (ranked) {
         statements.push(
           db
             .prepare(
-              "INSERT INTO rating_events SELECT ?,user_id,rating,?,rating+? FROM profiles WHERE user_id=?",
+              `INSERT INTO rating_events(game_id,user_id,before_rating,delta,after_rating,category)
+               SELECT ?,user_id,${rating},?,${rating}+?,? FROM profiles WHERE user_id=?`,
             )
-            .bind(match.gameId, change, change, userId),
+            .bind(match.gameId, change, change, category, userId),
+          db
+            .prepare(
+              `UPDATE profiles SET ${rating}=${rating}+?,${peak}=max(${peak},${rating}+?) WHERE user_id=?`,
+            )
+            .bind(change, change, userId),
         );
+      }
       statements.push(
         db
           .prepare(
-            "UPDATE profiles SET rating=rating+?,peak_rating=max(peak_rating,rating+?),games_count=games_count+?,wins=wins+?,version=version+1 WHERE user_id=?",
+            "UPDATE profiles SET games_count=games_count+?,wins=wins+?,version=version+1 WHERE user_id=?",
           )
-          .bind(
-            change,
-            change,
-            Number(eligible),
-            Number(eligible && winner === side),
-            userId,
-          ),
+          .bind(Number(eligible), Number(eligible && winner === side), userId),
       );
       if (!ranked) continue;
       for (const [skin, { target }] of Object.entries(unlockRules)) {

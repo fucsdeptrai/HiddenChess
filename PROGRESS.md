@@ -361,3 +361,21 @@ Thẻ hồ sơ ở sảnh đếm toàn bộ ván đã lưu trong lịch sử onl
 ### Kiểm tra mức sẵn sàng phát hành
 
 Bản mã trong workspace đạt build, lint, typecheck, Vitest 65/65 và Playwright 102/102 trên Chrome, WebKit và iPhone mô phỏng. Dry-run Worker maskchess đạt. Bản cloud đang bật xếp hạng, Google hoạt động ở bước tùy chọn đăng nhập, D1 đã đủ migration và API trả 200 hồ sơ ảo. Khi kiểm tra, D1 có 10 ván online đã lưu và chưa có kết quả xếp hạng. Các thay đổi mới vẫn ở workspace. Bước xác nhận trước khi mở rộng là cập nhật bản beta rồi chơi một ván xếp hạng bằng Google trên hai thiết bị thật, kiểm tra nối lại, Elo và lịch sử. Chưa xác minh chính sách dữ liệu và khôi phục D1.
+
+### Chỉnh sửa hồ sơ trong tab hiện tại
+
+Mở Hồ sơ → Chỉnh sửa hồ sơ, đổi nền, lưu rồi bấm Về hồ sơ. Trang chỉnh sửa và trang hồ sơ dùng cùng một tab. Build, typecheck, lint và Playwright N02–N03, R01 đạt 2/2 trên Chrome và iPhone mô phỏng. [Desktop](docs/evidence/profile-editor-chromium.png) · [iPhone mô phỏng](docs/evidence/profile-editor-mobile.png). Chưa triển khai Cloudflare.
+
+### Tiếng Anh trong Bộ sưu tập
+
+Bổ sung bản dịch mô tả của sáu bộ quân úp trong Stitch và sửa tiêu đề theo ngôn ngữ. Bỏ các cụm dịch cũ từng thay một phần câu. Đổi sang English ở sảnh, mở Collection và chọn từng bộ quân để kiểm tra mô tả, mốc xếp hạng, nút và nhãn hỗ trợ đọc màn hình. Đổi lại Tiếng Việt và kiểm tra mốc 5 ván. Ca hồi quy thấy mô tả Joker tiếng Việt trước khi sửa. Đạt build, typecheck, lint và Playwright 9/9 trên Chrome, WebKit và iPhone mô phỏng. [Desktop](docs/evidence/collection-english-chromium.png) · [iPhone mô phỏng](docs/evidence/collection-english-mobile.png). Chưa triển khai Cloudflare.
+
+### Elo riêng theo mốc thời gian
+
+Migration `0008_time_control_ratings.sql` đã áp dụng vào D1 local. Điểm và sự kiện Elo chung được giữ ở Chớp. Tài khoản thật bắt đầu Siêu chớp và Nhanh ở 1200, còn hồ sơ ảo giữ điểm mẫu hiện có cho cả ba nhóm. Chốt ván dùng nhóm thời gian ban đầu của ván. Vào Xếp hạng để đổi nhóm bằng thanh ngang. Vào Hồ sơ để xem Elo hiện tại, đỉnh Elo và ba đường biến động có nhãn bên phải. Có thể thử với Linh và Minh qua ba ván xếp hạng 1+2, 3+2 và 10+15 rồi đối chiếu điểm giữa bàn cờ, hồ sơ và bảng xếp hạng.
+
+Đạt lint, typecheck, build, Vitest 67/67 và 12 ca Playwright liên quan trên Chrome và iPhone mô phỏng. [Biểu đồ desktop](docs/evidence/rating-categories-chromium.png) · [Biểu đồ iPhone](docs/evidence/rating-categories-mobile.png) · [Xếp hạng desktop](docs/evidence/leaderboard-categories-chromium.png) · [Xếp hạng iPhone](docs/evidence/leaderboard-categories-mobile.png). Khi phát hành, áp dụng migration D1 trước khi cập nhật Worker.
+
+### Đường biến động Elo theo mốc kết thúc ván
+
+Nối Elo sau mỗi ván bằng đoạn thẳng và gộp các điểm trùng thời gian. Khi phạm vi nằm trong một ngày, biểu đồ hiển thị ngày đó một lần. Mở Hồ sơ → Biến động Elo → Tất cả và kiểm tra chuỗi 1200 → 1184 → 1201. Đạt build, typecheck, lint và bốn ca Playwright về biểu đồ và ba mức Elo trên Chrome và iPhone mô phỏng. [Chrome](docs/evidence/rating-line-chromium.png) · [iPhone](docs/evidence/rating-line-mobile.png).

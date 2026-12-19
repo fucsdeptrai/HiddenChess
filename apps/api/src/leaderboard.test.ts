@@ -46,6 +46,28 @@ beforeEach(async () => {
         .map((statement) => env.DB.prepare(statement)),
     );
   }
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO profiles(user_id,display_name,rating,peak_rating) VALUES ('legacy','Legacy',1251,1298)",
+    ),
+    env.DB.prepare(
+      "INSERT INTO rating_events VALUES ('legacy-game','legacy',1235,16,1251)",
+    ),
+  ]);
+  const migration = await readFile(
+    new URL(
+      "../../../migrations/0008_time_control_ratings.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  await env.DB.batch(
+    migration
+      .split(";")
+      .map((statement) => statement.trim())
+      .filter(Boolean)
+      .map((statement) => env.DB.prepare(statement)),
+  );
 });
 
 afterEach(async () => {
@@ -56,7 +78,7 @@ afterEach(async () => {
 test("migration 0005 tạo đủ 200 hồ sơ ảo, Elo đều 200–2000 và tên không trùng", async () => {
   const rows = (
     await env.DB.prepare(
-      "SELECT user_id,display_name,rating,peak_rating,games_count,wins FROM profiles ORDER BY rating DESC,display_name,user_id",
+      "SELECT user_id,display_name,rating,peak_rating,games_count,wins FROM profiles WHERE user_id GLOB 'virtual:*' ORDER BY rating DESC,display_name,user_id",
     ).all<{
       user_id: string;
       display_name: string;
@@ -94,17 +116,17 @@ test("migration 0005 tạo đủ 200 hồ sơ ảo, Elo đều 200–2000 và t�
 test("0007 dùng biệt danh tiếng Anh cho toàn bộ hồ sơ ảo", async () => {
   const { entries } = await leaderboard(env);
   expect(
-    entries.every((entry) =>
-      /^[A-Z][a-z]+[A-Z][a-z]+$/.test(entry.display_name),
-    ),
+    entries
+      .filter((entry) => entry.user_id.startsWith("virtual:"))
+      .every((entry) => /^[A-Z][a-z]+[A-Z][a-z]+$/.test(entry.display_name)),
   ).toBe(true);
   expect(entries.at(-1)?.display_name).toBe("ArcticArcher");
 });
 
 test("bảng xếp hạng trả đủ 200 hạng theo Elo giảm dần", async () => {
   const body = await leaderboard(env);
-  expect(body.total).toBe(200);
-  expect(body.entries).toHaveLength(200);
+  expect(body.total).toBe(201);
+  expect(body.entries).toHaveLength(201);
   expect(body.entries[0]).toEqual({
     rank: 1,
     user_id: "virtual:001",
@@ -115,9 +137,9 @@ test("bảng xếp hạng trả đủ 200 hạng theo Elo giảm dần", async (
     games_count: 0,
     wins: 0,
   });
-  expect(body.entries.at(-1)).toMatchObject({ rank: 200, rating: 200 });
+  expect(body.entries.at(-1)).toMatchObject({ rank: 201, rating: 200 });
   expect(body.entries.map((entry) => entry.rank)).toEqual(
-    Array.from({ length: 200 }, (_, index) => index + 1),
+    Array.from({ length: 201 }, (_, index) => index + 1),
   );
   expect(
     body.entries.every(
@@ -125,4 +147,40 @@ test("bảng xếp hạng trả đủ 200 hạng theo Elo giảm dần", async (
         index === 0 || body.entries[index - 1].rating >= entry.rating,
     ),
   ).toBe(true);
+});
+
+test("Giữ Elo và lịch sử cũ ở Chớp, xếp hạng theo từng cột Elo", async () => {
+  expect(
+    await env.DB.prepare(
+      "SELECT category,before_rating,after_rating FROM rating_events WHERE user_id='legacy'",
+    ).first(),
+  ).toEqual({ category: "blitz", before_rating: 1235, after_rating: 1251 });
+  const entry = async (category: "bullet" | "blitz" | "rapid") =>
+    (await leaderboard(env, category)).entries.find(
+      ({ user_id }) => user_id === "legacy",
+    );
+  expect(await entry("blitz")).toMatchObject({
+    rating: 1251,
+    peak_rating: 1298,
+  });
+  expect(await entry("bullet")).toMatchObject({
+    rating: 1200,
+    peak_rating: 1200,
+  });
+  expect(await entry("rapid")).toMatchObject({
+    rating: 1200,
+    peak_rating: 1200,
+  });
+  await env.DB.prepare(
+    "UPDATE profiles SET rapid_rating=2001,rapid_peak_rating=2001 WHERE user_id='legacy'",
+  ).run();
+  expect(await entry("rapid")).toMatchObject({
+    rank: 1,
+    rating: 2001,
+    peak_rating: 2001,
+  });
+  expect(await entry("blitz")).toMatchObject({
+    rating: 1251,
+    peak_rating: 1298,
+  });
 });

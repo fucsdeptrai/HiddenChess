@@ -1,4 +1,6 @@
 import { tr } from "./language";
+import { ratingModes } from "@hidden-chess/match";
+import { profileRating, ratingNames } from "./ratings";
 import { ProfileHistory } from "./ProfileHistory";
 import { Avatar, avatars, isProfileImage, prepareProfilePhoto } from "./Avatar";
 import { useEffect, useState } from "react";
@@ -13,6 +15,10 @@ export type Profile = {
   skin_id: string;
   rating: number;
   peak_rating: number;
+  bullet_rating: number;
+  bullet_peak_rating: number;
+  rapid_rating: number;
+  rapid_peak_rating: number;
   games_count: number;
   history_count: number;
   ranked_games_count: number;
@@ -244,12 +250,8 @@ export function Account({
             <Avatar id={avatarId} />
             <div>
               <strong>{editing ? displayName : profile.display_name}</strong>
-              <p>
-                Elo {profile.rating} {tr("· Cao nhất", "· Peak")}{" "}
-                {profile.peak_rating}
-              </p>
               {!editing && (
-                <a href="/?view=edit-profile" target="_blank" rel="noopener">
+                <a href="/?view=edit-profile">
                   {tr("Chỉnh sửa hồ sơ", "Edit profile")}
                 </a>
               )}
@@ -257,6 +259,25 @@ export function Account({
           </div>
           {!editing ? (
             <>
+              <dl
+                className="panel profile-ratings"
+                aria-label={tr("Elo theo chế độ", "Ratings by time control")}
+              >
+                {ratingModes.map((mode) => {
+                  const { score, peak } = profileRating(profile, mode);
+                  return (
+                    <div data-rating-mode={mode} key={mode}>
+                      <dt>{ratingNames[mode]}</dt>
+                      <dd>
+                        <strong>{score}</strong>
+                        <small>
+                          {tr("Cao nhất", "Peak")} {peak}
+                        </small>
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
               <ProfileHistory profile={profile} />
               <button
                 type="button"

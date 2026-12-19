@@ -70,7 +70,7 @@ Sự kiện trả về gồm room, snapshot, rejected, chat, presence, result, r
 | seats | game_id, side, actor_ref, PK(game_id,side), UNIQUE(game_id,actor_ref) |
 | ranked_locks | user_id PK, game_id, acquired_at, UNIQUE(game_id,user_id) |
 | settlements | game_id PK, result_digest, applied_at |
-| rating_events | game_id, user_id, before_rating, delta, after_rating, PK(game_id,user_id) |
+| rating_events | game_id, user_id, before_rating, delta, after_rating, category, PK(game_id,user_id) |
 | unlocks | user_id, skin_id, unlocked_at, source_game, PK(user_id,skin_id) |
 
 Tạo index rooms(expires_at), seats(actor_ref,game_id), games(ended_at), rating_events(user_id,game_id). Phân biệt actor_ref khách và tài khoản. Không đặt FK buộc khách có profile. Bản replay công khai chỉ gồm sự kiện lộ ở đúng thời điểm. Không trả seed hoặc danh tính còn úp khi hết ván. Ghi thời gian UTC ms, ID ngẫu nhiên, migration đánh số và thử trên DB trống lẫn dữ liệu cũ.
@@ -79,6 +79,7 @@ Tạo index rooms(expires_at), seats(actor_ref,game_id), games(ended_at), rating
 
 - Đề xuất R ban đầu 1200, K=32. E trắng = 1/(1+10^((R đen−R trắng)/400)). S trắng thắng 1, hòa 0,5, thua 0. Delta trắng = round(32×(S−E)). Delta đen = −delta trắng để tổng bằng 0. Hai bên 1200, Trắng thắng → 1216 và 1184. Trắng 1400 hòa Đen 1200 → 1392 và 1208.
 - Máy chủ tính Elo cho hai tài khoản khác nhau chơi ranked hoặc một tài khoản ghép nhanh ranked với bot 1200 cố định. Chỉ ghi rating_events cho người thật. Local, giao hữu, khách và ván hủy không ghi Elo. Đề xuất mọi trận ranked đã bắt đầu đều tính, kể cả đầu hàng sớm. Đánh dấu các cặp lặp bất thường để xem lại trước khi mở rộng thi đấu.
+- Elo và đỉnh Elo tách theo ba nhóm mốc thời gian ở sảnh. Siêu chớp gồm 1+0, 1+2 và 2+1, Chớp gồm 3+0, 3+2 và 5+0, Nhanh gồm 10+0, 10+15 và 30+0. Migration 0008 giữ điểm và lịch sử Elo chung ở Chớp. Siêu chớp và Nhanh khởi tạo ở 1200 cho tài khoản thật, còn hồ sơ ảo có sẵn dùng điểm mẫu hiện tại cho cả ba nhóm.
 - Trước ván ranked chiếm ranked_locks cho từng tài khoản người chơi trong một D1 batch có ràng buộc duy nhất. Nếu thất bại không khởi động clock. Không cho tham gia ranked thứ hai đến khi chốt điểm. Nếu tạo ván dở dang, tác vụ đối soát xác minh DO và gameId trước khi giải phóng khóa.
 - DO ghi FINISHED và outbox trước. Giao việc ghi D1 theo gameId. Dùng D1 batch nguyên tử, câu đầu INSERT settlements có PK game_id **không dùng OR IGNORE**. Cùng batch cập nhật game, cộng dồn profile, ghi rating_events, trao unlock có ràng buộc duy nhất và bỏ khóa đúng gameId. Tính mốc từ giá trị mới trong DB. Nếu duplicate, tra settlement và so digest, trả lại kết quả cũ khi khớp. Nếu khác, báo lỗi vận hành và dừng ghi.
 - DO và D1 là hai nơi lưu riêng. Không giả định có giao dịch xuyên dịch vụ. Nếu mất kết nối sau commit, chạy lại bằng cùng gameId. Nếu lỗi tạm thời, hiển thị “Đang cập nhật Elo”, giữ outbox bền và retry có giới hạn tốc độ. Không xóa phòng còn outbox. Giao hữu có tài khoản cũng dùng settlement để cộng số ván một lần. Không dùng rating client để quyết định unlock.

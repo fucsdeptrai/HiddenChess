@@ -713,6 +713,48 @@ input {
 .leaderboard-panel {
   padding: 20px;
 }
+[data-rating-mode="bullet"] {
+  --rating-color: #ffbd67;
+}
+[data-rating-mode="blitz"] {
+  --rating-color: #d0a7ff;
+}
+[data-rating-mode="rapid"] {
+  --rating-color: #a8d86a;
+}
+.leaderboard-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border: 1px solid var(--outline);
+  border-radius: 10px;
+  background: #19191f;
+}
+.leaderboard-modes button {
+  min-height: 44px;
+  padding: 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 650;
+}
+.leaderboard-modes button:hover,
+.leaderboard-modes button[aria-pressed="true"] {
+  background: #2d2835;
+  color: #fafafc;
+}
+.leaderboard-modes button[aria-pressed="true"] {
+  border-bottom-color: var(--rating-color);
+}
+.leaderboard-modes button:focus-visible,
+.rating-chart button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .leaderboard-head {
   display: flex;
   align-items: flex-start;

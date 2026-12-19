@@ -58,7 +58,7 @@ async function join(page: Page, code: string) {
 async function profile(page: Page, name: string) {
   await page.goto("/?view=account");
   await page.getByRole("button", { name: `Thử với ${name}` }).click();
-  await expect(page.getByText(/Elo \d+/)).toBeVisible();
+  await expect(page.locator(".profile-ratings dd strong")).toHaveCount(3);
 }
 
 test("Ghép nhanh tách 1+0 và 1+2, từ chối 1+15", async ({
@@ -438,9 +438,10 @@ test("N02–N03, R01 · tài khoản test, hồ sơ và chốt Elo hai bên", as
     );
     await profile(page, "Linh");
     const chart = page.locator(".rating-chart");
-    await expect(chart).toHaveText("Biến động Elo30 ngàyTất cả");
+    await expect(chart.locator("footer")).toHaveCount(0);
+    await expect(chart.locator("polyline")).toHaveCount(3);
     await chart.getByRole("button", { name: "30 ngày" }).click();
-    await expect(chart).toHaveText("Biến động Elo30 ngàyTất cả");
+    await expect(chart.locator("footer")).toHaveCount(0);
     await profile(other, "Minh");
     const bad = await page.request.patch("/api/me", {
       data: { rating: 2000 },
@@ -452,23 +453,24 @@ test("N02–N03, R01 · tài khoản test, hồ sơ và chốt Elo hai bên", as
     const beforeB = (await (await other.request.get("/api/me")).json())
       .rating as number;
     await expect(page.locator("#profile-settings")).toHaveCount(0);
-    const popup = page.waitForEvent("popup");
     await page.getByRole("link", { name: "Chỉnh sửa hồ sơ" }).click();
-    const editor = await popup;
+    await expect(page).toHaveURL(/\?view=edit-profile$/);
+    expect(page.context().pages()).toHaveLength(1);
     await expect(
-      editor.getByRole("heading", { name: "Chỉnh sửa hồ sơ" }),
+      page.getByRole("heading", { name: "Chỉnh sửa hồ sơ" }),
     ).toBeVisible();
-    await editor
+    await page
       .getByRole("combobox", { name: "Nền", exact: true })
       .selectOption("midnight");
-    await editor.getByRole("button", { name: "Lưu hồ sơ" }).click();
-    await expect(editor.getByText("Đã lưu hồ sơ.")).toBeVisible();
+    await page.getByRole("button", { name: "Lưu hồ sơ" }).click();
+    await expect(page.getByText("Đã lưu hồ sơ.")).toBeVisible();
     if (process.env.HC_EVIDENCE)
-      await editor.screenshot({
+      await page.screenshot({
         path: `docs/evidence/profile-editor-${info.project.name}.png`,
         fullPage: true,
       });
-    await editor.close();
+    await page.getByRole("link", { name: "Về hồ sơ" }).click();
+    await expect(page).toHaveURL(/\?view=account$/);
     await expect(page.locator(".shell")).toHaveAttribute(
       "data-background",
       "midnight",
@@ -525,11 +527,11 @@ test("N02–N03, R01 · tài khoản test, hồ sơ và chốt Elo hai bên", as
       "Đen",
     );
     await expect(chart.getByRole("img")).toHaveAccessibleName(
-      new RegExp(`→ ${afterW} ·`),
+      new RegExp(`Chớp ${afterW} Elo`),
     );
     await expect(chart.getByText("điểm trong kỳ")).toHaveCount(0);
     await page.getByRole("button", { name: "30 ngày" }).click();
-    await expect(page.locator(".rating-chart svg")).toBeVisible();
+    await expect(chart.getByRole("img")).toBeVisible();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -815,7 +817,7 @@ test("Ghép nhanh xếp hạng với bot cập nhật D1", async ({ page }, info
   );
   await page.getByRole("button", { name: "Sảnh" }).click();
   await expect(home(page).locator("aside article h2 + div")).toHaveText(
-    `Elo ${updated.rating} · ${updated.history_count + 1} ván`,
+    `Chớp · Elo ${updated.rating} · ${updated.history_count + 1} ván`,
   );
   await expect(home(page).getByText("Ván trên máy")).toHaveCount(0);
   if (process.env.HC_EVIDENCE)
@@ -944,4 +946,149 @@ test("Ghép nhanh xếp hạng từ chối khách và chốt Elo hai tài khoả
   } finally {
     await other.close();
   }
+});
+
+test("Ba Elo độc lập trên ván đấu, hồ sơ và bảng xếp hạng", async ({
+  page,
+  browser,
+}, info) => {
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  try {
+    await profile(page, "Linh");
+    await profile(other, "Minh");
+    const read = async () =>
+      (await (await page.request.get("/api/me")).json()) as Record<
+        string,
+        number
+      >;
+    const initial = await read();
+    await online(page);
+    for (const [name, time, column] of [
+      ["Siêu chớp", /^1 \+ 2,/, "bullet_rating"],
+      ["Chớp", /^3 \+ 2,/, "rating"],
+      ["Nhanh", /^10 \+ 15,/, "rapid_rating"],
+    ] as const) {
+      await home(page).getByRole("radio", { name: time }).click();
+      await expect(home(page).locator("aside article h2 + div")).toContainText(
+        `${name} · Elo ${initial[column]}`,
+      );
+      await home(page)
+        .getByRole("radio", { name: /Xếp hạng/i })
+        .click();
+      await create(page);
+      await other.goto(`/join?code=${await codeOf(page)}`);
+      const game = gameFrame(page);
+      await expect(game.locator(".player-rating").last()).toHaveText(
+        String(initial[column]),
+      );
+      const losingPage = column === "rapid_rating" ? other : page;
+      losingPage.once("dialog", (dialog) => dialog.accept());
+      await gameFrame(losingPage)
+        .getByRole("button", { name: "Đầu hàng", exact: true })
+        .click();
+      await expect(game.getByText(/Elo của bạn/)).toBeVisible();
+      if (column === "rapid_rating")
+        expect((await read())[column]).toBeGreaterThan(initial[column]);
+      else expect((await read())[column]).toBeLessThan(initial[column]);
+      await game.getByRole("link", { name: "Quay lại sảnh" }).click();
+    }
+    const ratings = await read();
+    const history = await (await page.request.get("/api/me/ratings")).json();
+    expect(
+      new Set(history.map((event: { category: string }) => event.category)),
+    ).toEqual(new Set(["bullet", "blitz", "rapid"]));
+    expect(
+      (await page.request.get("/api/leaderboard?category=unknown")).status(),
+    ).toBe(400);
+    await page.goto("/?view=account");
+    const chart = page.locator(".rating-chart");
+    await expect(chart.locator("polyline")).toHaveCount(3);
+    await expect(page.locator(".profile-ratings dd strong")).toHaveText(
+      [ratings.bullet_rating, ratings.rating, ratings.rapid_rating].map(String),
+    );
+    await chart.getByRole("button", { name: "30 ngày" }).click();
+    await expect(chart.locator(".rating-label")).toHaveCount(3);
+    await expect(
+      chart.locator(".rating-label[data-rating-mode=rapid]"),
+    ).toHaveText(`Nhanh ${ratings.rapid_rating}`);
+    await chart.getByRole("button", { name: "Tất cả" }).click();
+    if (process.env.HC_EVIDENCE)
+      await page.screenshot({
+        path: `docs/evidence/rating-categories-${info.project.name}.png`,
+      });
+    await page.goto("/leaderboard");
+    for (const [name, column] of [
+      ["Siêu chớp", "bullet_rating"],
+      ["Chớp", "rating"],
+      ["Nhanh", "rapid_rating"],
+    ] as const) {
+      const filter = page.getByRole("button", { name, exact: true });
+      await filter.click();
+      await expect(filter).toHaveAttribute("aria-pressed", "true");
+      const row = page
+        .getByRole("row")
+        .filter({ has: page.getByRole("cell", { name: "Linh", exact: true }) });
+      await expect(row.locator(".leaderboard-rating")).toHaveText(
+        String(ratings[column]),
+      );
+      await expect(page.locator(".leaderboard-self strong")).toHaveText(
+        String(ratings[column]),
+      );
+    }
+    if (process.env.HC_EVIDENCE)
+      await page.screenshot({
+        path: `docs/evidence/leaderboard-categories-${info.project.name}.png`,
+      });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  } finally {
+    await context.close();
+  }
+});
+
+test("Biểu đồ Elo nối các điểm của hai ván cùng ngày", async ({
+  page,
+}, info) => {
+  const now = Date.UTC(2026, 11, 19, 12);
+  const hour = 3600000;
+  await page.route("**/api/me/ratings", (route) =>
+    route.fulfill({
+      json: [
+        {
+          category: "blitz",
+          started_at: now - 3 * hour,
+          ended_at: now - 2 * hour,
+          before_rating: 1200,
+          after_rating: 1184,
+        },
+        {
+          category: "blitz",
+          started_at: now - hour,
+          ended_at: now,
+          before_rating: 1184,
+          after_rating: 1201,
+        },
+      ],
+    }),
+  );
+  await profile(page, "An");
+  const chart = page.locator(".rating-chart");
+  const line = chart.locator('polyline[data-rating-mode="blitz"]');
+  const points = (await line.getAttribute("points"))!
+    .split(" ")
+    .map((point) => point.split(",").map(Number));
+  expect(points).toHaveLength(3);
+  expect(points.map(([x]) => x)).toEqual([0, 100 / 3, 100]);
+  expect(points[1][1]).toBeGreaterThan(points[0][1]);
+  expect(points[2][1]).toBeLessThan(points[0][1]);
+  await expect(chart.getByRole("img")).toHaveAccessibleName(/Chớp 1201 Elo/);
+  await expect(chart.locator("footer time")).toHaveCount(1);
+  if (process.env.HC_EVIDENCE)
+    await chart.screenshot({
+      path: `docs/evidence/rating-line-${info.project.name}.png`,
+    });
 });

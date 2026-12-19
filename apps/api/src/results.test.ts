@@ -53,6 +53,7 @@ beforeEach(async () => {
   ).run();
   await migration("0002_ratings.sql");
   await migration("0003_room_memberships.sql");
+  await migration("0008_time_control_ratings.sql");
 });
 afterEach(async () => {
   await runtime?.dispose();
@@ -151,6 +152,46 @@ test("R04 · lỗi giữa batch rollback cả hai bên, retry phục hồi và d
     "RESULT_DIGEST_MISMATCH",
   );
   expect(await count("settlements")).toBe(1);
+});
+
+test("Siêu chớp, Chớp và Nhanh cập nhật độc lập theo thời gian của ván", async () => {
+  await env.DB.prepare(
+    "UPDATE profiles SET rapid_rating=1400,rapid_peak_rating=1450 WHERE user_id='a'",
+  ).run();
+  for (const [mode, minutes, increment] of [
+    ["bullet", 2, 1],
+    ["blitz", 3, 2],
+    ["rapid", 10, 15],
+  ] as const) {
+    const result = task(mode);
+    result.match.initialMs = minutes * 60000;
+    result.match.incrementMs = increment * 1000;
+    await prepareRanked(env, mode, seats, 0);
+    await settle(env, result);
+  }
+  expect(
+    (
+      await env.DB.prepare(
+        "SELECT category,before_rating,after_rating FROM rating_events WHERE user_id='a' ORDER BY rowid",
+      ).all()
+    ).results,
+  ).toEqual([
+    { category: "bullet", before_rating: 1200, after_rating: 1216 },
+    { category: "blitz", before_rating: 1200, after_rating: 1216 },
+    { category: "rapid", before_rating: 1400, after_rating: 1408 },
+  ]);
+  expect(
+    await env.DB.prepare(
+      "SELECT bullet_rating,bullet_peak_rating,rating,peak_rating,rapid_rating,rapid_peak_rating FROM profiles WHERE user_id='a'",
+    ).first(),
+  ).toEqual({
+    bullet_rating: 1216,
+    bullet_peak_rating: 1216,
+    rating: 1216,
+    peak_rating: 1216,
+    rapid_rating: 1408,
+    rapid_peak_rating: 1450,
+  });
 });
 
 test("R05 · dưới mốc, đúng mốc và vượt mốc chỉ thưởng một lần", async () => {

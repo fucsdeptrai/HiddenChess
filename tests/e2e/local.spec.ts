@@ -717,6 +717,59 @@ test("Đổi ngôn ngữ sảnh và giữ English sau tải lại", async ({ pag
   await expect(
     gallery.getByRole("heading", { name: "Collection" }),
   ).toBeVisible();
+  await expect(gallery.locator("html")).toHaveAttribute("lang", "en");
+  await expect(gallery.locator("title")).toHaveJSProperty(
+    "textContent",
+    "Collection — MaskChess",
+  );
+  await expect(
+    gallery.getByRole("region", { name: "Piece sets" }),
+  ).toBeVisible();
+  const preview = gallery.locator(
+    "#desktop-preview-panel:visible, #mobile-preview-content:visible",
+  );
+  for (const [skin, description, target] of [
+    ["joker", "Classic three-point jester hat", 0],
+    ["shadow", "A mysterious hood", 5],
+    ["phantom", "A pale ghost", 10],
+    ["hybrid", "A warhorse", 15],
+    ["masquerade", "A pawn wearing an elegant masquerade mask", 20],
+    ["mystery", "A solid stone block", 25],
+  ] as const) {
+    await gallery.locator(`[data-skin-card="${skin}"]`).click();
+    await expect(preview).toContainText(description);
+    await expect(preview).toContainText("4×4 board preview");
+    if (target) {
+      await expect(preview).toContainText(`Complete ${target} ranked games`);
+      await expect(preview).toContainText("Ranked games");
+      await expect(preview).toContainText(`0 / ${target} games`);
+      await expect(
+        preview.getByRole("button", { name: "Locked" }),
+      ).toBeDisabled();
+    } else {
+      await expect(preview).toContainText("Equipped");
+    }
+    if (skin === "mystery" && process.env.HC_EVIDENCE)
+      await preview.screenshot({
+        path: `docs/evidence/collection-english-${info.project.name}.png`,
+      });
+    const close = gallery.getByRole("button", { name: "Close preview" });
+    if (await close.isVisible()) await close.click();
+  }
+  await expect(gallery.locator("body")).not.toContainText(
+    /[ăâđêôơưà-ãè-éì-íò-õù-úỳỹ]|[ạ-ỵ]/i,
+    { useInnerText: true },
+  );
+  const labels = await gallery
+    .locator("[aria-label], [title], img[alt]")
+    .evaluateAll((elements) =>
+      elements.flatMap((el) => [
+        el.getAttribute("aria-label"),
+        el.getAttribute("title"),
+        el.getAttribute("alt"),
+      ]),
+    );
+  expect(labels.join(" ")).not.toMatch(/[ăâđêôơưà-ãè-éì-íò-õù-úỳỹ]|[ạ-ỵ]/i);
   await gallery.getByRole("button", { name: "Profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
   await page.getByRole("button", { name: "Lobby", exact: true }).click();
@@ -731,6 +784,20 @@ test("Đổi ngôn ngữ sảnh và giữ English sau tải lại", async ({ pag
   await expect(
     home(page).getByRole("heading", { name: "Chơi cờ" }),
   ).toBeVisible();
+  await home(page)
+    .getByRole("button", { name: "Bộ sưu tập", exact: true })
+    .click();
+  const vietnamese = page.frameLocator('iframe[title="Bộ sưu tập"]');
+  await expect(vietnamese.locator("title")).toHaveJSProperty(
+    "textContent",
+    "Bộ sưu tập — MaskChess",
+  );
+  await vietnamese.locator('[data-skin-card="shadow"]').click();
+  await expect(
+    vietnamese.locator(
+      "#desktop-preview-panel:visible, #mobile-preview-content:visible",
+    ),
+  ).toContainText("Hoàn tất 5 ván xếp hạng");
 });
 
 test("Google đăng nhập từ sảnh và thử lại từ hồ sơ", async ({ page }, info) => {

@@ -1,6 +1,7 @@
 import { tr, language, changeLanguage } from "../language";
 import resultCSS from "../result.css?raw";
-import { timePresets, type TimeControl } from "@hidden-chess/match";
+import { ratingMode, timePresets, type TimeControl } from "@hidden-chess/match";
+import { profileRating, ratingNames } from "../ratings";
 import { Navigation } from "../Navigation";
 import navigationCSS from "../navigation.css?raw";
 import { Avatar } from "../Avatar";
@@ -54,10 +55,18 @@ const templateText = {
   "Xem trước trên bàn cờ 4×4": "4×4 board preview",
   "Chỉ thay đổi hình dáng quân úp":
     "Only changes the appearance of hidden pieces",
-  "Ván hoàn tất": "Completed games",
-  "Hoàn tất ": "Complete ",
-  " ván online hợp lệ": " eligible online games",
-  " ván": " games",
+  "Mũ hề ba chóp cổ điển với họa tiết thoi tương phản.":
+    "Classic three-point jester hat with a contrasting diamond pattern.",
+  "Áo choàng trùm đầu bí ẩn với ánh mắt tím sắc lạnh.":
+    "A mysterious hood with piercing violet eyes.",
+  "Bóng ma mờ ảo được bao bọc bởi làn sương đêm.":
+    "A pale ghost wrapped in the night mist.",
+  "Chiến mã mang vương miện xe thành kiên cố.":
+    "A warhorse crowned with a sturdy rook tower.",
+  "Quân tốt đeo mặt nạ dạ hội thanh lịch.":
+    "A pawn wearing an elegant masquerade mask.",
+  "Khối đá nguyên khối khắc ngôi sao bốn cánh.":
+    "A solid stone block carved with a four-pointed star.",
   "Thông tin ván đấu và trò chuyện": "Game information and chat",
   "Quân Trắng": "White pieces",
   "Quân Đen": "Black pieces",
@@ -204,12 +213,13 @@ function timeButtons() {
     "M9 2h6m-3 0v3m6 2 2-2m-8 4v5l3 2m5-2a8 8 0 1 1-16 0 8 8 0 1 1 16 0Z";
   return timePresets
     .map(({ minutes, increment }, index) => {
-      const [name, icon, color] =
-        minutes < 3
-          ? [tr("Siêu chớp", "Bullet"), rocket, "#ffbd45"]
-          : minutes < 10
-            ? [tr("Chớp", "Blitz"), bolt, "#f5d55d"]
-            : [tr("Nhanh", "Rapid"), timer, "#a8d86a"];
+      const category = ratingMode(minutes);
+      const name = ratingNames[category];
+      const [icon, color] = {
+        bullet: [rocket, "#ffbd45"],
+        blitz: [bolt, "#f5d55d"],
+        rapid: [timer, "#a8d86a"],
+      }[category];
       const title =
         index % 3 === 0
           ? `<strong class="hc-time-title"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${icon}"/></svg>${name}</strong>`
@@ -433,11 +443,15 @@ export function StitchHome({
     const name = profileCard?.querySelector("h2");
     if (name) name.textContent = profile?.display_name ?? tr("Khách", "Guest");
     const stats = profileCard?.querySelector("h2 + div");
-    if (stats)
+    function showRating() {
+      if (!stats) return;
+      const category = ratingMode(pickedTime()?.minutes ?? 5);
       stats.textContent =
         profile && !profile.guest
-          ? `Elo ${profile.rating} · ${profile.history_count ?? 0} ${tr("ván", "games")}`
+          ? `${ratingNames[category]} · Elo ${profileRating(profile, category).score} · ${profile.history_count ?? 0} ${tr("ván", "games")}`
           : tr("Chơi với tư cách khách", "Playing as guest");
+    }
+    showRating();
     const resumeButton = doc.querySelector<HTMLButtonElement>("[data-resume]");
     if (resumeButton) {
       resumeButton.textContent = tr("Tiếp tục ván", "Resume game");
@@ -486,6 +500,7 @@ export function StitchHome({
       if (destinations(event, navigate)) return;
       const target = (event.target as Element).closest("a,button");
       if (target?.matches("[data-resume]")) navigate("play");
+      else if (target?.matches("[data-time-btn]")) showRating();
       else if (target?.matches("[data-quick-match]")) intent("quick");
       else if (target?.matches('[data-component-id="button-primary"]')) {
         event.preventDefault();

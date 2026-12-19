@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ratingModes } from "@hidden-chess/match";
 import { actorFor, authRoute, issueSession } from "./auth";
 import { leaderboard } from "./leaderboard";
 import { roomCall, roomConfig, timeConfig } from "./room";
@@ -254,7 +255,9 @@ async function me(env: Env, actor: Actor, request: Request) {
     if (obsolete.length) await photos?.delete(obsolete).catch(() => {});
   }
   const profile = await env.DB.prepare(
-    "SELECT display_name,avatar_id,background_id,skin_id,rating,peak_rating,games_count,wins FROM profiles WHERE user_id=?",
+    `SELECT display_name,avatar_id,background_id,skin_id,rating,peak_rating,games_count,wins,
+            bullet_rating,bullet_peak_rating,rapid_rating,rapid_peak_rating
+     FROM profiles WHERE user_id=?`,
   )
     .bind(userId)
     .first();
@@ -315,8 +318,13 @@ export default {
       }
       return authRoute(env, request, path);
     }
-    if (path === "/api/leaderboard" && request.method === "GET")
-      return json(await leaderboard(env));
+    if (path === "/api/leaderboard" && request.method === "GET") {
+      const category = z
+        .enum(ratingModes)
+        .safeParse(url.searchParams.get("category") ?? "blitz");
+      if (!category.success) return fail("Hạng Elo không hợp lệ.");
+      return json(await leaderboard(env, category.data));
+    }
     if (
       (path === "/api/rooms" ||
         path === "/api/rooms/join" ||
@@ -404,7 +412,7 @@ export default {
     if (path === "/api/me/ratings" && request.method === "GET") {
       if (!actor.userId) return json([]);
       const ratings = await env.DB.prepare(
-        `SELECT started_at, ended_at, before_rating, after_rating
+        `SELECT category, started_at, ended_at, before_rating, after_rating
          FROM rating_events JOIN games ON games.id = rating_events.game_id
          WHERE user_id = ? ORDER BY ended_at, rating_events.rowid`,
       )

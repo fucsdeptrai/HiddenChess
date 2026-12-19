@@ -3,6 +3,8 @@ import { Avatar } from "./Avatar";
 import { useEffect, useState } from "react";
 import type { Profile } from "./Account";
 import { api } from "./remote";
+import { ratingModes, type RatingMode } from "@hidden-chess/match";
+import { profileRating, ratingNames } from "./ratings";
 
 type Entry = {
   rank: number;
@@ -16,12 +18,15 @@ type Entry = {
 };
 
 export function Leaderboard({ profile }: { profile: Profile | null }) {
+  const [category, setCategory] = useState<RatingMode>("blitz");
   const [entries, setEntries] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    void api<{ entries: Entry[]; total: number }>("/api/leaderboard")
+    void api<{ entries: Entry[]; total: number }>(
+      `/api/leaderboard?category=${category}`,
+    )
       .then((data) => {
         if (!active) return;
         setEntries(data.entries);
@@ -42,7 +47,7 @@ export function Leaderboard({ profile }: { profile: Profile | null }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [category]);
   const first = entries[0];
   const last = entries.at(-1);
   const own = profile && !profile.guest ? profile : null;
@@ -62,9 +67,33 @@ export function Leaderboard({ profile }: { profile: Profile | null }) {
         </div>
         {own && (
           <p className="leaderboard-self">
-            {tr("Elo của bạn", "Your Elo")} <strong>{own.rating}</strong>
+            {tr("Elo của bạn", "Your Elo")}{" "}
+            <strong>{profileRating(own, category).score}</strong>
           </p>
         )}
+      </div>
+      <div
+        className="leaderboard-modes"
+        role="group"
+        aria-label={tr("Chế độ xếp hạng", "Ranked time control")}
+      >
+        {ratingModes.map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            data-rating-mode={mode}
+            aria-pressed={category === mode}
+            onClick={() => {
+              if (category === mode) return;
+              setLoading(true);
+              setError("");
+              setEntries([]);
+              setCategory(mode);
+            }}
+          >
+            {ratingNames[mode]}
+          </button>
+        ))}
       </div>
       {loading && (
         <p role="status">
