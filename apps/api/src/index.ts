@@ -167,21 +167,32 @@ async function me(env: Env, actor: Actor, request: Request) {
     return request.method === "GET"
       ? json({ guest: true, display_name: actor.name, skin_id: "A" })
       : fail("Đăng nhập để đổi hồ sơ.", 403);
+  const counts = await env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM seats JOIN games ON games.id = seats.game_id
+        WHERE actor_ref = ? AND ended_at IS NOT NULL) AS history_count,
+       (SELECT COUNT(*) FROM rating_events WHERE user_id = ?) AS ranked_games_count`,
+  )
+    .bind(actor.ref, userId)
+    .first<{ history_count: number; ranked_games_count: number }>();
+  const owned = await env.DB.prepare(
+    "SELECT skin_id FROM unlocks WHERE user_id=?",
+  )
+    .bind(userId)
+    .all<{ skin_id: string }>();
+  const unlocked = new Set([
+    "A",
+    ...owned.results.map(({ skin_id }) => skin_id),
+  ]);
+  for (const [skin, { target }] of Object.entries(unlockRules))
+    if ((counts?.ranked_games_count ?? 0) >= target) unlocked.add(skin);
   if (request.method === "PATCH") {
     const data = configurations.safeParse(
       await request.json().catch(() => null),
     );
     if (!data.success) return fail("Cài đặt hồ sơ không hợp lệ.");
     const { displayName, avatarId, backgroundId, skinId } = data.data;
-    if (
-      skinId &&
-      skinId !== "A" &&
-      !(await env.DB.prepare(
-        "SELECT 1 FROM unlocks WHERE user_id=? AND skin_id=?",
-      )
-        .bind(userId, skinId)
-        .first())
-    )
+    if (skinId && !unlocked.has(skinId))
       return fail("Bộ quân chưa mở khóa.", 403);
     const photos = env.PHOTOS;
     const origin = env.PHOTO_ORIGIN ?? "/api";
@@ -247,15 +258,11 @@ async function me(env: Env, actor: Actor, request: Request) {
   )
     .bind(userId)
     .first();
-  const unlocked = await env.DB.prepare(
-    "SELECT skin_id FROM unlocks WHERE user_id=?",
-  )
-    .bind(userId)
-    .all<{ skin_id: string }>();
   return json({
     ...profile,
+    ...counts,
     guest: false,
-    unlocked: ["A", ...unlocked.results.map(({ skin_id }) => skin_id)],
+    unlocked: [...unlocked],
     rules: unlockRules,
   });
 }
@@ -419,18 +426,22 @@ export default {
            FROM mine WHERE ended_at < ? OR (ended_at = ? AND id < ?)
            ORDER BY ended_at DESC, id DESC LIMIT 20
          )
-         SELECT page.id, mode, started_at, ended_at, outcome, reason, ply, rating_status, side, total,
+         SELECT page.id, page.mode, page.started_at, page.ended_at, page.outcome, page.reason,
+                page.ply, page.rating_status, page.side, page.total,
+                json_extract(replay.public_replay, '$.initialMs') AS initial_ms,
+                json_extract(replay.public_replay, '$.incrementMs') AS increment_ms,
                 coalesce(p.display_name, virtual.display_name, 'Virtual Player ' || bot.id, 'Khách') AS opponent_name,
                 coalesce(p.avatar_id, virtual.avatar_id) AS opponent_avatar,
                 other.before_rating AS opponent_rating,
                 own.before_rating AS my_rating, own.delta
          FROM page
+         JOIN games replay ON replay.id = page.id
          LEFT JOIN profiles p ON p.user_id = page.opponent_id
          LEFT JOIN bot_profiles bot ON page.opponent LIKE 'bot:%' AND bot.id = substr(page.opponent,5)
          LEFT JOIN profiles virtual ON virtual.user_id = printf('virtual:%03d', bot.id) AND bot.id IS NOT NULL
          LEFT JOIN rating_events own ON own.game_id = page.id AND own.user_id = ?
          LEFT JOIN rating_events other ON other.game_id = page.id AND other.user_id = page.opponent_id
-         ORDER BY ended_at DESC, page.id DESC`,
+         ORDER BY page.ended_at DESC, page.id DESC`,
       );
       const cursor = Number(url.searchParams.get("cursor")) || Date.now() + 1;
       const rows = await list

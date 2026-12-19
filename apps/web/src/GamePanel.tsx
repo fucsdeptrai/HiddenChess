@@ -37,6 +37,7 @@ export function Player({
   giftLabel,
   name,
   avatar,
+  rating,
 }: {
   view: View | null;
   color: Color;
@@ -46,6 +47,7 @@ export function Player({
   giftLabel?: string;
   name?: string;
   avatar?: ReactNode;
+  rating?: number;
 }) {
   const [, tick] = useState(0);
   const activeClock = view?.clock.active;
@@ -71,6 +73,7 @@ export function Player({
   return (
     <div className="player" data-color={color}>
       <span
+        className="player-identity"
         style={{
           backgroundSize:
             Math.min(100, (100 * remaining) / initialMs) + "% 3px",
@@ -78,7 +81,14 @@ export function Player({
       >
         {avatar ?? <PieceImage color={color} kind="K" size={30} />}
         <strong>{label ?? colorName(color)}</strong>
-        {active && " " + tr("· Đến lượt", "· To move")}
+        {active && (
+          <small className="player-turn">{tr("Đến lượt", "To move")}</small>
+        )}
+        {rating != null && (
+          <small className="player-rating" aria-label={`Elo ${rating}`}>
+            {rating}
+          </small>
+        )}
       </span>
       <div className="actions">
         {gift && (
@@ -283,14 +293,16 @@ export function ResultCard({
   side,
   rating,
   live,
-  home,
+  newOpponent,
+  newOpponentDisabled,
   again,
 }: {
   view: View;
   side: Color | null;
   rating?: { before: number; after: number };
   live: boolean;
-  home: () => void;
+  newOpponent?: () => void;
+  newOpponentDisabled?: boolean;
   again: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -331,6 +343,14 @@ export function ResultCard({
         borderColor: won ? "#f7cc65" : result.winner ? "#f48787" : "#9ecbff",
       }}
     >
+      <button
+        className="result-close"
+        type="button"
+        aria-label={tr("Đóng kết quả", "Close result")}
+        onClick={() => setOpen(false)}
+      >
+        ×
+      </button>
       {won &&
         Array.from({ length: 22 }, (_, i) => (
           <i
@@ -373,15 +393,15 @@ export function ResultCard({
             ? tr("Đề nghị tái đấu", "Offer rematch")
             : tr("Tái đấu", "Rematch")}
         </button>
-        <button onClick={() => setOpen(false)}>
-          {tr("Xem lại", "Review")}
-        </button>
-        <button
-          onClick={home}
-          aria-label={tr("Trở về sảnh chính", "Return to lobby")}
-        >
-          {tr("Về sảnh", "Lobby")}
-        </button>
+        {newOpponent && (
+          <button
+            type="button"
+            disabled={newOpponentDisabled}
+            onClick={newOpponent}
+          >
+            {tr("Đối thủ mới", "New opponent")}
+          </button>
+        )}
       </footer>
     </section>
   );

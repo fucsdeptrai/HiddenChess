@@ -51,5 +51,5 @@ Bội số khoảng cách 4px, lề 12–16px, điều khiển chạm tối thi�
 | F mystery | Mystery | Khối đứng, sao bốn cánh | Hoàn tất 25 ván |
 
 - Kiểm kê 12 SVG quân thật và 12 SVG quân úp. viewBox 0 0 48 48, đế cùng cao độ, giữ khoảng thở 3px. Kiểm tra 32/44/64px và bàn đầy 30 Joker. Riêng D tránh nhầm với Mã bằng huy hiệu úp. C giữ tương phản đủ khi giảm độ mờ. Mỗi skin thay cả hai phe trên thiết bị người chọn.
-- Chỉ đếm ván online giữa hai tài khoản kết thúc hợp lệ, tối thiểu 10 nửa nước hoặc chiếu hết. Ván hủy, bot và chung máy không tăng mốc. Mốc cộng dồn không trừ khi tụt điểm. Mỗi lần nhận ghi duy nhất một lần, đạt nhiều mốc hiện chung một bảng.
+- Mốc mở skin đếm ván xếp hạng đã chốt Elo, gồm cả ván xếp hạng ghép với bot. Skin đã mở được giữ khi đổi điều kiện hoặc tụt Elo. Mỗi skin được trao một lần.
 - Cấu hình khởi đầu 6 avatar động vật và 3 nền (than, xanh đêm, xám). Tài khoản có thể tải ảnh cá nhân để dùng ở sảnh và bảng xếp hạng. Nền chỉ ở ngoài bàn. Tất cả mỹ phẩm không sửa luật, đồng hồ hay dữ liệu đối phương. Ghi nguồn và giấy phép cho tài sản ngoài dự án.

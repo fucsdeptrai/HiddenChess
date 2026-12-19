@@ -43,6 +43,18 @@
 .result-rating [data-change="gain"] {
   color: #9ee6a9;
 }
+.hc-live .hc-result .result-close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #e5dfed;
+  font-size: 24px;
+}
 .hc-result footer {
   display: flex;
   justify-content: center;

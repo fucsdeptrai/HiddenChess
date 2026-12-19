@@ -55,9 +55,6 @@ async function join(page: Page, code: string) {
     .fill(code.toLowerCase());
   await home(page).getByRole("link", { name: "Vào bàn", exact: true }).click();
 }
-async function ready(page: Page) {
-  await page.getByRole("button", { name: "Sẵn sàng", exact: true }).click();
-}
 async function profile(page: Page, name: string) {
   await page.goto("/?view=account");
   await page.getByRole("button", { name: `Thử với ${name}` }).click();
@@ -213,29 +210,31 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
   try {
     await online(page);
     await home(page)
-      .getByRole("radio", { name: /^30 phút,/ })
+      .getByRole("radio", { name: /^10 \+ 15,/ })
       .click();
     await create(page);
     const code = await codeOf(page);
+    await expect(page.locator('iframe[title="Sảnh MaskChess"]')).toBeVisible();
+    await expect(gameFrame(page).locator(".square")).toHaveCount(0);
     await join(other, code);
-    await expect(
-      other.getByRole("heading", { name: `Giao hữu · ${code}` }),
-    ).toBeVisible();
-    await expect(other.getByText("Thời gian 30+0")).toBeVisible();
-    await page
-      .getByRole("combobox", { name: "Thời gian" })
-      .selectOption("10+15");
-    await expect(other.getByText("Thời gian 10+15")).toBeVisible();
+    for (const player of [page, other]) {
+      await expect(gameFrame(player).locator(".square")).toHaveCount(64);
+      await expect(gameFrame(player).locator(".clock").first()).toHaveText(
+        "10:00",
+      );
+      await expect(
+        gameFrame(player).getByRole("button", { name: "Sẵn sàng" }),
+      ).toHaveCount(0);
+    }
+    if (process.env.HC_EVIDENCE)
+      await gameFrame(other)
+        .locator(".board")
+        .screenshot({
+          path: `docs/evidence/invite-auto-start-${testInfo.project.name}.png`,
+        });
     const spectator = await third.newPage();
     await join(spectator, code);
     await expect(spectator.getByRole("status")).toContainText("đủ hai người");
-    await ready(page);
-    await expect(
-      page.getByRole("button", { name: "Hủy sẵn sàng" }),
-    ).toBeVisible();
-    await ready(other);
-    await expect(gameFrame(page).locator(".square")).toHaveCount(64);
-    await expect(gameFrame(other).locator(".square")).toHaveCount(64);
     for (let ply = 0; ply < 10; ply++) {
       const color = ply % 2 === 0 ? "w" : "b";
       const candidate = await gameFrame(page)
@@ -357,12 +356,7 @@ test("P07 · nước đi trước tự chạy khi tới lượt", async ({ page,
     await online(page);
     await create(page);
     const code = await codeOf(page);
-    await join(other, code);
-    await ready(other);
-    await expect(
-      page.getByText("Khách · Sẵn sàng", { exact: true }),
-    ).toBeVisible();
-    await ready(page);
+    await other.goto(`/join?code=${code}`);
     for (const player of [page, other])
       await expect(gameFrame(player).locator(".square")).toHaveCount(64);
     const isWhite = async (player: Page) =>
@@ -480,18 +474,15 @@ test("N02–N03, R01 · tài khoản test, hồ sơ và chốt Elo hai bên", as
       "midnight",
     );
     await online(page);
+    await home(page)
+      .getByRole("radio", { name: /^3 \+ 2,/ })
+      .click();
+    await home(page)
+      .getByRole("radio", { name: /Xếp hạng/i })
+      .click();
     await create(page);
     const code = await codeOf(page);
     await join(other, code);
-    await page.getByRole("button", { name: "Đổi sang xếp hạng" }).click();
-    await expect(
-      other.getByRole("heading", { name: `Xếp hạng · ${code}` }),
-    ).toBeVisible();
-    await ready(page);
-    await expect(
-      page.getByRole("button", { name: "Hủy sẵn sàng" }),
-    ).toBeVisible();
-    await ready(other);
     await expect(gameFrame(page).locator(".square")).toHaveCount(64);
     page.once("dialog", (dialog) => dialog.accept());
     await gameFrame(page)
@@ -510,6 +501,7 @@ test("N02–N03, R01 · tài khoản test, hồ sơ và chốt Elo hai bên", as
     await page.goto("/?view=account");
     const row = page.locator(".past-game").first();
     await expect(row).toContainText("Minh");
+    await expect(row.locator(".past-duration")).toHaveText("3+2");
     await expect(row.locator(".past-result")).toHaveAttribute(
       "data-result",
       "loss",
@@ -545,9 +537,23 @@ test("N02–N03, R01 · tài khoản test, hồ sơ và chốt Elo hai bên", as
     ).toBe(true);
     if (process.env.HC_EVIDENCE)
       await page.screenshot({
-        path: `docs/evidence/profile-history-${info.project.name}.png`,
+        path: `docs/evidence/history-time-control-${info.project.name}.png`,
         fullPage: true,
       });
+    await page.route(
+      "**/api/me/games",
+      async (route) => {
+        const response = await route.fetch();
+        const games = await response.json();
+        games[0].initial_ms = null;
+        games[0].increment_ms = null;
+        await route.fulfill({ response, json: games });
+      },
+      { times: 1 },
+    );
+    await page.reload();
+    await expect(row).toContainText("Minh");
+    await expect(row.locator(".past-duration")).toHaveCount(0);
     await page.getByRole("button", { name: "Đăng xuất" }).click();
     await expect
       .poll(async () => (await page.request.get("/api/me")).status())
@@ -739,7 +745,7 @@ test("Hủy ván khi Đen chưa đi nước đầu sau 10 giây", async ({
 
 test("Ghép nhanh xếp hạng với bot cập nhật D1", async ({ page }, info) => {
   await profile(page, "An");
-  const before = (await (await page.request.get("/api/me")).json()).rating;
+  const before = await (await page.request.get("/api/me")).json();
   await page.goto("/");
   await home(page)
     .getByRole("radio", { name: /Xếp hạng/i })
@@ -756,24 +762,26 @@ test("Ghép nhanh xếp hạng với bot cập nhật D1", async ({ page }, info
   await game.getByRole("button", { name: "Đầu hàng", exact: true }).click();
   await expect(game.getByText(/Elo của bạn/)).toBeVisible();
   const after = (await (await page.request.get("/api/me")).json()).rating;
-  expect(after).toBeLessThan(before);
+  expect(after).toBeLessThan(before.rating);
+  await expect(game.locator(".player-rating").last()).toHaveText(String(after));
   await game.getByRole("button", { name: "Tái đấu", exact: true }).click();
   await expect(game.getByText(/Elo của bạn/)).toHaveCount(0);
+  await expect(game.locator(".player-rating").last()).toHaveText(String(after));
   page.once("dialog", (d) => d.accept());
   await game.getByRole("button", { name: "Đầu hàng", exact: true }).click();
   await expect(game.getByText(/Elo của bạn/)).toBeVisible();
-  expect(
-    (await (await page.request.get("/api/me")).json()).rating,
-  ).toBeLessThan(after);
+  const updated = await (await page.request.get("/api/me")).json();
+  expect(updated.rating).toBeLessThan(after);
+  expect(updated.history_count).toBe(before.history_count + 2);
+  expect(updated.ranked_games_count).toBe(before.ranked_games_count + 2);
+  expect(updated.games_count).toBe(before.games_count);
   await page.goto("/?view=account");
   const row = page.locator(".past-game").first();
   await expect(row.locator(".past-mode time")).toHaveAttribute(
     "datetime",
     /^\d{4}-/,
   );
-  await expect(row.locator(".past-duration")).toContainText(
-    /Thời lượng .*giây/,
-  );
+  await expect(row.locator(".past-duration")).toHaveText("5 phút");
   await expect(
     row.locator(".past-player b").filter({ hasText: /^[A-Za-z]{3,}$/ }),
   ).toBeVisible();
@@ -782,9 +790,47 @@ test("Ghép nhanh xếp hạng với bot cập nhật D1", async ({ page }, info
       element.scrollIntoView({ block: "center" }),
     );
     await row.screenshot({
-      path: `docs/evidence/virtual-match-history-${info.project.name}.png`,
+      path: `docs/evidence/history-time-control-no-increment-${info.project.name}.png`,
     });
   }
+  await page.getByRole("button", { name: "Sảnh" }).click();
+  await home(page)
+    .getByRole("radio", { name: /Giao hữu/i })
+    .click();
+  await home(page).getByRole("button", { name: "Ghép trận nhanh" }).click();
+  await expect(
+    game.getByRole("heading", { name: "Ghép trận nhanh", exact: true }),
+  ).toBeVisible({ timeout: 12000 });
+  page.once("dialog", (dialog) => dialog.accept());
+  await game.getByRole("button", { name: "Đầu hàng", exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get("/api/me")).json()).history_count,
+    )
+    .toBe(updated.history_count + 1);
+  await page.goto("/?view=account");
+  await expect(page.locator(".past-games h3 span")).toHaveText(
+    `(${updated.history_count + 1})`,
+  );
+  await page.getByRole("button", { name: "Sảnh" }).click();
+  await expect(home(page).locator("aside article h2 + div")).toHaveText(
+    `Elo ${updated.rating} · ${updated.history_count + 1} ván`,
+  );
+  await expect(home(page).getByText("Ván trên máy")).toHaveCount(0);
+  if (process.env.HC_EVIDENCE)
+    await home(page)
+      .locator("aside article")
+      .screenshot({
+        path: `docs/evidence/lobby-history-count-${info.project.name}.png`,
+      });
+  await home(page)
+    .getByRole("navigation", { name: "Điều hướng chính" })
+    .getByRole("button", { name: "Bộ sưu tập" })
+    .click();
+  await expect(
+    collection(page).locator('[data-skin-card="mystery"]'),
+  ).toContainText(`${updated.ranked_games_count} / 25 ván`);
 });
 
 test("Ghép nhanh xếp hạng từ chối khách và chốt Elo hai tài khoản", async ({
@@ -816,6 +862,17 @@ test("Ghép nhanh xếp hạng từ chối khách và chốt Elo hai tài khoả
       await expect(gameFrame(player).locator(".player strong")).toHaveText(
         names,
       );
+    for (const player of [page, other]) {
+      await expect(gameFrame(player).locator(".player-avatar")).toHaveCount(2);
+      await expect(gameFrame(player).locator(".player-rating")).toHaveCount(2);
+    }
+    if (process.env.HC_EVIDENCE)
+      await gameFrame(page)
+        .locator(".player-identity")
+        .last()
+        .screenshot({
+          path: `docs/evidence/player-identity-${info.project.name}.png`,
+        });
     const isWhite = await gameFrame(page)
       .getByRole("button", { name: /^a1,/ })
       .evaluate(
@@ -835,6 +892,15 @@ test("Ghép nhanh xếp hạng từ chối khách và chốt Elo hai tài khoả
       await expect(game.getByText(/Elo của bạn/)).toBeVisible();
       const result = game.getByRole("region", { name: "Kết quả ván đấu" });
       await expect(result.getByRole("heading")).toHaveText(winner);
+      await expect(
+        result.getByRole("button", { name: "Đối thủ mới" }),
+      ).toBeVisible();
+      await expect(
+        result.getByRole("button", { name: "Đóng kết quả" }),
+      ).toBeVisible();
+      await expect(result.getByRole("button", { name: "Về sảnh" })).toHaveCount(
+        0,
+      );
       await expect(result.locator(".result-rating")).toHaveText(
         change === "loss" ? /^Elo \d+ −\d+$/ : /^Elo \d+ \+\d+$/,
       );
@@ -842,33 +908,38 @@ test("Ghép nhanh xếp hạng từ chối khách và chốt Elo hai tài khoả
       if (process.env.HC_EVIDENCE && change === "loss")
         await result.screenshot({
           animations: "disabled",
-          path: `docs/evidence/result-rating-${info.project.name}.png`,
+          path: `docs/evidence/result-actions-${info.project.name}.png`,
         });
     }
     const game = gameFrame(page);
-    await game.getByRole("button", { name: "Xem lại", exact: true }).click();
+    await game
+      .getByRole("button", { name: "Đóng kết quả", exact: true })
+      .click();
     const tools = game.locator(".room-tools");
     await expect(tools.getByRole("button")).toHaveText(["Đối thủ mới"]);
     if (process.env.HC_EVIDENCE)
       await tools.screenshot({
         path: `docs/evidence/new-opponent-${info.project.name}.png`,
       });
-    const request = page.waitForRequest(
+    const request = other.waitForRequest(
       (r) =>
         new URL(r.url()).pathname === "/api/quick-match" &&
         r.method() === "POST",
     );
-    await tools.getByRole("button", { name: "Đối thủ mới" }).click();
+    await gameFrame(other)
+      .getByRole("region", { name: "Kết quả ván đấu" })
+      .getByRole("button", { name: "Đối thủ mới" })
+      .click();
     expect((await request).postDataJSON()).toEqual({
       mode: "ranked",
       minutes: 5,
       increment: 0,
     });
-    const cancel = page.getByRole("button", { name: "Hủy ghép trận" });
+    const cancel = other.getByRole("button", { name: "Hủy ghép trận" });
     await expect(cancel).toBeVisible();
     await cancel.click();
     await expect(
-      home(page).getByRole("button", { name: "Ghép trận nhanh" }),
+      home(other).getByRole("button", { name: "Ghép trận nhanh" }),
     ).toBeVisible();
   } finally {
     await other.close();

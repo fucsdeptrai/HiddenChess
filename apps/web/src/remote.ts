@@ -48,6 +48,8 @@ const serverMessages: Record<string, string> = {
     "Quick match settings cannot be changed.",
   "Bàn đã thay đổi. Hãy thử lại.": "Room changed. Try again.",
   "Chỉ chủ bàn được đổi thiết lập.": "Only the host can change settings.",
+  "Không thể đấu xếp hạng với cùng một tài khoản.":
+    "You cannot play a ranked game against the same account.",
   "Xếp hạng cần hai tài khoản.": "Ranked games require two accounts.",
   "Chưa thể vào ván xếp hạng.": "Could not start the ranked game.",
   "Ván chưa bắt đầu.": "The game has not started.",
@@ -89,6 +91,7 @@ export type Snapshot = {
     rankedAvailable: boolean;
   };
   game: View | null;
+  playerProfiles?: Record<Color, { avatarId?: string; rating?: number }>;
   chat: { id: string; side: Color; text: string; at: number }[];
   ratingPending: boolean;
   ratingBlocked: boolean;

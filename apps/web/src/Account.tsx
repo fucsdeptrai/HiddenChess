@@ -14,6 +14,8 @@ export type Profile = {
   rating: number;
   peak_rating: number;
   games_count: number;
+  history_count: number;
+  ranked_games_count: number;
   wins: number;
   unlocked?: string[];
 };
@@ -158,7 +160,7 @@ export function Account({
                 <p>
                   {owned
                     ? tr("Đã mở", "Unlocked")
-                    : `${tr("Ván hoàn tất", "Games completed")} ${profile?.games_count ?? 0}/${target}`}
+                    : `${tr("Ván xếp hạng", "Ranked games")} ${profile?.ranked_games_count ?? 0}/${target}`}
                 </p>
                 <button
                   disabled={

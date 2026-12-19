@@ -340,3 +340,24 @@ Sau ván ghép nhanh, hàng công cụ được thay bằng Đối thủ mới. 
 ### Mở đấu xếp hạng trên Worker maskchess
 
 Bật `RANKED_ENABLED` trong wrangler.jsonc ở gốc. Triển khai từ commit 2951066 với riêng thay đổi này. Cloudflare xác nhận phiên bản 9061141e-cb93-41a5-85f7-f4364137958f nhận 100% lưu lượng và cờ xếp hạng là true. Dry-run, health, tùy chọn Google và đọc bảng xếp hạng từ D1 đều đạt. Playwright local 4/4 trên Chrome và iPhone mô phỏng với nhóm Ghép nhanh xếp hạng. Bước xác nhận trên cloud là đăng nhập Google, chọn Xếp hạng → Ghép trận nhanh, hoàn thành một ván và đối chiếu Elo cùng lịch sử trong Hồ sơ.
+
+### Bàn mời tự bắt đầu khi đủ hai người
+Chọn chế độ và mốc thời gian ở sảnh, tạo bàn và gửi mã hoặc link. Chủ bàn vẫn ở sảnh đến khi người thứ hai vào thành công, sau đó cả hai mở cùng ván. Không có bước sẵn sàng. Kiểm tra cạnh tranh ghế, xác nhận cùng gameId, nối lại và Elo ván mời xếp hạng. Build, typecheck và lint đạt. Nhóm online và giao thức ban đầu đạt 31/32, bài Chrome còn so đồng hồ theo thiết lập cũ. Sửa bài kiểm tra để chọn 10+15 ở sảnh và chạy lại nhóm bàn mời 6/6 trên Chrome/iPhone. [Chrome](docs/evidence/invite-auto-start-chromium.png) · [iPhone](docs/evidence/invite-auto-start-mobile.png). Chưa triển khai.
+
+### Chế độ thời gian trong lịch sử ván
+
+Lưu thời gian ban đầu và thời gian cộng mỗi nước cùng bản ghi ván trong D1. Mở Hồ sơ sau một ván 3+2 hoặc 5 phút để đối chiếu với thiết lập ở sảnh. Ván cũ thiếu dữ liệu thời gian chỉ hiện ngày giờ và kết quả. Đạt build, typecheck, lint, Vitest 61/61 và Playwright 4/4 với nhóm hồ sơ và ghép nhanh xếp hạng với bot. [Desktop](docs/evidence/history-time-control-chromium.png) · [iPhone mô phỏng](docs/evidence/history-time-control-mobile.png). Chưa triển khai Cloudflare.
+
+### Chặn tự đấu xếp hạng từ hai phiên
+Ngoài chế độ thử local, cùng tài khoản không thể dùng mã mời xếp hạng của mình, chiếm hai ghế hoặc tiếp quản lượt tìm đang chờ của phiên khác. Lệnh thử lại cùng phiên vẫn hoạt động. Luồng tài khoản thử trong dev giữ nguyên và kiểm tra D1 từ chối cấp hai ghế Elo cho cùng user ID. Kiểm chứng bằng các ca RoomDO mô phỏng cấu hình production và dev, kiểm tra khóa D1 và Playwright bàn mời/ghép nhanh xếp hạng trên Chrome/iPhone (4/4). Build, typecheck và lint đạt. Chưa triển khai.
+
+### Thẻ kết quả và thông tin hai người chơi
+Thẻ kết quả online giữ Tái đấu, thêm Đối thủ mới và dấu × để đóng. Logo Joker ở đầu màn hình điện thoại dẫn về sảnh. Hàng tên dùng ảnh đại diện từ hồ sơ công khai và căn Elo bên phải. Elo cập nhật sau quyết toán và giữ đúng khi đổi màu tái đấu. Tài khoản khách không hiện Elo. Kiểm tra bằng hai tài khoản thử ghép xếp hạng, đầu hàng, đóng thẻ và mở lượt ghép mới từ thẻ của người còn lại. Build, typecheck, lint, Vitest 65/65, Playwright ván chung máy và xếp hạng 6/6, kiểm tra lại Elo khi tái đấu 4/4 và bố cục cuối 2/2. [Thẻ kết quả](docs/evidence/result-actions-mobile.png) · [Hàng người chơi](docs/evidence/player-identity-mobile.png). Chưa triển khai.
+
+### Số ván ở sảnh và mốc Bộ sưu tập
+
+Thẻ hồ sơ ở sảnh đếm toàn bộ ván đã lưu trong lịch sử online. Bộ sưu tập dùng số ván xếp hạng đã chốt, gồm cả ghép xếp hạng với bot, và giữ các skin đã mở. Bỏ thẻ Ván trên máy và chỉ hiện nút Tiếp tục ván cạnh các chế độ offline khi có ván đang chơi dở. Kiểm tra bằng hai ván xếp hạng và một ván giao hữu, đối chiếu thẻ sảnh và Hồ sơ tăng ba ván, Bộ sưu tập tăng hai ván. Đạt build, typecheck, lint, Vitest 65/65 và Playwright 6/6 trên Chrome và iPhone mô phỏng. [Desktop](docs/evidence/lobby-history-count-chromium.png) · [iPhone mô phỏng](docs/evidence/lobby-history-count-mobile.png). Chưa triển khai Cloudflare.
+
+### Kiểm tra mức sẵn sàng phát hành
+
+Bản mã trong workspace đạt build, lint, typecheck, Vitest 65/65 và Playwright 102/102 trên Chrome, WebKit và iPhone mô phỏng. Dry-run Worker maskchess đạt. Bản cloud đang bật xếp hạng, Google hoạt động ở bước tùy chọn đăng nhập, D1 đã đủ migration và API trả 200 hồ sơ ảo. Khi kiểm tra, D1 có 10 ván online đã lưu và chưa có kết quả xếp hạng. Các thay đổi mới vẫn ở workspace. Bước xác nhận trước khi mở rộng là cập nhật bản beta rồi chơi một ván xếp hạng bằng Google trên hai thiết bị thật, kiểm tra nối lại, Elo và lịch sử. Chưa xác minh chính sách dữ liệu và khôi phục D1.

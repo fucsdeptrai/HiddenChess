@@ -45,6 +45,9 @@ export function Online({
   const [review, setReview] = useState<number | null>(null);
   const previousGame = useRef<Snapshot["game"]>(null);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [joining, setJoining] = useState(
+    () => intent?.kind === "join" || (location.pathname === "/join" && !!code),
+  );
   const [finding, setFinding] = useState(intent?.kind === "quick");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -126,6 +129,7 @@ export function Online({
     mounted.current = true;
     const roomId = sessionStorage.getItem("hidden-chess-room");
     if (intent) void enter(intent.kind, intent);
+    else if (location.pathname === "/join" && code) void enter("join");
     else if (roomId)
       remote.current = new RemoteSession(
         roomId,
@@ -176,6 +180,7 @@ export function Online({
     entering.current = true;
     setError("");
     setFinding(kind === "quick");
+    setJoining(kind === "join");
     setStatus("");
     try {
       await api("/api/guest", {});
@@ -196,7 +201,11 @@ export function Online({
             : await api<Snapshot>("/api/rooms/join", {
                 code: selection?.code ?? code,
               });
-      if (mounted.current) connect(room);
+      if (mounted.current) {
+        connect(room);
+        if (kind === "join" && location.pathname === "/join")
+          history.replaceState(null, "", "/");
+      }
     } catch (cause) {
       if (mounted.current)
         setError(
@@ -206,7 +215,10 @@ export function Online({
         );
     } finally {
       entering.current = false;
-      if (mounted.current) setStatus("");
+      if (mounted.current) {
+        setStatus("");
+        setJoining(false);
+      }
     }
   }
 
@@ -241,7 +253,6 @@ export function Online({
   const lobby = snapshot?.lobby;
   const game = snapshot?.game ?? null;
   const side = snapshot?.side;
-  const ready = lobby?.isOwner ? lobby.ownerReady : lobby?.guestReady;
   const visibleChat =
     snapshot?.chat.filter(
       (message) => message.at > seenChat && message.side !== side,
@@ -291,8 +302,8 @@ export function Online({
   }, [finding, error]);
 
   useEffect(() => {
-    if (inlineInvite && (lobby?.guest || game)) navigate("online");
-  }, [inlineInvite, lobby?.guest, game, navigate]);
+    if (inlineInvite && game) navigate("online");
+  }, [inlineInvite, game, navigate]);
 
   const inviteStatus = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -380,6 +391,9 @@ export function Online({
         </button>
       </dialog>
     );
+
+  if (joining && !lobby)
+    return <p role="status">{tr("Đang vào bàn…", "Joining room…")}</p>;
 
   if (!lobby)
     return (
@@ -474,10 +488,17 @@ export function Online({
           : game?.players[color]
       }
       avatar={
-        color !== side && lobby.botAvatar ? (
-          <Avatar id={lobby.botAvatar} />
-        ) : undefined
+        <span className="player-avatar">
+          <Avatar
+            id={
+              snapshot.playerProfiles?.[color].avatarId ??
+              (lobby.bot && color !== side ? lobby.botAvatar : undefined) ??
+              "fox"
+            }
+          />
+        </span>
       }
+      rating={snapshot.playerProfiles?.[color].rating}
       color={color}
       offset={offset.current}
       initialMs={lobby.minutes * 60000}
@@ -542,23 +563,26 @@ export function Online({
       {tr("Rời bàn", "Leave room")}
     </button>
   );
+  async function findNewOpponent() {
+    if (!lobby) return;
+    await leave(false);
+    setChatOpen(false);
+    setSeenChat(0);
+    setText("");
+    await enter("quick", {
+      kind: "quick",
+      code: "",
+      mode: lobby.mode,
+      minutes: lobby.minutes,
+      increment: lobby.increment,
+    });
+  }
   const newOpponent = lobby.quick && !!game?.result && (
     <button
       className="new-opponent"
+      disabled={snapshot.ratingPending}
       type="button"
-      onClick={async () => {
-        await leave(false);
-        setChatOpen(false);
-        setSeenChat(0);
-        setText("");
-        await enter("quick", {
-          kind: "quick",
-          code: "",
-          mode: lobby.mode,
-          minutes: lobby.minutes,
-          increment: lobby.increment,
-        });
-      }}
+      onClick={() => void findNewOpponent()}
     >
       {tr("Đối thủ mới", "New opponent")}
     </button>
@@ -586,7 +610,14 @@ export function Online({
             status ||
             (lobby.closed
               ? tr("Bàn đã đóng.", "Room closed.")
-              : tr("Đang chờ sẵn sàng", "Waiting for players"))}
+              : lobby.guest
+                ? tr("Đang mở ván…", "Starting game…")
+                : lobby.isOwner
+                  ? tr("Đang đợi đối thủ", "Waiting for opponent")
+                  : tr(
+                      "Chưa thể vào ván xếp hạng.",
+                      "Could not start the ranked game.",
+                    ))}
         </p>
       )}
       {premove && game && !game.result ? (
@@ -612,85 +643,6 @@ export function Online({
           {copyLink}
           {leaveButton}
         </div>
-      )}
-      {!game && !lobby.closed && !lobby.quick && (
-        <>
-          <p>
-            {lobby.owner}{" "}
-            {lobby.ownerReady
-              ? tr("· Sẵn sàng", "· Ready")
-              : tr("· Chưa sẵn sàng", "· Not ready")}
-          </p>
-          <p>
-            {lobby.guest
-              ? `${lobby.guest} ${lobby.guestReady ? tr("· Sẵn sàng", "· Ready") : tr("· Chưa sẵn sàng", "· Not ready")}`
-              : tr("Đang chờ người thứ hai", "Waiting for opponent")}
-          </p>
-          <div className="actions">
-            <button
-              disabled={!canSend}
-              className="primary"
-              onClick={() =>
-                remote.current?.lobby({
-                  type: "ready",
-                  ready: !ready,
-                  revision: lobby.revision,
-                })
-              }
-            >
-              {ready ? tr("Hủy sẵn sàng", "Unready") : tr("Sẵn sàng", "Ready")}
-            </button>
-            {!lobby.isOwner && (
-              <span>
-                {tr("Thời gian", "Time")} {lobby.minutes}+{lobby.increment}
-              </span>
-            )}
-            {lobby.isOwner && (
-              <>
-                <label>
-                  {tr("Thời gian", "Time")}{" "}
-                  <select
-                    disabled={!canSend}
-                    value={`${lobby.minutes}+${lobby.increment}`}
-                    onChange={(event) =>
-                      remote.current?.lobby({
-                        type: "configure",
-                        ...timePresets[event.target.selectedIndex],
-                        mode: lobby.mode,
-                        revision: lobby.revision,
-                      })
-                    }
-                  >
-                    {timePresets.map(({ minutes, increment }) => (
-                      <option
-                        key={`${minutes}+${increment}`}
-                        value={`${minutes}+${increment}`}
-                      >
-                        {minutes}+{increment}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  disabled={!canSend || !lobby.rankedAvailable}
-                  onClick={() =>
-                    remote.current?.lobby({
-                      type: "configure",
-                      minutes: lobby.minutes,
-                      increment: lobby.increment,
-                      mode: lobby.mode === "ranked" ? "friendly" : "ranked",
-                      revision: lobby.revision,
-                    })
-                  }
-                >
-                  {lobby.mode === "ranked"
-                    ? tr("Đổi sang giao hữu", "Switch to casual")
-                    : tr("Đổi sang xếp hạng", "Switch to ranked")}
-                </button>
-              </>
-            )}
-          </div>
-        </>
       )}
       {game && side && !lobby.closed && (
         <>
@@ -898,10 +850,8 @@ export function Online({
               live={review === null && !connection}
               side={side ?? null}
               rating={side ? snapshot.rating?.[side] : undefined}
-              home={() => {
-                void leave();
-                navigate("home");
-              }}
+              newOpponent={side ? () => void findNewOpponent() : undefined}
+              newOpponentDisabled={snapshot.ratingPending}
               again={() => send({ type: "rematch" })}
             />
           }

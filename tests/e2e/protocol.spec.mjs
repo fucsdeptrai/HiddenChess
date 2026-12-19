@@ -75,33 +75,20 @@ test("N04, N07, N09, N11 · tranh ghế, retry lệnh sau mất ack, chat độc
     );
     expect(joins.map((reply) => reply.status()).sort()).toEqual([200, 409]);
     const guestContext = joins[0].ok() ? one : two;
+    const joined = await joins.find((reply) => reply.ok()).json();
+    expect(joined.game.gameId).toBeTruthy();
 
     const hostSocket = await connect(host, a.lobby.id);
     const guestSocket = await connect(guestContext, a.lobby.id);
     sockets.push(hostSocket.socket, guestSocket.socket);
-    const lobby = await hostSocket.next(
-      (message) => message.type === "snapshot",
-    );
-    await guestSocket.next((message) => message.type === "snapshot");
-    hostSocket.send({
-      type: "ready",
-      ready: true,
-      revision: lobby.lobby.revision,
-    });
-    const ready = await hostSocket.next(
-      (message) => message.type === "snapshot" && message.lobby.ownerReady,
-    );
-    guestSocket.send({
-      type: "ready",
-      ready: true,
-      revision: ready.lobby.revision,
-    });
     const hostGame = await hostSocket.next(
       (message) => message.type === "snapshot" && message.game,
     );
     const guestGame = await guestSocket.next(
       (message) => message.type === "snapshot" && message.game,
     );
+    expect(hostGame.game.gameId).toBe(joined.game.gameId);
+    expect(guestGame.game.gameId).toBe(joined.game.gameId);
     const white = hostGame.side === "w" ? hostSocket : guestSocket;
     const whiteContext = hostGame.side === "w" ? host : guestContext;
     const black = hostGame.side === "b" ? hostSocket : guestSocket;
@@ -207,13 +194,6 @@ test("N10 · socket nối lại ở bước phong cấp và nhận kết quả s
     ).toBe(true);
     const a = await connectSide(host, lobby.id);
     const b = await connectSide(other, lobby.id);
-    const lobbyView = await a.next((message) => message.type === "snapshot");
-    await b.next((message) => message.type === "snapshot");
-    a.send({ type: "ready", ready: true, revision: lobbyView.lobby.revision });
-    const ready = await a.next(
-      (message) => message.type === "snapshot" && message.lobby.ownerReady,
-    );
-    b.send({ type: "ready", ready: true, revision: ready.lobby.revision });
     const original = await a.next(
       (message) => message.type === "snapshot" && message.game,
     );

@@ -184,7 +184,13 @@ type Room = {
   botRef?: string;
   botAvatar?: string;
 };
-type QueueEntry = { roomId: string; ref: string; until: number };
+type QueueEntry = {
+  roomId: string;
+  ref: string;
+  until: number;
+  authSession?: string;
+};
+const rankedSelfMatch = "Không thể đấu xếp hạng với cùng một tài khoản.";
 type Attachment = { actor: Actor; connection: string };
 const startPosition = () => createGame(cryptoRandomInt(crypto));
 const nextGame = () => ({
@@ -197,6 +203,8 @@ const seat = (actor: Actor): Seat => ({
   ref: actor.ref,
   name: actor.name,
   userId: actor.userId,
+  avatarId: actor.avatarId,
+  rating: actor.rating,
 });
 const chatTtl = 30 * 60 * 1000;
 
@@ -255,6 +263,16 @@ export class RoomDO extends DurableObject<Env> {
         : seats?.b.ref === actor.ref
           ? "b"
           : null;
+    const player = (color: "w" | "b") => {
+      const seat = seats?.[color];
+      const bot = !!seat && seat.ref === room.botRef;
+      const settled =
+        room.rating?.gameId === game?.gameId ? room.rating?.[color] : undefined;
+      return {
+        avatarId: bot ? room.botAvatar : seat?.avatarId,
+        rating: settled?.after ?? (bot ? botRating : seat?.rating),
+      };
+    };
     return {
       v: 1,
       type: "snapshot",
@@ -282,6 +300,7 @@ export class RoomDO extends DurableObject<Env> {
           !!lobby.guest?.userId,
       },
       game: game ? matchView(game) : null,
+      playerProfiles: seats ? { w: player("w"), b: player("b") } : undefined,
       chat: this.env.CHAT_ENABLED === "false" ? [] : room.chat,
       chatEnabled: !room.botRef && this.env.CHAT_ENABLED !== "false",
       rating: room.rating?.gameId === game?.gameId ? room.rating : undefined,
@@ -315,7 +334,7 @@ export class RoomDO extends DurableObject<Env> {
       .some((socket) => socket.readyState === WebSocket.READY_STATE_OPEN);
   }
 
-  private async beginQuick(room: Room, opponent: Seat, now: number) {
+  private async beginGame(room: Room, opponent: Seat, now: number) {
     const { lobby } = room;
     lobby.guest = opponent;
     lobby.ready = [lobby.owner.ref, opponent.ref];
@@ -365,6 +384,14 @@ export class RoomDO extends DurableObject<Env> {
     const waiting = await this.ctx.storage.get<QueueEntry>("waiting");
     if (waiting && waiting.until > Date.now()) {
       const isOwner = waiting.ref === actor.ref;
+      if (
+        duration.mode === "ranked" &&
+        this.env.LOCAL_TEST_AUTH !== "true" &&
+        isOwner &&
+        waiting.authSession &&
+        waiting.authSession !== actor.authSession
+      )
+        return fail(rankedSelfMatch, 409);
       const matched = await roomCall(
         this.env,
         waiting.roomId,
@@ -392,7 +419,12 @@ export class RoomDO extends DurableObject<Env> {
       expires: until + 60000,
     });
     if (created.ok)
-      await this.ctx.storage.put("waiting", { roomId, ref: actor.ref, until });
+      await this.ctx.storage.put<QueueEntry>("waiting", {
+        roomId,
+        ref: actor.ref,
+        until,
+        authSession: actor.authSession,
+      });
     return created;
   }
 
@@ -448,7 +480,7 @@ export class RoomDO extends DurableObject<Env> {
       if (!bot) throw new Error("BOT_PROFILE_MISSING");
       room.botRef = `bot:${bot.id}`;
       room.botAvatar = bot.avatar_id ?? undefined;
-      await this.beginQuick(
+      await this.beginGame(
         room,
         { ref: room.botRef, name: bot.display_name },
         now,
@@ -518,6 +550,7 @@ export class RoomDO extends DurableObject<Env> {
     } else if (!room.game) {
       room.lobby.ready = [];
       if (room.lobby.quickAt !== undefined) room.lobby.closed = true;
+      else room.lobby.guest = null;
     }
     await this.write(room);
     return reserved;
@@ -636,6 +669,13 @@ export class RoomDO extends DurableObject<Env> {
         return fail("Bàn đã đóng hoặc mã đã hết hạn.", 410);
       if (url.pathname === "/quick-pair") {
         const { lobby } = room;
+        if (
+          lobby.mode === "ranked" &&
+          this.env.LOCAL_TEST_AUTH !== "true" &&
+          actor.userId &&
+          actor.userId === lobby.owner.userId
+        )
+          return fail(rankedSelfMatch, 403);
         if (lobby.quickAt !== undefined && lobby.guest?.ref === actor.ref)
           return json(this.snapshot(room, actor));
         if (
@@ -647,20 +687,34 @@ export class RoomDO extends DurableObject<Env> {
           member(lobby, actor.ref)
         )
           return fail("Không còn đối thủ chờ.", 409);
-        await this.beginQuick(room, seat(actor), now);
+        await this.beginGame(room, seat(actor), now);
         await this.write(room);
         this.broadcast(room);
         return json(this.snapshot(room, actor));
       }
       if (url.pathname === "/join") {
+        if (
+          room.lobby.mode === "ranked" &&
+          this.env.LOCAL_TEST_AUTH !== "true" &&
+          actor.userId &&
+          actor.userId === room.lobby.owner.userId
+        )
+          return fail(rankedSelfMatch, 403);
         if (!member(room.lobby, actor.ref)) {
           if (room.lobby.guest || room.game)
             return fail("Bàn đã đủ hai người.", 409);
-          room.lobby.guest = seat(actor);
-          room.lobby.ready = [];
-          room.lobby.revision++;
+          if (
+            room.lobby.mode === "ranked" &&
+            (this.env.RANKED_ENABLED !== "true" ||
+              !room.lobby.owner.userId ||
+              !actor.userId)
+          )
+            return fail("Xếp hạng cần hai tài khoản.", 403);
+          await this.beginGame(room, seat(actor), now);
           await this.write(room);
           this.broadcast(room);
+          if (!room.game && !room.rankedStart)
+            return fail("Chưa thể vào ván xếp hạng.", 409);
         }
         return json(this.snapshot(room, actor));
       }
@@ -773,32 +827,7 @@ export class RoomDO extends DurableObject<Env> {
           lobby.ready = lobby.ready.filter((ref) => ref !== actor.ref);
           if (message.ready) lobby.ready.push(actor.ref);
           if (lobby.guest && lobby.ready.length === 2) {
-            const origin = nextGame();
-            const seats =
-              cryptoRandomInt(crypto)(2) === 0
-                ? { w: lobby.owner, b: lobby.guest }
-                : { w: lobby.guest, b: lobby.owner };
-            const next = createMatch(
-              {
-                gameId: origin.gameId,
-                initialMs: lobby.minutes * 60000,
-                incrementMs: (lobby.increment ?? 0) * 1000,
-                mode: lobby.mode,
-                players: { w: seats.w.name, b: seats.b.name },
-              },
-              origin.position,
-              now,
-            );
-            if (lobby.mode === "ranked") {
-              lobby.revision++;
-              const started = await this.beginRanked(room, next, seats, now);
-              this.broadcast(room);
-              if (!started) return reject("Chưa thể vào ván xếp hạng.", room);
-              return;
-            }
-            room.seats = seats;
-            room.startedAt = now;
-            room.game = next;
+            await this.beginGame(room, lobby.guest, now);
           }
         }
         lobby.revision++;
@@ -956,12 +985,17 @@ export class RoomDO extends DurableObject<Env> {
             const b = task.seats.b.ref.startsWith("bot:")
               ? fixed
               : rows.results.find((row) => row.user_id === task.seats.b.userId);
-            if (w && b)
+            if (w && b) {
+              if (room.seats) {
+                room.seats.w.rating = w.after;
+                room.seats.b.rating = b.after;
+              }
               room.rating = {
                 gameId,
                 w: { before: w.before, after: w.after },
                 b: { before: b.before, after: b.after },
               };
+            }
           } catch (error) {
             remaining.push(task);
             if (

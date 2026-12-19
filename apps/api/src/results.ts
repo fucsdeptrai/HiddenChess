@@ -5,7 +5,13 @@ import { hash } from "./types";
 import type { Env } from "./types";
 
 export const botRating = 1200;
-export type Seat = { ref: string; name: string; userId?: string };
+export type Seat = {
+  ref: string;
+  name: string;
+  userId?: string;
+  avatarId?: string;
+  rating?: number;
+};
 export type ResultTask = {
   roomId: string;
   startedAt: number;
@@ -19,11 +25,11 @@ export function eloDelta(white: number, black: number, score: number) {
 }
 
 export const unlockRules = {
-  B: { column: "games_count", target: 5 },
-  C: { column: "games_count", target: 10 },
-  D: { column: "games_count", target: 15 },
-  E: { column: "games_count", target: 20 },
-  F: { column: "games_count", target: 25 },
+  B: { target: 5 },
+  C: { target: 10 },
+  D: { target: 15 },
+  E: { target: 20 },
+  F: { target: 25 },
 } as const;
 
 export async function prepareRanked(
@@ -78,13 +84,13 @@ export async function settle(env: Env, task: ResultTask) {
   }
   const view = matchView(match);
   const { winner, reason } = match.result;
-  const replay = JSON.stringify({
+  const replay = {
     initialBoard: match.initial ? projectBoard(match.initial.board) : undefined,
     board: view.board,
     history: view.history,
     pendingPromotion: match.game.pendingPromotion,
     result: view.result,
-  });
+  };
   const digest = await hash(
     JSON.stringify([
       match.gameId,
@@ -92,7 +98,7 @@ export async function settle(env: Env, task: ResultTask) {
       seats.w.ref,
       seats.b.ref,
       match.mode,
-      replay,
+      JSON.stringify(replay),
     ]),
   );
   const existing = await env.DB.prepare(
@@ -109,23 +115,26 @@ export async function settle(env: Env, task: ResultTask) {
     db
       .prepare("INSERT INTO settlements VALUES (?,?,?)")
       .bind(match.gameId, digest, endedAt),
-    db
-      .prepare("INSERT INTO games VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
-      .bind(
-        match.gameId,
-        roomId,
-        match.game.rulesVersion,
-        match.mode,
-        seats.w.ref,
-        seats.b.ref,
-        startedAt,
-        endedAt,
-        winner ?? "draw",
-        reason,
-        match.game.history.length,
-        "done",
-        replay,
-      ),
+    db.prepare("INSERT INTO games VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(
+      match.gameId,
+      roomId,
+      match.game.rulesVersion,
+      match.mode,
+      seats.w.ref,
+      seats.b.ref,
+      startedAt,
+      endedAt,
+      winner ?? "draw",
+      reason,
+      match.game.history.length,
+      "done",
+      // Keep time control metadata outside the digest so old settlements can retry.
+      JSON.stringify({
+        ...replay,
+        initialMs: match.initialMs,
+        incrementMs: match.incrementMs ?? 0,
+      }),
+    ),
     db
       .prepare("INSERT INTO seats VALUES (?,?,?),(?,?,?)")
       .bind(match.gameId, "w", seats.w.ref, match.gameId, "b", seats.b.ref),
@@ -186,14 +195,14 @@ export async function settle(env: Env, task: ResultTask) {
             userId,
           ),
       );
-      if (bot) continue;
-      for (const [skin, rule] of Object.entries(unlockRules)) {
+      if (!ranked) continue;
+      for (const [skin, { target }] of Object.entries(unlockRules)) {
         statements.push(
           db
             .prepare(
-              `INSERT OR IGNORE INTO unlocks SELECT user_id,?,?,? FROM profiles WHERE user_id=? AND ${rule.column}>=?`,
+              "INSERT OR IGNORE INTO unlocks SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM rating_events WHERE user_id=?) >= ?",
             )
-            .bind(skin, endedAt, match.gameId, userId, rule.target),
+            .bind(userId, skin, endedAt, match.gameId, userId, target),
         );
       }
     }

@@ -506,7 +506,7 @@ export function App() {
               if (destination === "play") setDraft(false);
               setPage(destination);
             }}
-            resume={!!savedView}
+            resume={!!savedView && !savedView.result}
             local={(value, duration) => {
               if (
                 savedView &&
@@ -808,7 +808,6 @@ export function App() {
                     view={display}
                     live={!review}
                     side={yourSide}
-                    home={() => setPage("home")}
                     again={() => {
                       if (yourSide) send({ type: "rematch" }, yourSide);
                       else {

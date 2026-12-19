@@ -158,8 +158,22 @@ aside.hc-live button:not(:disabled):hover,.record-nav summary:hover{background:#
 .hc-live .room-chat .history{text-align:left;padding:0 8px;max-height:120px}
 .hc-live .room-chat .actions{gap:2px;padding:2px}
 .hc-live .room-chat .actions button{min-height:44px;padding:5px}
+.hc-live .player-identity{flex:1;min-width:0}
+.hc-live .player .player-avatar{display:inline-grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:50%;background:#e9e1f4;overflow:hidden}
+.hc-live .player-avatar img{width:100%;height:100%;object-fit:cover}
+.hc-live .player-rating{flex-shrink:0;margin-inline-start:auto;font-variant-numeric:tabular-nums;font-weight:700}
+.hc-live .player-turn{font-size:11px}
 .hc-live .player strong{overflow-wrap:anywhere}
 .hc-live .error{color:#b12232}
+@media(max-width:1023px){
+.hc-live .player,.hc-live .player>.actions{flex-wrap:nowrap}
+.hc-live .player>.actions{flex-shrink:0}
+.hc-live .player strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hc-live .player-turn{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.hc-live .player .clock{min-width:76px;padding-inline:5px;font-size:22px}
+.hc-live .player button{font-size:0;padding:0;width:44px}
+.hc-live .player button:after{content:"+";font-size:24px}
+}
 @media(min-width:1024px){
 .hc-seat{display:none}
 aside.hc-live{background:transparent;box-shadow:none}
@@ -285,16 +299,16 @@ function prepare(kind: keyof typeof documents, source: string) {
       window.addEventListener('hc-profile', function (event) {
         var profile = event.detail || {};
         var ids = 'ABCDEF';
-        var games = profile.games_count || 0;
+        var games = profile.ranked_games_count || 0;
         var targets = ${JSON.stringify(skins.map((skin) => skin.target))};
         skins.forEach(function (skin, index) {
           var target = targets[index];
           skin.unlocked = index === 0 || (profile.unlocked || []).includes(ids[index]);
           skin.equipped = (profile.skin_id || 'A') === ids[index];
           skin.progressPct = skin.unlocked ? 100 : Math.min(100,100*games/target);
-          skin.progressText = skin.unlocked ? '' : games + ' / ' + target + ' ván';
-          skin.stat = 'Ván hoàn tất';
-          skin.requirement = skin.unlocked ? 'Đã mở khóa' : 'Hoàn tất ' + target + ' ván online hợp lệ';
+          skin.progressText = skin.unlocked ? '' : games + ' / ' + target + ' ${tr("ván", "games")}';
+          skin.stat = '${tr("Ván xếp hạng", "Ranked games")}';
+          skin.requirement = skin.unlocked ? '${tr("Đã mở khóa", "Unlocked")}' : '${tr("Hoàn tất", "Complete")} ' + target + ' ${tr("ván xếp hạng", "ranked games")}';
         });
         var count = skins.filter(function (skin) { return skin.unlocked; }).length;
         var heading = document.querySelector('main header');
@@ -413,36 +427,21 @@ export function StitchHome({
   useLayoutEffect(() => {
     if (!doc) return;
 
-    const cards = doc.querySelectorAll(
+    const profileCard = doc.querySelector(
       'aside article[data-component-id="card-elevated"]',
     );
-    const profileCard = cards[0];
-    const recent = cards[1];
     const name = profileCard?.querySelector("h2");
     if (name) name.textContent = profile?.display_name ?? tr("Khách", "Guest");
     const stats = profileCard?.querySelector("h2 + div");
     if (stats)
       stats.textContent =
         profile && !profile.guest
-          ? `Elo ${profile.rating} · ${profile.games_count} ${tr("ván", "games")}`
+          ? `Elo ${profile.rating} · ${profile.history_count ?? 0} ${tr("ván", "games")}`
           : tr("Chơi với tư cách khách", "Playing as guest");
-    recent?.querySelector("ul")?.remove();
-    const heading = recent?.querySelector("h2");
-    if (heading) heading.textContent = tr("Ván trên máy", "Local game");
-    recent?.querySelector("header span")?.remove();
-    let resumeButton =
-      recent?.querySelector<HTMLButtonElement>("[data-resume]");
-    if (recent && !resumeButton) {
-      resumeButton = doc.createElement("button");
-      resumeButton.setAttribute("data-resume", "");
-      resumeButton.className = "mt-4 min-h-[44px] text-primary";
-      recent.append(resumeButton);
-    }
+    const resumeButton = doc.querySelector<HTMLButtonElement>("[data-resume]");
     if (resumeButton) {
-      resumeButton.textContent = resume
-        ? tr("Tiếp tục ván", "Resume game")
-        : tr("Chưa có ván trên máy", "No saved game");
-      resumeButton.disabled = !resume;
+      resumeButton.textContent = tr("Tiếp tục ván", "Resume game");
+      resumeButton.hidden = !resume;
     }
     const modes = doc.querySelectorAll(
       '[data-component-id="card-interactive-2"]',

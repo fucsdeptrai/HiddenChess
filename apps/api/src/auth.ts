@@ -63,17 +63,22 @@ export async function issueSession(env: Env, request: Request, ref: string) {
   });
 }
 
-async function profileName(env: Env, userId: string, initialName: string) {
+async function actorProfile(env: Env, userId: string, initialName: string) {
   await env.DB.prepare(
     "INSERT INTO profiles(user_id,display_name) VALUES(?,?) ON CONFLICT(user_id) DO NOTHING",
   )
     .bind(userId, initialName.trim().slice(0, 32) || "Người chơi")
     .run();
-  return (
-    (await env.DB.prepare("SELECT display_name FROM profiles WHERE user_id=?")
-      .bind(userId)
-      .first<string>("display_name")) ?? initialName
-  );
+  const profile = await env.DB.prepare(
+    "SELECT display_name, avatar_id, rating FROM profiles WHERE user_id=?",
+  )
+    .bind(userId)
+    .first<{ display_name: string; avatar_id: string; rating: number }>();
+  return {
+    name: profile?.display_name ?? initialName,
+    avatarId: profile?.avatar_id,
+    rating: profile?.rating,
+  };
 }
 
 export async function actorFor(
@@ -90,7 +95,7 @@ export async function actorFor(
         ref: `user:${identity.user.id}`,
         userId: identity.user.id,
         expires: identity.session.expiresAt.getTime(),
-        name: await profileName(env, identity.user.id, identity.user.name),
+        ...(await actorProfile(env, identity.user.id, identity.user.name)),
         authSession: identity.session.id,
       };
   }
@@ -112,7 +117,7 @@ export async function actorFor(
   return {
     ref,
     userId,
-    name: await profileName(env, userId, testUsers[key]),
+    ...(await actorProfile(env, userId, testUsers[key])),
     expires,
     guestHash,
   };

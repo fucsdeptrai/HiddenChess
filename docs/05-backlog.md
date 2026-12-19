@@ -112,7 +112,7 @@ Mỗi ticket là một phạm vi giao cho Codex. Đọc mục luật liên quan 
 
 - Phụ thuộc T11. Đọc tài liệu 02 04.
 - Phạm vi apps/api/rooms và web/lobby.
-- Sinh mã, TTL, copy link, giữ ghế, join đồng thời, sẵn sàng và chọn chế độ. Để cờ ranked tắt cho đến T16.
+- Sinh mã, TTL, sao chép link, chọn chế độ lúc tạo bàn, giữ ghế khi vào đồng thời và tự bắt đầu khi đủ hai người. Để cờ ranked tắt cho đến T16.
 - Nghiệm thu: Hai context vào đúng ghế, người thứ ba bị từ chối, chủ rời, mã hết hạn, mã trùng đều có test.
 - Ca bắt buộc: N04 N05.
 

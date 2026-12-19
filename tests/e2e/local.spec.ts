@@ -177,7 +177,7 @@ test("U01–U04 · ván chung máy, kích thước bàn, bàn phím, kéo và t�
         animations: "disabled",
         path: `docs/evidence/motion-${hasTouch ? "mobile" : "desktop"}.png`,
       });
-  await card.getByRole("button", { name: "Xem lại" }).click();
+  await card.getByRole("button", { name: "Đóng kết quả" }).click();
   await expect(card).toBeHidden();
   await frame(page).getByRole("button", { name: "Trắng tái đấu" }).click();
   await frame(page).getByRole("button", { name: "Đen tái đấu" }).click();
@@ -197,6 +197,13 @@ test("U05–U06 · lưu qua reload, chặn tab thứ hai và đồng hồ tặng
   await page.goto("/game");
   await page.getByRole("button", { name: "Vào bàn" }).click();
   await firstMove(page);
+  await frame(page)
+    .getByRole("link", { name: "Quay lại sảnh", exact: true })
+    .click();
+  await expect(home(page).getByText("Ván trên máy")).toHaveCount(0);
+  await home(page)
+    .getByRole("button", { name: "Tiếp tục ván", exact: true })
+    .click();
   await page.reload();
   await expect(frame(page).getByText(/^Lượt Đen/)).toBeVisible();
   const other = await context.newPage();

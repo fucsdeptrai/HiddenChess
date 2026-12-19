@@ -15,6 +15,8 @@ type Game = {
   id: string;
   started_at: number;
   ended_at: number;
+  initial_ms: number | null;
+  increment_ms: number | null;
   total: number;
   mode: string;
   side: "w" | "b";
@@ -115,17 +117,8 @@ function RatingChart({ ratings }: { ratings: Rating[] }) {
 function GameRow({ game, profile }: { game: Game; profile: Profile }) {
   const draw = game.outcome === "draw";
   const won = game.side === game.outcome;
-  const seconds = Math.max(
-    0,
-    Math.floor((game.ended_at - game.started_at) / 1000),
-  );
-  const duration =
-    seconds >= 60
-      ? tr(
-          `${Math.floor(seconds / 60)} phút ${seconds % 60} giây`,
-          `${Math.floor(seconds / 60)} min ${seconds % 60} sec`,
-        )
-      : tr(`${seconds} giây`, `${seconds} sec`);
+  const minutes = game.initial_ms == null ? null : game.initial_ms / 60000;
+  const increment = (game.increment_ms ?? 0) / 1000;
   return (
     <li className="past-game">
       <div className="past-mode">
@@ -137,9 +130,13 @@ function GameRow({ game, profile }: { game: Game; profile: Profile }) {
         <time dateTime={new Date(game.started_at).toISOString()}>
           {gameDate.format(game.started_at)}
         </time>
-        <small className="past-duration">
-          {tr("Thời lượng", "Duration")} {duration}
-        </small>
+        {minutes !== null && (
+          <small className="past-duration">
+            {increment
+              ? `${minutes}+${increment}`
+              : `${minutes} ${tr("phút", "min")}`}
+          </small>
+        )}
       </div>
       <div>
         {(["w", "b"] as const).map((side) => {

@@ -82,6 +82,15 @@ async function count(table: string) {
   );
 }
 
+test("Hai phiên của cùng tài khoản không chiếm hai ghế xếp hạng", async () => {
+  const sameAccount = {
+    w: seats.w,
+    b: { ...seats.w, ref: "other-session:a" },
+  };
+  expect(await prepareRanked(env, "self-match", sameAccount, 0)).toBe(false);
+  expect(await prepareRanked(env, "two-accounts", seats, 0)).toBe(true);
+});
+
 test("N01, R02 · migration giữ profile cũ và hai khóa được lấy nguyên tử", async () => {
   expect(await count("profiles")).toBe(2);
   expect(await count("room_memberships")).toBe(0);
@@ -145,13 +154,16 @@ test("R04 · lỗi giữa batch rollback cả hai bên, retry phục hồi và d
 });
 
 test("R05 · dưới mốc, đúng mốc và vượt mốc chỉ thưởng một lần", async () => {
-  for (const games of [
-    4, 5, 6, 9, 10, 11, 14, 15, 16, 19, 20, 21, 24, 25, 26,
-  ]) {
-    await env.DB.prepare("UPDATE profiles SET games_count=? WHERE user_id='a'")
-      .bind(games)
-      .run();
-    await settle(env, task(`games-${games}`, "friendly"));
+  await env.DB.prepare(
+    "UPDATE profiles SET games_count=25 WHERE user_id='a'",
+  ).run();
+  await settle(env, task("casual", "friendly"));
+  expect(await owned()).toEqual([]);
+  for (let games = 1; games <= 26; games++) {
+    const result = task(`ranked-${games}`);
+    result.seats = { w: seats.w, b: { ref: "bot:1", name: "Bot" } };
+    await settle(env, result);
+    await settle(env, result);
     expect(await owned()).toEqual([..."BCDEF"].slice(0, Math.floor(games / 5)));
   }
   await env.DB.prepare(

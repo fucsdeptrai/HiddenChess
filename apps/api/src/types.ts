@@ -18,6 +18,8 @@ export type Env = {
 export type Actor = {
   ref: string;
   name: string;
+  avatarId?: string;
+  rating?: number;
   userId?: string;
   expires: number;
   guestHash?: string;
