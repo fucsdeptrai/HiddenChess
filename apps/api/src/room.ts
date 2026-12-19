@@ -182,6 +182,7 @@ type Room = {
   chat: Chat[];
   chatted: Record<"w" | "b", number[]>;
   botRef?: string;
+  botAvatar?: string;
 };
 type QueueEntry = { roomId: string; ref: string; until: number };
 type Attachment = { actor: Actor; connection: string };
@@ -274,6 +275,7 @@ export class RoomDO extends DurableObject<Env> {
         closed: !!lobby.closed,
         quick: lobby.quickAt !== undefined,
         bot: !!room.botRef,
+        botAvatar: room.botAvatar,
         rankedAvailable:
           this.env.RANKED_ENABLED === "true" &&
           !!lobby.owner.userId &&
@@ -432,12 +434,20 @@ export class RoomDO extends DurableObject<Env> {
       this.ownerConnected(room)
     ) {
       const bot = await this.env.DB.prepare(
-        "SELECT id, display_name FROM bot_profiles WHERE id=?",
+        `SELECT bot.id, COALESCE(p.display_name, 'Virtual Player ' || bot.id) AS display_name, p.avatar_id
+         FROM bot_profiles bot
+         LEFT JOIN profiles p ON p.user_id = printf('virtual:%03d', bot.id)
+         WHERE bot.id=?`,
       )
         .bind(1 + cryptoRandomInt(crypto)(100))
-        .first<{ id: number; display_name: string }>();
+        .first<{
+          id: number;
+          display_name: string;
+          avatar_id: string | null;
+        }>();
       if (!bot) throw new Error("BOT_PROFILE_MISSING");
       room.botRef = `bot:${bot.id}`;
+      room.botAvatar = bot.avatar_id ?? undefined;
       await this.beginQuick(
         room,
         { ref: room.botRef, name: bot.display_name },

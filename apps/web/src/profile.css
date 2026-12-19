@@ -42,8 +42,7 @@
   font-weight: 600;
 }
 .rating-chart header,
-.rating-chart footer,
-.rating-readout {
+.rating-chart footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -60,23 +59,11 @@
   background: #433458;
   color: #ebdaff;
 }
-.rating-readout {
-  justify-content: flex-start;
-  margin-top: 12px;
-  font-size: 12px;
-}
-.rating-readout strong {
-  font-size: 24px;
-}
-.rating-readout span {
-  margin-left: auto;
-}
 .rating-plot {
   position: relative;
   margin: 26px 46px 16px 6px;
   height: 168px;
   color: var(--accent);
-  cursor: crosshair;
 }
 .rating-plot svg {
   position: absolute;
@@ -140,6 +127,7 @@
   background: #202126;
 }
 .past-mode time,
+.past-duration,
 .past-result small {
   display: block;
   font-size: 12px;
@@ -318,11 +306,13 @@
   .past-mode {
     grid-column: 1/-1;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     font-size: 12px;
   }
-  .past-mode time {
+  .past-mode time,
+  .past-duration {
     margin: 0;
   }
   .past-player {

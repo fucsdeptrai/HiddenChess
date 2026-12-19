@@ -1,3 +1,4 @@
+import { Avatar } from "./Avatar";
 import { tr } from "./language";
 import { StitchGame } from "./stitch/Stitch";
 import type { Destination, RoomIntent } from "./stitch/Stitch";
@@ -209,7 +210,7 @@ export function Online({
     }
   }
 
-  async function leave() {
+  async function leave(returnHome = true) {
     if (snapshot?.lobby.quick && !snapshot.game && !snapshot.lobby.closed) {
       setCancelling(true);
       try {
@@ -233,7 +234,8 @@ export function Online({
     setPremove(null);
     setConnection("");
     setFinding(false);
-    if (inlineInvite || onMatched || snapshot?.lobby.quick) navigate("home");
+    if (returnHome && (inlineInvite || onMatched || snapshot?.lobby.quick))
+      navigate("home");
   }
 
   const lobby = snapshot?.lobby;
@@ -467,13 +469,14 @@ export function Online({
     <Player
       view={game}
       name={
-        lobby.quick
-          ? color === side
-            ? tr("Bạn", "You")
-            : lobby.bot
-              ? `${lobby.guest} · 1200 Elo`
-              : tr("Đối thủ", "Opponent")
-          : undefined
+        lobby.bot && color !== side
+          ? game?.players[color].replace(/ · Bot$/, "")
+          : game?.players[color]
+      }
+      avatar={
+        color !== side && lobby.botAvatar ? (
+          <Avatar id={lobby.botAvatar} />
+        ) : undefined
       }
       color={color}
       offset={offset.current}
@@ -539,6 +542,27 @@ export function Online({
       {tr("Rời bàn", "Leave room")}
     </button>
   );
+  const newOpponent = lobby.quick && !!game?.result && (
+    <button
+      className="new-opponent"
+      type="button"
+      onClick={async () => {
+        await leave(false);
+        setChatOpen(false);
+        setSeenChat(0);
+        setText("");
+        await enter("quick", {
+          kind: "quick",
+          code: "",
+          mode: lobby.mode,
+          minutes: lobby.minutes,
+          increment: lobby.increment,
+        });
+      }}
+    >
+      {tr("Đối thủ mới", "New opponent")}
+    </button>
+  );
   const controls = (
     <section
       className={game?.result && !lobby.closed ? "panel finished" : "panel"}
@@ -548,7 +572,7 @@ export function Online({
           {error}
         </p>
       )}
-      {(!game || lobby.closed) && heading}
+      {(!game || lobby.closed) && (newOpponent || heading)}
       {game && !lobby.closed ? (
         <>
           {(connection || status) && (
@@ -728,21 +752,25 @@ export function Online({
               )}
             </div>
           )}
-          <div className="room-tools">
-            {heading}{" "}
-            <button
-              disabled={!snapshot.chatEnabled}
-              onClick={() => {
-                setChatOpen(!chatOpen);
-                setSeenChat(snapshot.chat.at(-1)?.at ?? 0);
-              }}
-            >
-              Chat
-              {!chatOpen && !muted && visibleChat ? ` (${visibleChat})` : ""}
-            </button>
-            {leaveButton}
-          </div>
-          {chatOpen && snapshot.chatEnabled && (
+          {newOpponent ? (
+            <div className="room-tools">{newOpponent}</div>
+          ) : (
+            <div className="room-tools">
+              {heading}{" "}
+              <button
+                disabled={!snapshot.chatEnabled}
+                onClick={() => {
+                  setChatOpen(!chatOpen);
+                  setSeenChat(snapshot.chat.at(-1)?.at ?? 0);
+                }}
+              >
+                Chat
+                {!chatOpen && !muted && visibleChat ? ` (${visibleChat})` : ""}
+              </button>
+              {leaveButton}
+            </div>
+          )}
+          {!newOpponent && chatOpen && snapshot.chatEnabled && (
             <section
               className="room-chat"
               aria-label={tr("Trò chuyện", "Chat")}

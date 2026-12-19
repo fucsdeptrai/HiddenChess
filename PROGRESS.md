@@ -295,7 +295,7 @@ Account.tsx, profile.css và style.css tách phần xem trước, tên hiển th
 
 ### Biệt danh tiếng Anh trên bảng xếp hạng
 
-Đã áp dụng 0007_english_nicknames.sql trên D1 local. Chỉ đổi display_name của virtual:001–200. Mở /leaderboard kiểm tra SilentKnight đứng đầu nhóm hồ sơ ảo. Vitest leaderboard.test.ts đạt 3/3, Playwright -g '200 kỳ thủ' đạt 2/2 trên Chrome và iPhone mô phỏng. Chưa áp dụng trên cloud.
+Đã áp dụng 0007_english_nicknames.sql trên D1 local và D1 Cloudflare hidden-chess-staging. Chỉ đổi display_name của virtual:001–200. Mở /?view=leaderboard kiểm tra SilentKnight đứng đầu nhóm hồ sơ ảo. API MaskChess trả đúng biệt danh và Elo cho 200/200 hồ sơ ảo. Vitest leaderboard.test.ts đạt 3/3, Playwright -g '200 kỳ thủ' đạt 2/2 trên Chrome và iPhone mô phỏng.
 
 ### Đổi tên thương hiệu thành MaskChess
 
@@ -320,3 +320,23 @@ Worker hiddenchess đã nhận ba secret OAuth. Sảnh deploy hiện nút, API �
 
 ### Kiểm tra trước khi push MaskChess
 Sửa kiểm thử hủy ván để kiểm tra đúng dòng trạng thái ở cả hai phía và sau tải lại. Chờ phông chữ trước khi đo bố cục thanh bên. Đạt lint, format:check, typecheck, build, 61/61 Vitest và wrangler deploy --dry-run. Chạy Playwright tuần tự sau khi build lại bản local, đạt 101/102 ở lượt đầy đủ. Bài thanh bên lỗi trước khi chờ phông chữ, chạy lại nhóm hồ sơ và điều hướng đạt 6/6 sau sửa. Khi chạy lại dùng pnpm test:e2e với cấu hình mặc định để tránh dùng chung hàng đợi giữa các bài và giữ đúng cổng fixture. Không chạy dry-run đồng thời vì bước build thay đổi nguồn ảnh.
+
+### Biểu đồ Elo trong hồ sơ
+
+Bỏ chú thích khi chưa có dữ liệu và dòng tóm tắt phía trên biểu đồ. Mở Hồ sơ rồi chuyển giữa 30 ngày và Tất cả để kiểm tra. Đạt build, typecheck, lint và Playwright 2/2 với ca N02–N03, R01, gồm trạng thái trống và sau ván xếp hạng. [Desktop](docs/evidence/profile-history-chromium.png) · [iPhone mô phỏng](docs/evidence/profile-history-mobile.png).
+
+### Thời gian trong lịch sử và kỳ thủ ảo khi ghép nhanh
+Hồ sơ hiển thị ngày giờ bắt đầu theo múi giờ trình duyệt và thời lượng tính từ dữ liệu D1, áp dụng cả ván cũ. Ghép nhanh dùng tên và ảnh của hồ sơ ảo có sẵn từ migration 0005 và 0007. Hiển thị nhãn Kỳ thủ ảo trong ván và lịch sử, giữ logic Elo. Tái hiện bằng tài khoản thử, ghép nhanh xếp hạng, đợi đối thủ ảo, kết thúc ván và mở Hồ sơ. Build, typecheck, lint, Vitest 61/61 đạt. Playwright Chrome và iPhone mô phỏng kiểm tra ghép bot, Elo và lịch sử. Nhóm đầu đạt 5/6, bài hai người trên iPhone không vào bàn kịp và đạt khi chạy lại riêng. Kiểm tra lại ván xếp hạng với đối thủ ảo đạt 2/2. [Chrome](docs/evidence/virtual-match-history-chromium.png) · [iPhone](docs/evidence/virtual-match-history-mobile.png). Chưa triển khai.
+
+### Màu quân thắng và Elo trên thẻ kết quả
+Thẻ kết quả hiển thị Trắng thắng hoặc Đen thắng, Elo sau ván và mức thay đổi có dấu. Giữ lý do kết thúc, hòa và hủy. Kiểm tra bằng hai tài khoản thử ghép xếp hạng, cho Linh đầu hàng, xác nhận cả hai thấy đúng màu quân thắng cùng Elo đúng dấu. Build, typecheck, lint, Playwright ván chung máy và xếp hạng 4/4; xác minh lại xếp hạng và lưu ảnh 2/2. [Chrome](docs/evidence/result-rating-chromium.png) · [iPhone](docs/evidence/result-rating-mobile.png). Chưa triển khai.
+
+### Tên hai người chơi trên bàn
+Bỏ tiền tố màu khỏi tên người chơi và bỏ nhãn Kỳ thủ ảo khỏi tên và lịch sử. Ván online lấy cả hai tên từ snapshot, ván chung máy vẫn dùng màu để nhận diện ghế. Thẻ kết quả giữ màu quân thắng và Elo. Kiểm tra bằng build, typecheck, lint và nhóm chơi online trên Chrome và iPhone mô phỏng. Chạy lại nhóm bot, ghép xếp hạng và lịch sử 6/6, lưu lại ảnh kết quả và lịch sử. Chưa triển khai.
+
+### Đối thủ mới sau ghép nhanh
+Sau ván ghép nhanh, hàng công cụ được thay bằng Đối thủ mới. Nút mở lượt ghép khác với chế độ và mốc thời gian cũ. Tái hiện bằng hai tài khoản thử ghép xếp hạng, đầu hàng, chọn Xem lại, bấm Đối thủ mới rồi hủy tìm. Build, typecheck, lint và Playwright Chrome và iPhone mô phỏng 4/4 đạt. [Chrome](docs/evidence/new-opponent-chromium.png) · [iPhone](docs/evidence/new-opponent-mobile.png). Chưa triển khai.
+
+### Mở đấu xếp hạng trên Worker maskchess
+
+Bật `RANKED_ENABLED` trong wrangler.jsonc ở gốc. Triển khai từ commit 2951066 với riêng thay đổi này. Cloudflare xác nhận phiên bản 9061141e-cb93-41a5-85f7-f4364137958f nhận 100% lưu lượng và cờ xếp hạng là true. Dry-run, health, tùy chọn Google và đọc bảng xếp hạng từ D1 đều đạt. Playwright local 4/4 trên Chrome và iPhone mô phỏng với nhóm Ghép nhanh xếp hạng. Bước xác nhận trên cloud là đăng nhập Google, chọn Xếp hạng → Ghép trận nhanh, hoàn thành một ván và đối chiếu Elo cùng lịch sử trong Hồ sơ.

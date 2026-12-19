@@ -85,6 +85,7 @@ export type Snapshot = {
     closed: boolean;
     quick: boolean;
     bot: boolean;
+    botAvatar?: string;
     rankedAvailable: boolean;
   };
   game: View | null;

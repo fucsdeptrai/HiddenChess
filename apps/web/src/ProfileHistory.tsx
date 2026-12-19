@@ -13,6 +13,7 @@ type Rating = {
 };
 type Game = {
   id: string;
+  started_at: number;
   ended_at: number;
   total: number;
   mode: string;
@@ -30,11 +31,14 @@ const date = new Intl.DateTimeFormat(tr("vi-VN", "en-US"), {
   month: "2-digit",
   year: "numeric",
 });
+const gameDate = new Intl.DateTimeFormat(tr("vi-VN", "en-US"), {
+  dateStyle: "short",
+  timeStyle: "short",
+});
 const signed = (n: number) => (n > 0 ? "+" + n : String(n));
 
 function RatingChart({ ratings }: { ratings: Rating[] }) {
   const [month, setMonth] = useState(false);
-  const [selected, setSelected] = useState<number>();
   const [cutoff] = useState(() => Date.now() - 30 * 86400000);
   const events = month ? ratings.filter((r) => r.ended_at >= cutoff) : ratings;
   const first = events[0];
@@ -48,7 +52,6 @@ function RatingChart({ ratings }: { ratings: Rating[] }) {
       ]
     : [];
   const last = points.at(-1);
-  const active = points[selected ?? -1] ?? last;
   const start = points[0]?.time ?? 0;
   const span = Math.max(1, (last?.time ?? 0) - start);
   const values = points.map((p) => p.value);
@@ -65,39 +68,16 @@ function RatingChart({ ratings }: { ratings: Rating[] }) {
             <button
               key={String(short)}
               aria-pressed={month === short}
-              onClick={() => {
-                setMonth(short);
-                setSelected(undefined);
-              }}
+              onClick={() => setMonth(short)}
             >
               {short ? tr("30 ngày", "30 days") : tr("Tất cả", "All time")}
             </button>
           ))}
         </div>
       </header>
-      {active && last && first ? (
+      {last && first && (
         <>
-          <div className="rating-readout">
-            <strong>{active.value}</strong> {date.format(active.time)}{" "}
-            <span>
-              {signed(last.value - first.before_rating)}{" "}
-              {tr("điểm trong kỳ", "points this period")}
-            </span>
-          </div>
-          <div
-            className="rating-plot"
-            onPointerLeave={() => setSelected(undefined)}
-            onPointerMove={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              const time =
-                start + (span * (event.clientX - rect.left)) / rect.width;
-              let i = points.findIndex((p) => p.time >= time);
-              if (i < 0) i = points.length - 1;
-              if (i > 0 && time - points[i - 1]!.time < points[i]!.time - time)
-                i--;
-              setSelected(i);
-            }}
-          >
+          <div className="rating-plot">
             {[max, (max + min) / 2, min].map((value) => (
               <span key={value} style={{ top: y(value) + "%" }}>
                 {value}
@@ -120,27 +100,13 @@ function RatingChart({ ratings }: { ratings: Rating[] }) {
                 vectorEffect="non-scaling-stroke"
               />
             </svg>
-            <i
-              style={{ left: x(active.time) + "%", top: y(active.value) + "%" }}
-            />
+            <i style={{ left: x(last.time) + "%", top: y(last.value) + "%" }} />
           </div>
           <footer>
             <time>{date.format(start)}</time>
             <time>{date.format(last.time)}</time>
           </footer>
         </>
-      ) : (
-        <p>
-          {month
-            ? tr(
-                "Không có ván xếp hạng trong 30 ngày qua.",
-                "No ranked games in the past 30 days.",
-              )
-            : tr(
-                "Biểu đồ sẽ xuất hiện sau ván xếp hạng đầu tiên.",
-                "Your chart will appear after your first ranked game.",
-              )}
-        </p>
       )}
     </section>
   );
@@ -149,15 +115,31 @@ function RatingChart({ ratings }: { ratings: Rating[] }) {
 function GameRow({ game, profile }: { game: Game; profile: Profile }) {
   const draw = game.outcome === "draw";
   const won = game.side === game.outcome;
+  const seconds = Math.max(
+    0,
+    Math.floor((game.ended_at - game.started_at) / 1000),
+  );
+  const duration =
+    seconds >= 60
+      ? tr(
+          `${Math.floor(seconds / 60)} phút ${seconds % 60} giây`,
+          `${Math.floor(seconds / 60)} min ${seconds % 60} sec`,
+        )
+      : tr(`${seconds} giây`, `${seconds} sec`);
   return (
     <li className="past-game">
       <div className="past-mode">
         {game.mode === "ranked"
           ? tr("Xếp hạng", "Ranked")
           : game.mode === "bot"
-            ? tr("Đấu máy", "Bot game")
+            ? tr("Giao hữu · Ghép nhanh", "Casual · Quick match")
             : tr("Giao hữu", "Casual")}
-        <time>{date.format(game.ended_at)}</time>
+        <time dateTime={new Date(game.started_at).toISOString()}>
+          {gameDate.format(game.started_at)}
+        </time>
+        <small className="past-duration">
+          {tr("Thời lượng", "Duration")} {duration}
+        </small>
       </div>
       <div>
         {(["w", "b"] as const).map((side) => {

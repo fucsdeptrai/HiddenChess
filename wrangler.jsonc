@@ -28,7 +28,7 @@
   ],
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "hiddenchess" }],
   "vars": {
-    "RANKED_ENABLED": "false",
+    "RANKED_ENABLED": "true",
     "LOCAL_TEST_AUTH": "false",
     "PHOTO_ORIGIN": "https://pub-f60cb11157ea4ddb9aa6c913bca3a406.r2.dev",
     "ONLINE_ENABLED": "true",

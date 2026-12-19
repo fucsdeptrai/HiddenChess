@@ -20,11 +20,28 @@
 .hc-result h2 {
   font-size: 24px;
   font-weight: 800;
+  overflow-wrap: anywhere;
 }
 .hc-result p {
   color: #e5dfed;
   font-size: 14px;
   margin: 4px;
+}
+.hc-result .result-rating {
+  font-variant-numeric: tabular-nums;
+}
+.result-rating .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.result-rating [data-change="loss"] {
+  color: #ff9999;
+}
+.result-rating [data-change="gain"] {
+  color: #9ee6a9;
 }
 .hc-result footer {
   display: flex;

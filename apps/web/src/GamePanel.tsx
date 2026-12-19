@@ -36,6 +36,7 @@ export function Player({
   gift,
   giftLabel,
   name,
+  avatar,
 }: {
   view: View | null;
   color: Color;
@@ -44,6 +45,7 @@ export function Player({
   gift?: () => void;
   giftLabel?: string;
   name?: string;
+  avatar?: ReactNode;
 }) {
   const [, tick] = useState(0);
   const activeClock = view?.clock.active;
@@ -67,18 +69,15 @@ export function Player({
         ? view.players[color]
         : undefined);
   return (
-    <div className="player">
+    <div className="player" data-color={color}>
       <span
         style={{
           backgroundSize:
             Math.min(100, (100 * remaining) / initialMs) + "% 3px",
         }}
       >
-        <PieceImage color={color} kind="K" size={30} />
-        <strong>
-          {colorName(color)}
-          {label && label !== colorName(color) ? " · " + label : ""}
-        </strong>
+        {avatar ?? <PieceImage color={color} kind="K" size={30} />}
+        <strong>{label ?? colorName(color)}</strong>
         {active && " " + tr("· Đến lượt", "· To move")}
       </span>
       <div className="actions">
@@ -310,13 +309,13 @@ export function ResultCard({
   const won = result.winner && (!side || side === result.winner);
   const title = cancelled
     ? tr("Ván đã hủy", "Game cancelled")
-    : !result.winner
-      ? tr("Hòa cờ", "Draw")
-      : !side
-        ? colorName(result.winner) + " " + tr("thắng", "wins")
-        : won
-          ? tr("Bạn thắng!", "You won!")
-          : tr("Bạn thua", "You lost");
+    : result.winner
+      ? tr(
+          `${colorName(result.winner)} thắng`,
+          `${colorName(result.winner)} wins`,
+        )
+      : tr("Hòa cờ", "Draw");
+  const delta = rating ? rating.after - rating.before : 0;
   const score = cancelled
     ? ""
     : result.winner === "w"
@@ -352,8 +351,13 @@ export function ResultCard({
         {resultText[result.reason]}
       </p>
       {rating && (
-        <p>
-          Elo {rating.before} → {rating.after}
+        <p className="result-rating">
+          <span className="sr-only">Elo </span>
+          {rating.after}{" "}
+          <span data-change={delta < 0 ? "loss" : delta > 0 ? "gain" : "none"}>
+            {delta < 0 ? "−" : delta > 0 ? "+" : ""}
+            {Math.abs(delta)}
+          </span>
         </p>
       )}
       <footer>

@@ -408,7 +408,7 @@ export default {
     if (path === "/api/me/games" && request.method === "GET") {
       const list = await env.DB.prepare(
         `WITH mine AS (
-           SELECT games.id, mode, ended_at, outcome, reason, ply, rating_status,
+           SELECT games.id, mode, started_at, ended_at, outcome, reason, ply, rating_status,
                   side, CASE side WHEN 'w' THEN black_ref ELSE white_ref END AS opponent,
                   COUNT(*) OVER () AS total
            FROM games JOIN seats ON seats.game_id = games.id
@@ -419,13 +419,15 @@ export default {
            FROM mine WHERE ended_at < ? OR (ended_at = ? AND id < ?)
            ORDER BY ended_at DESC, id DESC LIMIT 20
          )
-         SELECT page.id, mode, ended_at, outcome, reason, ply, rating_status, side, total,
-                coalesce(p.display_name, bot.display_name, 'Khách') AS opponent_name,
-                p.avatar_id AS opponent_avatar, other.before_rating AS opponent_rating,
+         SELECT page.id, mode, started_at, ended_at, outcome, reason, ply, rating_status, side, total,
+                coalesce(p.display_name, virtual.display_name, 'Virtual Player ' || bot.id, 'Khách') AS opponent_name,
+                coalesce(p.avatar_id, virtual.avatar_id) AS opponent_avatar,
+                other.before_rating AS opponent_rating,
                 own.before_rating AS my_rating, own.delta
          FROM page
          LEFT JOIN profiles p ON p.user_id = page.opponent_id
          LEFT JOIN bot_profiles bot ON page.opponent LIKE 'bot:%' AND bot.id = substr(page.opponent,5)
+         LEFT JOIN profiles virtual ON virtual.user_id = printf('virtual:%03d', bot.id) AND bot.id IS NOT NULL
          LEFT JOIN rating_events own ON own.game_id = page.id AND own.user_id = ?
          LEFT JOIN rating_events other ON other.game_id = page.id AND other.user_id = page.opponent_id
          ORDER BY ended_at DESC, page.id DESC`,

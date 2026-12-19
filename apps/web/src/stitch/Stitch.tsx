@@ -152,6 +152,7 @@ aside.hc-live button:not(:disabled):hover,.record-nav summary:hover{background:#
 .hc-live .room-tools{order:1;display:flex;align-items:center;gap:4px;padding:0 8px;border-top:1px solid #eee;font-size:14px}
 .hc-live .room-tools h2{flex:1;text-align:left;font-weight:500;margin:0 4px;overflow-wrap:anywhere}
 .hc-live .room-tools button{background:white;padding:6px}
+.hc-live .room-tools .new-opponent{width:100%;min-height:44px;font-weight:700}
 .hc-live .room-chat{order:2;padding:8px;border-top:1px solid #ddd;overflow-wrap:anywhere}
 .hc-live .room-chat input{min-width:0;flex:1}
 .hc-live .room-chat .history{text-align:left;padding:0 8px;max-height:120px}
