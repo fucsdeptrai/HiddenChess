@@ -30,6 +30,90 @@ async function observeQueenImpact(board: Locator) {
   });
 }
 
+test("Reload hiển thị logo khi tải ứng dụng và sảnh", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  const icon = await page.locator('link[rel="icon"]').getAttribute("href");
+  expect(icon).toBe("/pieces/w-A.svg");
+  const favicon = await page.request.get(icon!);
+  expect(favicon.ok()).toBe(true);
+  expect(favicon.headers()["content-type"]).toContain("image/svg+xml");
+
+  let loadApp!: () => void;
+  let loadLobby!: () => void;
+  const app = new Promise<void>((resolve) => (loadApp = resolve));
+  const lobby = new Promise<void>((resolve) => (loadLobby = resolve));
+  await page.route(/\/assets\/index-[^/]+\.js$/, async (route) => {
+    await app;
+    await route.continue();
+  });
+  await page.route(/\/assets\/home-[^/]+\.js$/, async (route) => {
+    await lobby;
+    await route.continue();
+  });
+
+  try {
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.locator("#initial-loading-text")).toHaveText("Đang tải…");
+    const loader = page.locator(".maskchess-loading");
+    await expect(loader.getByRole("img", { name: "MaskChess" })).toBeVisible();
+    loadApp();
+    await expect(page.locator("#initial-loading-text")).toHaveCount(0);
+    await expect(loader.getByRole("status")).toHaveText("Đang tải…");
+    await expect(page.locator('iframe[data-screen="home"]')).toBeHidden();
+    if (process.env.HC_EVIDENCE)
+      await page.screenshot({
+        path: info.outputPath("maskchess-loading.png"),
+      });
+    loadLobby();
+    await expect(home(page).getByRole("heading", { level: 1 })).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(loader).toHaveCount(0);
+  } finally {
+    loadApp();
+    loadLobby();
+  }
+});
+
+test("Reload ván trên máy chờ đọc ván trước khi hiện bàn", async ({ page }) => {
+  await page.goto("/game");
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  await firstMove(page);
+  await expect(frame(page).getByText(/^Lượt Đen/)).toBeVisible();
+  await page.addInitScript(() => {
+    navigator.locks.request = new Proxy(navigator.locks.request, {
+      apply(request, manager, args) {
+        document.documentElement.dataset.restorePaused = "yes";
+        return new Promise<void>((resolve) => {
+          window.addEventListener(
+            "test-restore-saved-match",
+            () => {
+              resolve();
+            },
+            { once: true },
+          );
+        }).then(() => Reflect.apply(request, manager, args));
+      },
+    });
+  });
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-restore-paused",
+    "yes",
+  );
+  await expect(page.locator(".maskchess-loading")).toContainText("Đang tải");
+  await expect(
+    page.getByRole("heading", { name: "Thiết lập ván" }),
+  ).toHaveCount(0);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("test-restore-saved-match")),
+  );
+  await expect(frame(page).getByText(/^Lượt Đen/)).toBeVisible();
+  await expect(page.locator(".maskchess-loading")).toHaveCount(0);
+});
+
 test("Xem lại ván đã kết thúc, tua nhật ký và thử nước cho cả hai bên", async ({
   page,
   hasTouch,

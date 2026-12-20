@@ -9,6 +9,7 @@ import { opposite } from "@hidden-chess/engine/game";
 import { Player, GameStatus, RecordNav, ResultCard } from "./GamePanel";
 import { AnalysisBoard, AnalysisPanel, useGameAnalysis } from "./GameAnalysis";
 import type { GameAudio } from "./GamePanel";
+import { LoadingScreen } from "./LoadingScreen";
 import { reviewBoard } from "./reviewBoard";
 import {
   timePresets,
@@ -49,6 +50,9 @@ export function Online({
   const [joining, setJoining] = useState(
     () => intent?.kind === "join" || (location.pathname === "/join" && !!code),
   );
+  const [restoringRoom, setRestoringRoom] = useState(
+    () => !intent && !!sessionStorage.getItem("hidden-chess-room"),
+  );
   const [finding, setFinding] = useState(intent?.kind === "quick");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -71,6 +75,7 @@ export function Online({
   const mounted = useRef(false);
 
   function receive(next: Snapshot) {
+    setRestoringRoom(false);
     const previous = previousGame.current;
     previousGame.current = next.game;
     if (next.lobby.quick) {
@@ -112,6 +117,8 @@ export function Online({
   }
   function connectionChanged(message: string) {
     if (message) setPreview(undefined);
+    if (message && message !== tr("Đang kết nối…", "Connecting…"))
+      setRestoringRoom(false);
     setConnection(message);
   }
   function connect(room: Snapshot) {
@@ -151,6 +158,11 @@ export function Online({
   useEffect(() => {
     setPremove(null);
   }, [snapshot?.game?.gameId]);
+  useEffect(() => {
+    if (!restoringRoom) return;
+    const timer = window.setTimeout(() => setRestoringRoom(false), 10000);
+    return () => window.clearTimeout(timer);
+  }, [restoringRoom]);
   useEffect(() => {
     const game = snapshot?.game;
     const side = snapshot?.side;
@@ -397,8 +409,8 @@ export function Online({
       </dialog>
     );
 
-  if (joining && !lobby)
-    return <p role="status">{tr("Đang vào bàn…", "Joining room…")}</p>;
+  if ((joining || restoringRoom) && !lobby)
+    return <LoadingScreen label={tr("Đang vào bàn…", "Joining room…")} />;
 
   if (!lobby)
     return (

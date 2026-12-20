@@ -1,4 +1,5 @@
 import { tr, language, changeLanguage } from "../language";
+import { LoadingScreen } from "../LoadingScreen";
 import resultCSS from "../result.css?raw";
 import queenStrikeCSS from "../queen-strike.css?raw";
 import { ratingMode, timePresets, type TimeControl } from "@hidden-chess/match";
@@ -390,44 +391,65 @@ function Frame({
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [html, setHtml] = useState<string>();
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   useLayoutEffect(() => {
     const frame = ref.current;
     if (!frame) return;
     const ready = () => {
       const doc = frame.contentDocument;
-      if (doc) loaded(doc);
+      if (doc) {
+        loaded(doc);
+        setReady(true);
+      }
     };
     frame.addEventListener("hc-ready", ready);
     return () => frame.removeEventListener("hc-ready", ready);
   }, [loaded]);
   useEffect(() => {
     let current = true;
-    void documents[kind]().then(({ default: source }) => {
-      if (current) setHtml(prepare(kind, source));
-    });
+    void documents[kind]()
+      .then(({ default: source }) => {
+        if (current) setHtml(prepare(kind, source));
+      })
+      .catch(() => {
+        if (current) setFailed(true);
+      });
     return () => {
       current = false;
     };
   }, [kind]);
+  if (failed)
+    return (
+      <LoadingScreen
+        label={tr("Không tải được trang.", "Could not load the page.")}
+        retry
+      />
+    );
   return (
-    <iframe
-      data-screen={kind}
-      ref={ref}
-      title={
-        kind === "home"
-          ? tr("Sảnh MaskChess", "MaskChess lobby")
-          : kind === "game"
-            ? tr("Ván cờ", "Chess game")
-            : tr("Bộ sưu tập", "Collection")
-      }
-      srcDoc={html}
-      style={{
-        display: "block",
-        border: 0,
-        width: "100%",
-        height: "100dvh",
-      }}
-    />
+    <>
+      {!ready && <LoadingScreen />}
+      <iframe
+        data-screen={kind}
+        ref={ref}
+        title={
+          kind === "home"
+            ? tr("Sảnh MaskChess", "MaskChess lobby")
+            : kind === "game"
+              ? tr("Ván cờ", "Chess game")
+              : tr("Bộ sưu tập", "Collection")
+        }
+        srcDoc={html}
+        aria-hidden={!ready || undefined}
+        style={{
+          display: "block",
+          border: 0,
+          width: "100%",
+          height: "100dvh",
+          visibility: ready ? "visible" : "hidden",
+        }}
+      />
+    </>
   );
 }
 

@@ -25,6 +25,7 @@ import type { Envelope } from "@hidden-chess/match";
 import { Account } from "./Account";
 import type { Profile } from "./Account";
 import { Leaderboard } from "./Leaderboard";
+import { LoadingScreen } from "./LoadingScreen";
 import { MoveHistory } from "./MoveHistory";
 import { Online } from "./Online";
 import { api } from "./remote";
@@ -143,6 +144,7 @@ export function App() {
   const [premove, setPremove] = useState<Move | null>(null);
   const [error, setError] = useState("");
   const [locked, setLocked] = useState(true);
+  const [restoring, setRestoring] = useState(true);
 
   const [muted, setMuted] = useState(
     () =>
@@ -249,15 +251,17 @@ export function App() {
             ),
           );
       }
-      if (!disposed) setLocked(false);
+      if (!disposed) {
+        setLocked(false);
+        setRestoring(false);
+      }
     };
     if (navigator.locks) {
-      void navigator.locks.request(
-        "hidden-chess-active",
-        { ifAvailable: true },
-        async (lock) => {
+      void navigator.locks
+        .request("hidden-chess-active", { ifAvailable: true }, async (lock) => {
           if (disposed) return;
           if (!lock) {
+            setRestoring(false);
             setError(
               tr(
                 "Ván đang được điều khiển ở tab khác. Tải lại sau khi đóng tab đó.",
@@ -271,9 +275,20 @@ export function App() {
           });
           await restore();
           await held;
-        },
-      );
+        })
+        .catch(() => {
+          if (!disposed) {
+            setRestoring(false);
+            setError(
+              tr(
+                "Không mở được ván trên thiết bị này.",
+                "Could not open a game on this device.",
+              ),
+            );
+          }
+        });
     } else {
+      setRestoring(false);
       setError(
         tr(
           "Trình duyệt này không hỗ trợ khóa ván giữa các tab.",
@@ -643,6 +658,7 @@ export function App() {
         )}
       </>
     );
+  if (page === "play" && !draft && restoring) return <LoadingScreen />;
   if (page === "setup" || (page === "play" && !savedView && !draft))
     return (
       <main className="game-setup-page">

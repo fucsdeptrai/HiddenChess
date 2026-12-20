@@ -534,3 +534,13 @@ Bot local chờ đủ 1.000 ms kể từ lúc tới lượt, kể cả khi Worke
 Khi nhận xác nhận nước đi, quân lật thường đổi mặt sau 40 ms và hoàn tất sau 80 ms. Queen Strike bỏ 70 ms chờ di chuyển nếu quân đã tới ô đích bằng bản xem tạm. Máy chủ gửi bộ trạng thái qua ACK cho người vừa đi và broadcast cho đối thủ, đồng thời kiểm tra phiên song song với việc đọc phòng. Thử tại `/game` với bot và ở sảnh với Ghép trận nhanh. Các ca B02 và Ghép nhanh đo chênh lệch từ mốc lượt bằng đồng hồ của ván. Ca P07 giả lập mạng chậm để kiểm tra xem tạm, lật quân, nước đi trước và phục hồi nếu bị từ chối.
 
 Đạt build, lint, format, typecheck và 82 ca Vitest. Bộ kiểm tra tập trung chạy lại đạt 10/10 trên Chrome desktop và Chrome mô phỏng Pixel 7. Lượt rộng đầu qua 21/22, với một lần quá hạn mở màn ở ca ghép bot khi dùng click chuột trên mô phỏng cảm ứng. Ca chạy lại dùng thao tác chạm và qua ở cả hai môi trường.
+
+### Logo tab và màn hình tải khi reload
+
+Dùng logo Joker hiện có của MaskChess cho favicon và màn hình tải nền tối. HTML hiển thị logo trong lúc tải ứng dụng. Màn hình tải tiếp tục xuất hiện khi đọc ván trên máy, kết nối lại phòng online hoặc tải khung sảnh, bàn cờ hay bộ sưu tập. Sau khi nội dung sẵn sàng, màn hình tải biến mất ngay. Nếu không tải được gói của khung giao diện, màn hình hiện nút Tải lại.
+
+Thử tại http://127.0.0.1:8787/. Tải lại với chế độ giới hạn tốc độ tải để kiểm tra logo tab và màn hình tải. Sau đó tải lại từ một ván đã đi nước để kiểm tra khôi phục ván. Đã đạt build, lint, format và typecheck.
+
+Đã kiểm tra favicon, màn hình tải tiếng Việt và tiếng Anh, rồi mở lại sảnh trên Chrome desktop và Pixel 7 mô phỏng. Ảnh [desktop](docs/evidence/loading-desktop.png) và [điện thoại](docs/evidence/loading-mobile.png).
+
+Đạt 6/6 ca Playwright tập trung trên desktop và Pixel 7 mô phỏng. Ca reload sảnh trì hoãn JavaScript và gói giao diện. Ca reload ván trên máy trì hoãn đọc ván. Ca reload online trì hoãn phản hồi WebSocket bằng dữ liệu thử. Lượt kiểm tra rộng trước đó ghi nhận quá hạn thao tác ở hai ca desktop.

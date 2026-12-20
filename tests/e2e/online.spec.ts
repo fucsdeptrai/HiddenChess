@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import type { Snapshot } from "../../apps/web/src/remote";
+import { createGame } from "../../packages/engine/src/index";
+import { createMatch, matchView } from "../../packages/match/src/index";
 
 const home = (page: Page) =>
   page.frameLocator('iframe[title="Sảnh MaskChess"]');
@@ -206,6 +209,79 @@ test("Ghép nhanh chờ 5 giây, ghép bot và bot đáp nước", async ({
   await expect(
     game.getByRole("heading", { name: "Ghép trận nhanh" }),
   ).toBeVisible();
+});
+
+test("Reload bàn online hiện logo trong lúc chờ kết nối", async ({ page }) => {
+  const roomId = "loading-room";
+  const players = { w: "Linh", b: "An" };
+  await page.addInitScript((id) => {
+    sessionStorage.setItem("hidden-chess-room", id);
+  }, roomId);
+  let reconnect = false;
+  let resume!: () => void;
+  const held = new Promise<void>((resolve) => (resume = resolve));
+  await page.routeWebSocket(/\/ws\/rooms\//, async (socket) => {
+    if (reconnect) await held;
+    const now = Date.now();
+    const snapshot: Snapshot = {
+      v: 1,
+      type: "snapshot",
+      serverNow: now,
+      side: "w",
+      lobby: {
+        id: roomId,
+        code: "ABC123",
+        owner: players.w,
+        guest: players.b,
+        ownerReady: true,
+        guestReady: true,
+        isOwner: true,
+        minutes: 5,
+        increment: 0,
+        mode: "friendly",
+        revision: 0,
+        closed: false,
+        quick: false,
+        bot: false,
+        rankedAvailable: false,
+      },
+      game: matchView(
+        createMatch(
+          {
+            gameId: "loading-game",
+            mode: "friendly",
+            players,
+            initialMs: 300000,
+          },
+          createGame((max) => max - 1),
+          now,
+        ),
+      ),
+      chat: [],
+      chatEnabled: false,
+      ratingPending: false,
+      ratingBlocked: false,
+    };
+    socket.send(JSON.stringify(snapshot));
+  });
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const board = gameFrame(page).locator(".board");
+    await expect(board).toBeVisible();
+    reconnect = true;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator(".maskchess-loading")).toContainText(
+      "Đang vào bàn…",
+    );
+    await expect(
+      page.getByRole("heading", { name: "Tạo bàn mời" }),
+    ).toHaveCount(0);
+    resume();
+    await expect(board).toBeVisible();
+    await expect(page.locator(".maskchess-loading")).toHaveCount(0);
+  } finally {
+    resume();
+  }
 });
 
 test("Ghép nhanh có thể hủy và tìm lại", async ({ page }) => {

@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#18191d" />
+    <link rel="icon" type="image/svg+xml" href="/pieces/w-A.svg" />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
@@ -10,9 +12,63 @@
       onload="this.media = 'all'"
     />
     <title>MaskChess</title>
+    <style>
+      html {
+        background: #18191d;
+      }
+      .maskchess-loading {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: grid;
+        place-items: center;
+        background: #18191d;
+        color: #e0daea;
+        text-align: center;
+        font:
+          500 14px/1.5 system-ui,
+          sans-serif;
+      }
+      .maskchess-loading img {
+        display: block;
+        margin: 0 auto;
+        padding: 10px;
+        box-sizing: border-box;
+        background: #2c2535;
+        border: 1px solid #4c3e5b;
+        border-radius: 24px;
+      }
+      .maskchess-loading p {
+        margin: 16px 0 0;
+      }
+      .maskchess-loading button {
+        margin-top: 12px;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="maskchess-loading">
+        <div>
+          <img src="/pieces/w-A.svg" alt="MaskChess" width="88" height="88" />
+          <p id="initial-loading-text" role="status">Đang tải…</p>
+        </div>
+      </div>
+    </div>
+    <script>
+      try {
+        const override = new URLSearchParams(location.search).get("lang");
+        if (
+          override === "en" ||
+          (override !== "vi" &&
+            localStorage.getItem("maskchess-language") === "en")
+        ) {
+          document.documentElement.lang = "en";
+          document.getElementById("initial-loading-text").textContent =
+            "Loading…";
+        }
+      } catch {}
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
