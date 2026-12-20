@@ -518,3 +518,11 @@ Bàn cờ local và online dùng chung `QueenStrikeEffect` khi quân đang đi l
 Thử ở http://127.0.0.1:8787/game bằng cách lật Hậu hoặc chọn Hậu ở hộp phong cấp. Ảnh pha sóng va chạm trên [desktop](docs/evidence/queen-strike-desktop.png) và [iPhone mô phỏng](docs/evidence/queen-strike-mobile.png).
 
 Đạt build, lint, typecheck, 82 ca Vitest và 18 ca Playwright trên Chromium, WebKit và iPhone mô phỏng. Playwright kiểm tra lật Hậu, phong Hậu, tắt âm, giảm chuyển động, dọn hiệu ứng, kết nối lại và nước đi trước. Chưa thử loa trên điện thoại thật.
+
+### Giảm thời gian mở bàn trên bản deploy
+
+Xóa ảnh avatar mẫu mã hóa base64 khỏi template bàn cờ. Ảnh này bị bỏ khi giao diện React gắn bàn thật, nhưng trước đó vẫn phải tải trong gói JavaScript. `pnpm build` cho gói bàn 41,21 KB (gzip 8,11 KB), trước sửa là 807,94 KB (gzip 577,32 KB).
+
+Đo Chrome với cấu hình iPhone 13, CPU chậm 4 lần, độ trễ 90 ms và tải xuống 200 KB/s. Để tái hiện, mở phiên trình duyệt mới ở `/game`, bấm **Vào bàn**, đo từ thao tác bấm đến khi ô b1 hiển thị và xem số byte phản hồi của `game-*.js`. Cùng điều kiện thử, local trước sửa mất khoảng 3,59 giây và bản deploy mất khoảng 3,72 giây. Local sau sửa mất khoảng 1,05 giây. Phép thử kéo 80 khung ở CPU chậm 6 lần trên bản deploy có p95 16,7 ms, chưa tái hiện khựng khi kéo. Chưa đo xác nhận nước đi trên phiên xếp hạng thật. Bản sửa đang ở local.
+
+Đạt build, lint, typecheck, 7 ca Chrome desktop và 4 ca Chrome mô phỏng Pixel 7. Trên WebKit mô phỏng iPhone, thao tác chạm thật trong trình duyệt tự động vào bàn và đi b1–c3 thành công ở local và bản deploy. Một số ca dùng click tự động ở nút Vào bàn bị quá hạn trên cả hai bản. Dừng nhóm WebKit sau khi đối chiếu lỗi với bản deploy.
