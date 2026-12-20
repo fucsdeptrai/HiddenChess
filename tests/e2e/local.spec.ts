@@ -360,8 +360,12 @@ for (const [time, depth] of [
     await page.addInitScript(() => {
       const post = Worker.prototype.postMessage;
       Worker.prototype.postMessage = function (data) {
-        if (typeof data?.depth === "number")
+        if (typeof data?.depth === "number") {
           document.documentElement.dataset.botDepth = String(data.depth);
+          document.documentElement.dataset.botTurnAt = String(
+            data.view.clock.anchorMs,
+          );
+        }
         if (data?.deepScoutQ === true)
           document.documentElement.dataset.botEngine = "deep-scout-q";
         post.call(this, data);
@@ -389,6 +393,34 @@ for (const [time, depth] of [
     await expect(
       frame(page).getByText("Lượt Đen", { exact: true }),
     ).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise<number>((resolve, reject) => {
+              const open = indexedDB.open("hidden-chess", 1);
+              open.onerror = () => reject(open.error);
+              open.onsuccess = () => {
+                const db = open.result;
+                const read = db
+                  .transaction("active")
+                  .objectStore("active")
+                  .get("local");
+                read.onerror = () => reject(read.error);
+                read.onsuccess = () => {
+                  db.close();
+                  resolve(
+                    read.result?.match.game.history.length === 1
+                      ? read.result.match.clock.anchorMs -
+                          Number(document.documentElement.dataset.botTurnAt)
+                      : 0,
+                  );
+                };
+              };
+            }),
+        ),
+      )
+      .toBeGreaterThanOrEqual(1000);
   });
 }
 

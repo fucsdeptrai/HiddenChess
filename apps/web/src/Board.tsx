@@ -144,6 +144,7 @@ export function Board({
     square: number;
     id: string;
     anticipation: Animation;
+    skipTravel: boolean;
   } | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [grab, setGrab] = useState<{
@@ -289,27 +290,39 @@ export function Board({
           before,
           [
             { transform: ack || promoted ? "none" : start },
-            { transform: "none", offset: 0.5 },
+            ...(ack ? [] : [{ transform: "none", offset: 0.5 }]),
             flip
               ? { transform: "perspective(300px) rotateY(90deg)" }
               : { transform: "scale(.96)", opacity: 0 },
           ],
-          140,
+          ack ? 70 : 140,
         );
-        setStrike({ square: m.to, id: after.id, anticipation });
+        setStrike({
+          square: m.to,
+          id: after.id,
+          anticipation,
+          skipTravel: ack,
+        });
       } else if (reduced) {
         continue;
       } else if (flip) {
+        const halfFlip = 40;
+        const turnAt = Math.max(0, travel - 30);
+        const midpoint = turnAt + halfFlip;
         animations.push(
           ghost(
             m.to,
             before,
             [
-              { transform: start },
-              { transform: "none", offset: travel / (travel + 70) },
+              ...(turnAt
+                ? [
+                    { transform: start },
+                    { transform: "none", offset: turnAt / midpoint },
+                  ]
+                : [{ transform: "none" }]),
               { transform: "perspective(300px) rotateY(90deg)" },
             ],
-            travel + 70,
+            midpoint,
           ),
         );
         animations.push(
@@ -319,8 +332,8 @@ export function Board({
               { transform: "perspective(300px) rotateY(-90deg)" },
               { transform: "none" },
             ],
-            70,
-            travel + 70,
+            halfFlip,
+            midpoint,
           ),
         );
       } else if (travel)
@@ -500,7 +513,9 @@ export function Board({
     <>
       <div
         ref={boardRef}
-        className="board"
+        className={
+          activeStrike?.skipTravel ? "board queen-strike-arrived" : "board"
+        }
         aria-label={tr("Bàn cờ", "Chessboard")}
         onPointerUp={finish}
         onPointerCancel={() => {

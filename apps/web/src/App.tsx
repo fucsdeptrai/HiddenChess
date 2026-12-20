@@ -8,7 +8,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createGame, formatSquare, premoveMoves } from "@hidden-chess/engine";
 import type { Color, Move } from "@hidden-chess/engine";
 import { opposite } from "@hidden-chess/engine/game";
-import { botPlaytestTiers, trialBotDepth } from "@hidden-chess/bot";
+import {
+  botMoveDelayMs,
+  botPlaytestTiers,
+  trialBotDepth,
+} from "@hidden-chess/bot";
 import {
   clockAt,
   createMatch,
@@ -332,19 +336,31 @@ export function App() {
       return () => window.clearTimeout(timer);
     }
     if (view.sideToMove !== computer) return;
-    const fallback = () => {
-      if (view.pendingPromotion) submit({ type: "promote", choice: "Q" });
-      else if (view.moves[0]) submit({ type: "move", move: view.moves[0] });
-    };
-    let worker: Worker;
-    try {
-      worker = new Worker(new URL("./bot.worker.ts", import.meta.url), {
-        type: "module",
-      });
-    } catch {
-      fallback();
-      return;
+    const earliestMove =
+      view.clock.anchorMs + (view.pendingPromotion ? 0 : botMoveDelayMs);
+    let worker: Worker | undefined;
+    let moveTimer: number | undefined;
+    let decided = false;
+    function ready(command: Envelope["command"]) {
+      if (decided) return;
+      decided = true;
+      window.clearTimeout(searchTimer);
+      worker?.terminate();
+      moveTimer = window.setTimeout(
+        () => submit(command),
+        Math.max(0, earliestMove - Date.now()),
+      );
     }
+    const fallback = () => {
+      if (view.pendingPromotion) ready({ type: "promote", choice: "Q" });
+      else if (view.moves[0]) ready({ type: "move", move: view.moves[0] });
+    };
+    const cleanup = () => {
+      decided = true;
+      window.clearTimeout(searchTimer);
+      window.clearTimeout(moveTimer);
+      worker?.terminate();
+    };
     const initialMs = session.current?.initialMs ?? 300000;
     const depth = isLocal ? trialBotDepth[ratingMode(initialMs / 60000)] : 2;
     const budget = depth === 4 ? 1700 : depth === 3 ? 650 : 400;
@@ -353,7 +369,15 @@ export function App() {
       1,
       Math.min(depth === 4 ? 1900 : 800, remaining - 25),
     );
-    const timer = window.setTimeout(fallback, cutoff);
+    const searchTimer = window.setTimeout(fallback, cutoff);
+    try {
+      worker = new Worker(new URL("./bot.worker.ts", import.meta.url), {
+        type: "module",
+      });
+    } catch {
+      fallback();
+      return cleanup;
+    }
     worker.onerror = fallback;
     worker.onmessage = ({
       data,
@@ -367,7 +391,7 @@ export function App() {
         data.revision === view.revision &&
         data.command
       )
-        submit(data.command);
+        ready(data.command);
     };
     worker.postMessage({
       view,
@@ -376,10 +400,7 @@ export function App() {
       botRating: session.current?.botRating,
       budget: Math.min(budget, depth === 2 ? cutoff : Math.max(1, cutoff - 10)),
     });
-    return () => {
-      window.clearTimeout(timer);
-      worker.terminate();
-    };
+    return cleanup;
   }, [view, locked]);
 
   function start(firstMove?: Move, side: Color = "w") {

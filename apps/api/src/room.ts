@@ -1,6 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
-import { chooseMove, nearestBotTier, trialBotDepth } from "@hidden-chess/bot";
+import {
+  botMoveDelayMs,
+  chooseMove,
+  nearestBotTier,
+  trialBotDepth,
+} from "@hidden-chess/bot";
 import { createGame, parseSquare } from "@hidden-chess/engine";
 import { cryptoRandomInt } from "@hidden-chess/engine/crypto-random";
 import {
@@ -323,8 +328,9 @@ export class RoomDO extends DurableObject<Env> {
       socket.send(JSON.stringify(payload));
   }
 
-  private broadcast(room: Room) {
+  private broadcast(room: Room, acknowledged?: WebSocket) {
     for (const socket of this.ctx.getWebSockets()) {
+      if (socket === acknowledged) continue;
       const attachment = socket.deserializeAttachment() as Attachment;
       if (attachment.actor.expires <= Date.now())
         socket.close(4003, "session-expired");
@@ -381,8 +387,11 @@ export class RoomDO extends DurableObject<Env> {
     const { game } = room;
     const side = this.botSide(room);
     if (!side || !game || game.result || room.lobby.closed) return undefined;
-    if (game.clock.active === side || (game.offer && game.offer.by !== side))
-      return game.clock.anchorMs + 300;
+    if (game.offer && game.offer.by !== side) return game.clock.anchorMs + 300;
+    if (game.clock.active === side)
+      return (
+        game.clock.anchorMs + (game.game.pendingPromotion ? 0 : botMoveDelayMs)
+      );
     return undefined;
   }
 
@@ -817,12 +826,11 @@ export class RoomDO extends DurableObject<Env> {
       const parsed = incoming.safeParse(normalizePacket(body));
       if (!parsed.success) return reject("Lệnh không hợp lệ.");
       const message = parsed.data;
-      const room = await this.read();
-      if (
-        !room ||
-        !member(room.lobby, actor.ref) ||
-        !(await activeSession(this.env, actor))
-      ) {
+      const [room, active] = await Promise.all([
+        this.read(),
+        activeSession(this.env, actor),
+      ]);
+      if (!room || !member(room.lobby, actor.ref) || !active) {
         socket.close(4003, "session-expired");
         return;
       }
@@ -969,7 +977,7 @@ export class RoomDO extends DurableObject<Env> {
             id: message.id,
             snapshot: this.snapshot(room, actor),
           });
-          this.broadcast(room);
+          this.broadcast(room, socket);
           return;
         }
       }

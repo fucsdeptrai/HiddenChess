@@ -41,6 +41,7 @@ export type BotLimits = {
   maxSteps?: number;
 };
 export const trialBotDepth = { bullet: 2, blitz: 3, rapid: 4 } as const;
+export const botMoveDelayMs = 1000;
 // Local playtest tiers. Rating labels are targets, not measured ratings.
 export const botPlaytestTiers = [
   { rating: 200, depth: 1, maxSteps: 0, samples: 1 },

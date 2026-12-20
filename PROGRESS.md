@@ -526,3 +526,11 @@ Xóa ảnh avatar mẫu mã hóa base64 khỏi template bàn cờ. Ảnh này b�
 Đo Chrome với cấu hình iPhone 13, CPU chậm 4 lần, độ trễ 90 ms và tải xuống 200 KB/s. Để tái hiện, mở phiên trình duyệt mới ở `/game`, bấm **Vào bàn**, đo từ thao tác bấm đến khi ô b1 hiển thị và xem số byte phản hồi của `game-*.js`. Cùng điều kiện thử, local trước sửa mất khoảng 3,59 giây và bản deploy mất khoảng 3,72 giây. Local sau sửa mất khoảng 1,05 giây. Phép thử kéo 80 khung ở CPU chậm 6 lần trên bản deploy có p95 16,7 ms, chưa tái hiện khựng khi kéo. Chưa đo xác nhận nước đi trên phiên xếp hạng thật. Bản sửa đang ở local.
 
 Đạt build, lint, typecheck, 7 ca Chrome desktop và 4 ca Chrome mô phỏng Pixel 7. Trên WebKit mô phỏng iPhone, thao tác chạm thật trong trình duyệt tự động vào bàn và đi b1–c3 thành công ở local và bản deploy. Một số ca dùng click tự động ở nút Vào bàn bị quá hạn trên cả hai bản. Dừng nhóm WebKit sau khi đối chiếu lỗi với bản deploy.
+
+### Nhịp đi của bot và lật quân online
+
+Bot local chờ đủ 1.000 ms kể từ lúc tới lượt, kể cả khi Worker tìm xong sớm hoặc phải dùng nước dự phòng. Phòng ghép nhanh chỉ cho bot đi khi tới cùng mốc. Nếu bot phải phong cấp, thao tác chọn quân vẫn thuộc nước đang xử lý. Đồng hồ của ván quyết định hết giờ như thường lệ.
+
+Khi nhận xác nhận nước đi, quân lật thường đổi mặt sau 40 ms và hoàn tất sau 80 ms. Queen Strike bỏ 70 ms chờ di chuyển nếu quân đã tới ô đích bằng bản xem tạm. Máy chủ gửi bộ trạng thái qua ACK cho người vừa đi và broadcast cho đối thủ, đồng thời kiểm tra phiên song song với việc đọc phòng. Thử tại `/game` với bot và ở sảnh với Ghép trận nhanh. Các ca B02 và Ghép nhanh đo chênh lệch từ mốc lượt bằng đồng hồ của ván. Ca P07 giả lập mạng chậm để kiểm tra xem tạm, lật quân, nước đi trước và phục hồi nếu bị từ chối.
+
+Đạt build, lint, format, typecheck và 82 ca Vitest. Bộ kiểm tra tập trung chạy lại đạt 10/10 trên Chrome desktop và Chrome mô phỏng Pixel 7. Lượt rộng đầu qua 21/22, với một lần quá hạn mở màn ở ca ghép bot khi dùng click chuột trên mô phỏng cảm ứng. Ca chạy lại dùng thao tác chạm và qua ở cả hai môi trường.

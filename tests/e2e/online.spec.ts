@@ -130,7 +130,26 @@ test("Ghép nhanh ưu tiên người cùng thời lượng và vào chung một 
   }
 });
 
-test("Ghép nhanh chờ 5 giây, ghép bot và bot đáp nước", async ({ page }) => {
+test("Ghép nhanh chờ 5 giây, ghép bot và bot đáp nước", async ({
+  page,
+  hasTouch,
+}) => {
+  const updates: { type: string; revision: number; ply: number; at: number }[] =
+    [];
+  page.on("websocket", (socket) => {
+    socket.on("framereceived", ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      const game =
+        message.type === "snapshot" ? message.game : message.snapshot?.game;
+      if (game)
+        updates.push({
+          type: message.type,
+          revision: game.revision,
+          ply: game.history.length,
+          at: game.clock.anchorMs,
+        });
+    });
+  });
   await online(page);
   await home(page)
     .getByRole("radio", { name: /^10 phút,/ })
@@ -163,13 +182,26 @@ test("Ghép nhanh chờ 5 giây, ghép bot và bot đáp nước", async ({ page
         Array.from(square.parentElement!.children).indexOf(square) === 7,
     );
   if (isBlack) await expect(history.locator(".move-entry")).toHaveCount(1);
-  await (isBlack ? black : white).click();
-  await game
-    .getByRole("button", {
+  await expect(
+    game.getByText(isBlack ? /^Lượt Đen/ : /^Lượt Trắng/),
+  ).toBeVisible();
+  const activate = (square: typeof white) =>
+    hasTouch ? square.tap() : square.click();
+  await activate(isBlack ? black : white);
+  await activate(
+    game.getByRole("button", {
       name: isBlack ? /^c6,.*đích hợp lệ/ : /^c3,.*đích hợp lệ/,
-    })
-    .click();
+    }),
+  );
   await expect(history.locator(".move-entry")).toHaveCount(isBlack ? 3 : 2);
+  const human = updates.find(
+    (update) => update.type === "ack" && update.ply === (isBlack ? 2 : 1),
+  )!;
+  const reply = updates.find((update) => update.ply === human.ply + 1)!;
+  expect(reply.at - human.at).toBeGreaterThanOrEqual(1000);
+  expect(
+    updates.filter((update) => update.revision === human.revision),
+  ).toEqual([human]);
   await page.reload();
   await expect(
     game.getByRole("heading", { name: "Ghép trận nhanh" }),
@@ -423,6 +455,30 @@ test("P07 · nước đi trước tự chạy khi tới lượt", async ({ page,
     await expect(
       gameFrame(white).locator('[data-square="18"] img'),
     ).toHaveCount(0);
+    const whiteBoard = gameFrame(white).locator(".board");
+    await whiteBoard.evaluate((board) => {
+      const { Element } = board.ownerDocument.defaultView!;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        if (
+          this.matches('[data-square="18"] img') &&
+          JSON.stringify(frames).includes("rotateY")
+        )
+          board.setAttribute(
+            "data-reveal-delay",
+            String((options as KeyframeAnimationOptions).delay),
+          );
+        return animate.call(this, frames, options);
+      };
+      board.addEventListener("animationstart", (event) => {
+        const animation = event as AnimationEvent;
+        if (animation.animationName === "queen-strike-land")
+          board.setAttribute(
+            "data-reveal-delay",
+            String(Math.round(-animation.elapsedTime * 1000)),
+          );
+      });
+    });
     await gameFrame(white).locator('[data-square="1"]').click();
     await gameFrame(white)
       .getByRole("button", { name: /^c3, ô trống, đích hợp lệ/ })
@@ -440,6 +496,7 @@ test("P07 · nước đi trước tự chạy khi tới lượt", async ({ page,
     await expect(gameFrame(black).locator(".square.premove-from")).toHaveCount(
       0,
     );
+    await expect(whiteBoard).toHaveAttribute("data-reveal-delay", /^(40|-70)$/);
   } finally {
     await second.close();
   }
