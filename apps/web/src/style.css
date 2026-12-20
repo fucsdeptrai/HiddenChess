@@ -768,11 +768,6 @@ input {
   font-size: clamp(24px, 3vw, 30px);
   letter-spacing: -0.025em;
 }
-.leaderboard-sub {
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-}
 .leaderboard-self {
   margin: 0;
   padding: 8px 12px;
@@ -958,6 +953,21 @@ input {
   font-size: 0.9rem;
   font-weight: 650;
 }
+.bot-rating-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem;
+  align-items: center;
+  gap: 12px;
+}
+.bot-rating-control input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.bot-rating-control output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .game-setup-page .setup-hint {
   color: #9294a0;
   font-size: 0.72rem;
@@ -1124,4 +1134,35 @@ input {
   .match-spinner {
     animation: none;
   }
+}
+
+.rules-guide {
+  max-width: 52rem;
+  margin-inline: auto;
+  line-height: 1.6;
+}
+.rules-guide > section,
+.rules-guide > details {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #3b3c45;
+}
+.rules-guide h1,
+.rules-guide h2 {
+  margin: 0 0 0.5rem;
+}
+.rules-guide h2 {
+  font-size: 1.125rem;
+}
+.rules-guide p,
+.rules-guide ul,
+.rules-guide ol {
+  margin-block: 0.5rem 0;
+}
+.rules-guide ul,
+.rules-guide ol {
+  padding-inline-start: 1.4rem;
+}
+.rules-guide li + li {
+  margin-top: 0.6rem;
 }

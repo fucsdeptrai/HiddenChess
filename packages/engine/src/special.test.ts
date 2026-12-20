@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { legalMoves, parseSquare } from "./index";
+import { legalMoves, parseSquare, premoveMoves, projectBoard } from "./index";
 import type { Color } from "./index";
 import { positionFixture } from "./fixtures";
 import {
@@ -162,4 +162,67 @@ test("G15 · Không được bắt qua đường nếu mở đường chiếu v�
   expect(positionKey(ready)).toBe(
     positionKey({ ...ready, enPassant: undefined }),
   );
+});
+
+test.each([
+  ["w", "d1", "d2", "d3", "e3", "d2"],
+  ["b", "d8", "d7", "d6", "e6", "d7"],
+] as const)(
+  "Tốt %s đã lật ở hàng nhà đi hai ô khi đường trống và cho phép bắt qua đường",
+  (color, from, intermediate, to, capturer, target) => {
+    const other = color === "w" ? "b" : "w";
+    const initial = {
+      ...fixture(
+        { [from]: pawn(color, true), [capturer]: pawn(other, true) },
+        color,
+      ),
+      rulesVersion: "up-3" as const,
+    };
+    const double = move(from, to);
+    expect(legalMoves(initial, color)).toContainEqual(double);
+    expect(
+      premoveMoves(projectBoard(initial.board), color, initial.rulesVersion),
+    ).toContainEqual(double);
+    expect(
+      legalMoves({ ...initial, rulesVersion: "up-2" }, color),
+    ).not.toContainEqual(double);
+
+    for (const blocker of [intermediate, to])
+      expect(
+        legalMoves(
+          {
+            ...fixture(
+              { [from]: pawn(color, true), [blocker]: rook(other) },
+              color,
+            ),
+            rulesVersion: initial.rulesVersion,
+          },
+          color,
+        ),
+      ).not.toContainEqual(double);
+    expect(
+      legalMoves(
+        {
+          ...fixture({ [from]: pawn(color, false) }, color),
+          rulesVersion: initial.rulesVersion,
+        },
+        color,
+      ),
+    ).not.toContainEqual(double);
+
+    const ready = play(startGame(initial), from, to);
+    const next = play(ready, capturer, target);
+    expect(next.history.at(-1)?.captureSquare).toBe(square(to));
+    expect(next.board[square(to)]).toBeNull();
+  },
+);
+
+test("Tốt vừa lật sau khi nhập thành đi được hai ô ở lượt kế tiếp", () => {
+  const initial = {
+    ...fixture({ h1: rook("w", "P") }),
+    rulesVersion: "up-3" as const,
+  };
+  const castled = play(startGame(initial), "e1", "g1");
+  const ready = play(castled, "e8", "d8");
+  expect(gameView(ready).moves).toContainEqual(move("f1", "f3"));
 });

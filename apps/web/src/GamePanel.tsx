@@ -149,6 +149,7 @@ export type GameAudio = {
   toggle: () => void;
   enable: () => void;
   play: (previous: View | null, next: View) => void;
+  queenImpact: () => void;
 };
 
 function RotateBoardIcon() {

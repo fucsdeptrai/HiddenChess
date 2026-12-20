@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
-import { chooseMove } from "@hidden-chess/bot";
+import { chooseMove, nearestBotTier, trialBotDepth } from "@hidden-chess/bot";
 import { createGame, parseSquare } from "@hidden-chess/engine";
 import { cryptoRandomInt } from "@hidden-chess/engine/crypto-random";
 import {
@@ -14,7 +14,13 @@ import {
 } from "@hidden-chess/match";
 import type { Envelope, Match, TimeControl } from "@hidden-chess/match";
 import { activeSession } from "./auth";
-import { botRating, prepareRanked, readSeatRatings, settle } from "./results";
+import {
+  botRating,
+  prepareRanked,
+  ratingColumns,
+  readSeatRatings,
+  settle,
+} from "./results";
 import type { ResultTask, Seat } from "./results";
 import { fail, json } from "./types";
 import type { Actor, Env } from "./types";
@@ -270,7 +276,7 @@ export class RoomDO extends DurableObject<Env> {
         room.rating?.gameId === game?.gameId ? room.rating?.[color] : undefined;
       return {
         avatarId: bot ? room.botAvatar : seat?.avatarId,
-        rating: settled?.after ?? (bot ? botRating : seat?.rating),
+        rating: settled?.after ?? seat?.rating ?? (bot ? botRating : undefined),
       };
     };
     return {
@@ -465,8 +471,9 @@ export class RoomDO extends DurableObject<Env> {
       quickAt <= now &&
       this.ownerConnected(room)
     ) {
+      const { rating } = ratingColumns[ratingMode(room.lobby.minutes)];
       const bot = await this.env.DB.prepare(
-        `SELECT bot.id, COALESCE(p.display_name, 'Virtual Player ' || bot.id) AS display_name, p.avatar_id
+        `SELECT bot.id, COALESCE(p.display_name, 'Virtual Player ' || bot.id) AS display_name, p.avatar_id, p.${rating} AS rating
          FROM bot_profiles bot
          LEFT JOIN profiles p ON p.user_id = printf('virtual:%03d', bot.id)
          WHERE bot.id=?`,
@@ -476,13 +483,18 @@ export class RoomDO extends DurableObject<Env> {
           id: number;
           display_name: string;
           avatar_id: string | null;
+          rating: number | null;
         }>();
       if (!bot) throw new Error("BOT_PROFILE_MISSING");
       room.botRef = `bot:${bot.id}`;
       room.botAvatar = bot.avatar_id ?? undefined;
       await this.beginGame(
         room,
-        { ref: room.botRef, name: bot.display_name },
+        {
+          ref: room.botRef,
+          name: bot.display_name,
+          rating: bot.rating ?? botRating,
+        },
         now,
       );
       changed = true;
@@ -491,12 +503,36 @@ export class RoomDO extends DurableObject<Env> {
     const side = this.botSide(room);
     const game = room.game;
     if (botAt !== undefined && botAt <= now && side && game) {
+      const tier = nearestBotTier(room.seats?.[side].rating ?? botRating);
+      const timeDepth = trialBotDepth[ratingMode(game.initialMs / 60000)];
+      const depth = tier.depth < timeDepth ? tier.depth : timeDepth;
+      const budget =
+        this.env.LOCAL_TEST_AUTH === "true"
+          ? depth === 4
+            ? 1700
+            : depth === 3
+              ? 650
+              : 75
+          : 75;
       const command: Envelope["command"] | null =
         game.offer && game.offer.by !== side
           ? { type: "reply", offerId: game.offer.id, accept: false }
           : chooseMove(
               matchView(game),
-              { samples: 2, deadline: now + 75, now: Date.now, maxSteps: 200 },
+              {
+                level: 2,
+                depth,
+                search: "iterative",
+                technique: "quiescence",
+                hiddenRoleWeight: 0.1,
+                samples: tier.samples,
+                deadline: Math.min(
+                  Date.now() + budget,
+                  clockDeadline(game.clock) ?? Infinity,
+                ),
+                now: Date.now,
+                maxSteps: tier.maxSteps,
+              },
               cryptoRandomInt(crypto),
             );
       if (command) {
@@ -992,12 +1028,15 @@ export class RoomDO extends DurableObject<Env> {
             )
               .bind(gameId)
               .all<{ user_id: string; before: number; after: number }>();
-            const fixed = { before: botRating, after: botRating };
+            const fixed = (seat: Seat) => {
+              const rating = seat.rating ?? botRating;
+              return { before: rating, after: rating };
+            };
             const w = task.seats.w.ref.startsWith("bot:")
-              ? fixed
+              ? fixed(task.seats.w)
               : rows.results.find((row) => row.user_id === task.seats.w.userId);
             const b = task.seats.b.ref.startsWith("bot:")
-              ? fixed
+              ? fixed(task.seats.b)
               : rows.results.find((row) => row.user_id === task.seats.b.userId);
             if (w && b) {
               if (room.seats) {

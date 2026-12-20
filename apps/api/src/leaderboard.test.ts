@@ -184,3 +184,19 @@ test("Giữ Elo và lịch sử cũ ở Chớp, xếp hạng theo từng cột E
     peak_rating: 1298,
   });
 });
+
+test("bảng xếp hạng trả hạng của người xem theo từng cột Elo", async () => {
+  const anonymous = await leaderboard(env);
+  expect(anonymous.me).toBeNull();
+  const blitz = await leaderboard(env, "blitz", "legacy");
+  const own = blitz.entries.find((entry) => entry.user_id === "legacy");
+  expect(blitz.me).toEqual({ rank: own?.rank, rating: 1251 });
+  await env.DB.prepare(
+    "UPDATE profiles SET rapid_rating=2001,rapid_peak_rating=2001 WHERE user_id='legacy'",
+  ).run();
+  expect((await leaderboard(env, "rapid", "legacy")).me).toEqual({
+    rank: 1,
+    rating: 2001,
+  });
+  expect((await leaderboard(env, "blitz", "missing")).me).toBeNull();
+});

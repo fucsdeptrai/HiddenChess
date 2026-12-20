@@ -45,7 +45,7 @@ export async function readSeatRatings(
       : [];
   const rating = (seat: Seat) =>
     seat.ref.startsWith("bot:")
-      ? botRating
+      ? (seat.rating ?? botRating)
       : rows.find((row) => row.user_id === seat.userId)?.rating;
   return { w: rating(w), b: rating(b) };
 }

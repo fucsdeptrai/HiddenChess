@@ -184,7 +184,7 @@ export function applyMove(game: Game, move: Move): GameResponse {
     board[legal.rook.from] = null;
     board[legal.rook.to] = { ...rook, revealed: true };
   }
-  if (game.rulesVersion === "up-2") {
+  if (game.rulesVersion !== "up-1") {
     game = {
       ...game,
       kingMoved:

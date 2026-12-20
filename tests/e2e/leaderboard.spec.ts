@@ -15,9 +15,8 @@ test("Bảng xếp hạng có 200 kỳ thủ ảo, SilentKnight dẫn đầu", a
   expect(
     entries.filter((entry) => entry.user_id.startsWith("virtual:")),
   ).toHaveLength(200);
-  await expect(
-    page.getByText(`${entries.length} kỳ thủ · Elo 200–2000`),
-  ).toBeVisible();
+  await expect(page.getByText(/kỳ thủ · Elo/)).toHaveCount(0);
+  await expect(page.locator(".leaderboard-self")).toHaveCount(0);
   await expect(page.getByRole("columnheader")).toHaveText([
     "Xếp hạng",
     "Kỳ thủ",

@@ -132,6 +132,9 @@ test("Ghép nhanh ưu tiên người cùng thời lượng và vào chung một 
 
 test("Ghép nhanh chờ 5 giây, ghép bot và bot đáp nước", async ({ page }) => {
   await online(page);
+  await home(page)
+    .getByRole("radio", { name: /^10 phút,/ })
+    .click();
   const started = Date.now();
   await home(page).getByRole("button", { name: "Ghép trận nhanh" }).click();
   await expect(
@@ -327,6 +330,26 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
     await expect(
       gameFrame(other).getByRole("button", { name: "Tái đấu" }),
     ).toBeVisible();
+    await panel
+      .locator(".finished")
+      .getByRole("button", { name: "Xem lại", exact: true })
+      .click();
+    const analysis = panel.getByRole("region", {
+      name: "Xem lại",
+      exact: true,
+    });
+    await expect(analysis.locator("footer")).toHaveCount(0);
+    await analysis.getByRole("button", { name: "Về đầu ván" }).click();
+    await panel.locator('[data-square="1"]').click();
+    await panel
+      .getByRole("button", { name: /^c3, ô trống, đích hợp lệ/ })
+      .click();
+    await expect(panel.locator('[data-square="18"]')).toHaveAccessibleName(
+      /Trắng/,
+    );
+    await expect(analysis.locator(".move-entry")).toHaveCount(10);
+    await expect(gameFrame(other).locator(".move-entry")).toHaveCount(10);
+    await analysis.getByRole("button", { name: "Đóng", exact: true }).click();
     await gameFrame(page).getByRole("button", { name: "Tái đấu" }).click();
     await expect(
       gameFrame(page).getByRole("button", { name: "Tái đấu" }),
@@ -760,20 +783,42 @@ test("Ghép nhanh xếp hạng với bot cập nhật D1", async ({ page }, info
   await expect(game.locator(".player strong").first()).toHaveText(
     /^[A-Za-z]+(?: \d+)?$/,
   );
+  const opponent = await game.locator(".player strong").first().innerText();
+  const { entries } = (await (
+    await page.request.get("/api/leaderboard?category=blitz")
+  ).json()) as {
+    entries: { user_id: string; display_name: string; rating: number }[];
+  };
+  const opponentRating = entries.find(
+    (entry) =>
+      entry.user_id.startsWith("virtual:") && entry.display_name === opponent,
+  )?.rating;
+  expect(opponentRating).toBeDefined();
+  await expect(game.locator(".player-rating").first()).toHaveText(
+    String(opponentRating),
+  );
+  const ratingAfterLoss = (rating: number) =>
+    rating + Math.round(-32 / (1 + 10 ** ((opponentRating! - rating) / 400)));
+  await expect(game.locator(".player .clock").last()).toHaveClass(
+    "clock active",
+  );
   page.once("dialog", (d) => d.accept());
   await game.getByRole("button", { name: "Đầu hàng", exact: true }).click();
   await expect(game.getByText(/Elo của bạn/)).toBeVisible();
   const after = (await (await page.request.get("/api/me")).json()).rating;
-  expect(after).toBeLessThan(before.rating);
+  expect(after).toBe(ratingAfterLoss(before.rating));
   await expect(game.locator(".player-rating").last()).toHaveText(String(after));
   await game.getByRole("button", { name: "Tái đấu", exact: true }).click();
   await expect(game.getByText(/Elo của bạn/)).toHaveCount(0);
   await expect(game.locator(".player-rating").last()).toHaveText(String(after));
+  await expect(game.locator(".player .clock").last()).toHaveClass(
+    "clock active",
+  );
   page.once("dialog", (d) => d.accept());
   await game.getByRole("button", { name: "Đầu hàng", exact: true }).click();
   await expect(game.getByText(/Elo của bạn/)).toBeVisible();
   const updated = await (await page.request.get("/api/me")).json();
-  expect(updated.rating).toBeLessThan(after);
+  expect(updated.rating).toBe(ratingAfterLoss(after));
   expect(updated.history_count).toBe(before.history_count + 2);
   expect(updated.ranked_games_count).toBe(before.ranked_games_count + 2);
   expect(updated.games_count).toBe(before.games_count);
@@ -803,6 +848,9 @@ test("Ghép nhanh xếp hạng với bot cập nhật D1", async ({ page }, info
   await expect(
     game.getByRole("heading", { name: "Ghép trận nhanh", exact: true }),
   ).toBeVisible({ timeout: 12000 });
+  await expect(game.locator(".player .clock").last()).toHaveClass(
+    "clock active",
+  );
   page.once("dialog", (dialog) => dialog.accept());
   await game.getByRole("button", { name: "Đầu hàng", exact: true }).click();
   await expect
@@ -1032,8 +1080,12 @@ test("Ba Elo độc lập trên ván đấu, hồ sơ và bảng xếp hạng", 
       await expect(row.locator(".leaderboard-rating")).toHaveText(
         String(ratings[column]),
       );
+      const rank = (await row.locator(".leaderboard-rank").innerText()).trim();
+      await expect(page.locator(".leaderboard-self")).toContainText(
+        "Hạng của bạn",
+      );
       await expect(page.locator(".leaderboard-self strong")).toHaveText(
-        String(ratings[column]),
+        `#${rank}`,
       );
     }
     if (process.env.HC_EVIDENCE)

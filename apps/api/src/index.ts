@@ -323,7 +323,8 @@ export default {
         .enum(ratingModes)
         .safeParse(url.searchParams.get("category") ?? "blitz");
       if (!category.success) return fail("Hạng Elo không hợp lệ.");
-      return json(await leaderboard(env, category.data));
+      const actor = await actorFor(env, request);
+      return json(await leaderboard(env, category.data, actor?.userId));
     }
     if (
       (path === "/api/rooms" ||

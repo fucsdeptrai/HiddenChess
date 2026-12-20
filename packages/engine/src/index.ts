@@ -33,7 +33,7 @@ export type SeenPiece = PieceIdentity &
 
 export type Board = readonly (Piece | null)[];
 export type Position = {
-  readonly rulesVersion: "up-1" | "up-2";
+  readonly rulesVersion: "up-1" | "up-2" | "up-3";
   readonly kingMoved?: Partial<Record<Color, true>>;
   readonly enPassant?: { readonly to: Square; readonly captureSquare: Square };
   readonly board: Board;
@@ -107,7 +107,7 @@ export function createGame(randomInt: RandomInt): Position {
       }
     }
   }
-  return { rulesVersion: "up-2", board, sideToMove: "w" };
+  return { rulesVersion: "up-3", board, sideToMove: "w" };
 }
 
 export function effectiveKind(piece: Piece): Kind {
@@ -218,6 +218,7 @@ function* candidateSquares(
   board: Board,
   from: Square,
   piece: Piece,
+  rulesVersion: Position["rulesVersion"],
 ): Iterable<Square> {
   const pawn = effectiveKind(piece) === "P";
   for (const to of controlledSquares(board, from, piece)) {
@@ -237,7 +238,12 @@ function* candidateSquares(
   yield one;
 
   const startingRank = piece.color === "w" ? 1 : 6;
-  if (Math.floor(from / 8) === startingRank) {
+  const homeRank = piece.color === "w" ? 0 : 7;
+  const rank = Math.floor(from / 8);
+  if (
+    rank === startingRank ||
+    (rulesVersion === "up-3" && piece.revealed && rank === homeRank)
+  ) {
     const two = one + 8 * forward;
     if (!board[two]) yield two;
   }
@@ -245,7 +251,7 @@ function* candidateSquares(
 
 // Only public piece roles and movement history determine castling rights.
 export function castleRights(position: Position, color: Color): Square[] {
-  if (position.rulesVersion !== "up-2" || position.kingMoved?.[color])
+  if (position.rulesVersion === "up-1" || position.kingMoved?.[color])
     return [];
   const base = color === "w" ? 0 : 56;
   const king = position.board[base + 4];
@@ -266,12 +272,17 @@ export function legalMoves(position: Position, color: Color): Move[] {
   const board = position.board;
   const simulated = [...board];
   const enPassant =
-    position.rulesVersion === "up-2" && position.sideToMove === color
+    position.rulesVersion !== "up-1" && position.sideToMove === color
       ? position.enPassant
       : undefined;
   for (const [from, piece] of board.entries()) {
     if (piece?.color !== color) continue;
-    for (const to of candidateSquares(board, from, piece)) {
+    for (const to of candidateSquares(
+      board,
+      from,
+      piece,
+      position.rulesVersion,
+    )) {
       simulated[from] = null;
       simulated[to] = piece;
       if (!isInCheck(simulated, color)) moves.push({ from, to });
@@ -337,6 +348,7 @@ export function legalMoves(position: Position, color: Color): Move[] {
 export function premoveMoves(
   board: readonly (SeenPiece | null)[],
   color: Color,
+  rulesVersion: Position["rulesVersion"] = "up-1",
 ): Move[] {
   const pieces: (Piece | null)[] = board.map((seen) => {
     if (!seen) return null;
@@ -356,7 +368,12 @@ export function premoveMoves(
         };
   });
   return legalMoves(
-    { board: pieces, sideToMove: color, rulesVersion: "up-1" },
+    {
+      board: pieces,
+      sideToMove: color,
+      rulesVersion,
+      kingMoved: { w: true, b: true },
+    },
     color,
   );
 }

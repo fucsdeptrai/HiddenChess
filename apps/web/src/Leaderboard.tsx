@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { Profile } from "./Account";
 import { api } from "./remote";
 import { ratingModes, type RatingMode } from "@hidden-chess/match";
-import { profileRating, ratingNames } from "./ratings";
+import { ratingNames } from "./ratings";
 
 type Entry = {
   rank: number;
@@ -20,16 +20,20 @@ type Entry = {
 export function Leaderboard({ profile }: { profile: Profile | null }) {
   const [category, setCategory] = useState<RatingMode>("blitz");
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [me, setMe] = useState<{ rank: number; rating: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    void api<{ entries: Entry[]; total: number }>(
-      `/api/leaderboard?category=${category}`,
-    )
+    void api<{
+      entries: Entry[];
+      total: number;
+      me: { rank: number; rating: number } | null;
+    }>(`/api/leaderboard?category=${category}`)
       .then((data) => {
         if (!active) return;
         setEntries(data.entries);
+        setMe(data.me);
         setLoading(false);
       })
       .catch((reason: unknown) => {
@@ -48,8 +52,6 @@ export function Leaderboard({ profile }: { profile: Profile | null }) {
       active = false;
     };
   }, [category]);
-  const first = entries[0];
-  const last = entries.at(-1);
   const own = profile && !profile.guest ? profile : null;
   return (
     <section
@@ -57,18 +59,10 @@ export function Leaderboard({ profile }: { profile: Profile | null }) {
       aria-labelledby="leaderboard-title"
     >
       <div className="leaderboard-head">
-        <div>
-          <h2 id="leaderboard-title">{tr("Bảng xếp hạng", "Leaderboard")}</h2>
-          <p className="leaderboard-sub">
-            {first && last
-              ? `${entries.length} ${tr("kỳ thủ", "players")} · Elo ${last.rating}–${first.rating}`
-              : tr("Xếp hạng theo Elo", "Ranked by Elo")}
-          </p>
-        </div>
-        {own && (
+        <h2 id="leaderboard-title">{tr("Bảng xếp hạng", "Leaderboard")}</h2>
+        {own && me && (
           <p className="leaderboard-self">
-            {tr("Elo của bạn", "Your Elo")}{" "}
-            <strong>{profileRating(own, category).score}</strong>
+            {tr("Hạng của bạn", "Your rank")} <strong>#{me.rank}</strong>
           </p>
         )}
       </div>
@@ -88,6 +82,7 @@ export function Leaderboard({ profile }: { profile: Profile | null }) {
               setLoading(true);
               setError("");
               setEntries([]);
+              setMe(null);
               setCategory(mode);
             }}
           >

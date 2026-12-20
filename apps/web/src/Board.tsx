@@ -1,4 +1,5 @@
 import { tr } from "./language";
+import { QueenStrikeEffect } from "./QueenStrikeEffect";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import type {
   KeyboardEvent,
@@ -74,6 +75,7 @@ export function PieceImage({
 
 type Props = {
   prepareSound?: () => void;
+  queenImpact?: () => void;
   gameId: string;
   live: boolean;
   ply: number;
@@ -99,6 +101,7 @@ type Props = {
 
 export function Board({
   prepareSound,
+  queenImpact,
   board: confirmed,
   preview,
   gameId,
@@ -137,6 +140,11 @@ export function Board({
     preview?: Move;
   } | null>(null);
   const stop = useRef<() => void>(() => {});
+  const [strike, setStrike] = useState<{
+    square: number;
+    id: string;
+    anticipation: Animation;
+  } | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [grab, setGrab] = useState<{
     from: number;
@@ -174,6 +182,7 @@ export function Board({
       ply > old.ply + 1
     ) {
       stop.current();
+      setStrike(null);
       dragged.current = null;
       setSelected(null);
       return;
@@ -190,18 +199,31 @@ export function Board({
       stop.current();
       return;
     }
-    if (!ack && (!old.board[move.from] || board[move.from] || !board[move.to]))
+    const priorTarget = old.board[move.to];
+    const newTarget = board[move.to];
+    const promoted =
+      !preview &&
+      ply === old.ply + 1 &&
+      !old.board[move.from] &&
+      !board[move.from] &&
+      priorTarget?.hidden === false &&
+      priorTarget.kind === "P" &&
+      newTarget?.hidden === false &&
+      newTarget.kind === "Q" &&
+      priorTarget.id === newTarget.id;
+    if (
+      !ack &&
+      !promoted &&
+      (!old.board[move.from] || board[move.from] || !board[move.to])
+    )
       return;
     const drop =
       dragged.current?.from === move.from && dragged.current.to === move.to;
     dragged.current = null;
     stop.current();
-    if (
-      root.ownerDocument.defaultView?.matchMedia(
-        "(prefers-reduced-motion: reduce)",
-      ).matches
-    )
-      return;
+    const reduced = root.ownerDocument.defaultView?.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     const animations: Animation[] = [];
     const square = (n: number) =>
       root.querySelector<HTMLButtonElement>(`[data-square="${n}"]`)!;
@@ -211,14 +233,12 @@ export function Board({
       duration: number,
       delay = 0,
     ) {
-      const a = el.animate(frames, {
+      return el.animate(frames, {
         duration,
         delay,
         fill: "backwards",
         easing: "ease-out",
       });
-      animations.push(a);
-      return a;
     }
     function ghost(
       n: number,
@@ -238,10 +258,11 @@ export function Board({
       cell.append(img);
       const a = animate(img, frames, duration);
       a.onfinish = a.oncancel = () => img.remove();
+      return a;
     }
     for (const m of [move, move.rook]) {
       if (!m) continue;
-      const before = old.board[ack ? m.to : m.from],
+      const before = old.board[ack || promoted ? m.to : m.from],
         after = board[m.to];
       const target = square(m.to),
         img = target.querySelector("img");
@@ -252,43 +273,90 @@ export function Board({
           ? "scale(1.08)"
           : `translate(${source.offsetLeft - target.offsetLeft}px,${source.offsetTop - target.offsetTop}px)`;
       const travel = ack ? 0 : drop && m === move ? 60 : 100;
-      if (before.hidden && !after.hidden) {
-        ghost(
+      const flip = before.hidden && !after.hidden;
+      if (
+        !preview &&
+        !after.hidden &&
+        after.kind === "Q" &&
+        (flip || promoted || (!before.hidden && before.kind === "P"))
+      ) {
+        if (reduced) {
+          queenImpact?.();
+          continue;
+        }
+        const anticipation = ghost(
           m.to,
           before,
           [
-            { transform: start },
-            { transform: "none", offset: travel / (travel + 70) },
-            { transform: "perspective(300px) rotateY(90deg)" },
+            { transform: ack || promoted ? "none" : start },
+            { transform: "none", offset: 0.5 },
+            flip
+              ? { transform: "perspective(300px) rotateY(90deg)" }
+              : { transform: "scale(.96)", opacity: 0 },
           ],
-          travel + 70,
+          140,
         );
-        animate(
-          img,
-          [
-            { transform: "perspective(300px) rotateY(-90deg)" },
-            { transform: "none" },
-          ],
-          70,
-          travel + 70,
+        setStrike({ square: m.to, id: after.id, anticipation });
+      } else if (reduced) {
+        continue;
+      } else if (flip) {
+        animations.push(
+          ghost(
+            m.to,
+            before,
+            [
+              { transform: start },
+              { transform: "none", offset: travel / (travel + 70) },
+              { transform: "perspective(300px) rotateY(90deg)" },
+            ],
+            travel + 70,
+          ),
+        );
+        animations.push(
+          animate(
+            img,
+            [
+              { transform: "perspective(300px) rotateY(-90deg)" },
+              { transform: "none" },
+            ],
+            70,
+            travel + 70,
+          ),
         );
       } else if (travel)
-        animate(img, [{ transform: start }, { transform: "none" }], travel);
+        animations.push(
+          animate(img, [{ transform: start }, { transform: "none" }], travel),
+        );
     }
     const captured = move.captureSquare ?? move.to;
     const victim = old.board[captured];
-    if (!ack && victim)
-      ghost(
-        captured,
-        victim,
-        [{ opacity: 1 }, { opacity: 0, transform: "scale(.5)" }],
-        100,
+    if (!reduced && !ack && !promoted && victim)
+      animations.push(
+        ghost(
+          captured,
+          victim,
+          [{ opacity: 1 }, { opacity: 0, transform: "scale(.5)" }],
+          100,
+        ),
       );
     const king = root.querySelector(".in-check");
-    if (king && checked)
-      animate(king, [{ filter: "brightness(1.6)" }, { filter: "none" }], 300);
+    if (!reduced && king && checked)
+      animations.push(
+        animate(king, [{ filter: "brightness(1.6)" }, { filter: "none" }], 300),
+      );
     stop.current = () => animations.forEach((a) => a.cancel());
-  }, [confirmed, preview, last, orientation, gameId, live, ply, checked, skin]);
+  }, [
+    confirmed,
+    preview,
+    last,
+    orientation,
+    gameId,
+    live,
+    ply,
+    checked,
+    skin,
+    queenImpact,
+  ]);
   useLayoutEffect(() => () => stop.current(), []);
   const pointer = useRef<{
     from: number;
@@ -306,6 +374,16 @@ export function Board({
       ? (7 - Math.floor(index / 8)) * 8 + (index % 8)
       : Math.floor(index / 8) * 8 + 7 - (index % 8),
   );
+  const strikingPiece = strike && board[strike.square];
+  const activeStrike =
+    strike && strikingPiece?.id === strike.id && grab?.from !== strike.square
+      ? strike
+      : null;
+  useLayoutEffect(() => () => strike?.anticipation.cancel(), [strike]);
+  useLayoutEffect(() => {
+    if (strike && !activeStrike) setStrike(null);
+  }, [strike, activeStrike]);
+  const strikeIndex = activeStrike ? order.indexOf(activeStrike.square) : -1;
   const promotionIndex = promotion ? order.indexOf(promotion.to) : -1;
   const promotionMenu = useRef<HTMLDivElement>(null);
   const promotionDisabled = promotion?.disabled;
@@ -470,6 +548,7 @@ export function Board({
                 queuedTo ? "premove-to" : "",
                 grab?.from === square ? "dragging" : "",
                 inCheck ? "in-check" : "",
+                index === strikeIndex ? "queen-strike-target" : "",
               ].join(" ")}
               aria-label={target ? label + targetLabel : label}
               aria-pressed={active}
@@ -529,6 +608,14 @@ export function Board({
             </button>
           );
         })}
+        {activeStrike && (
+          <QueenStrikeEffect
+            key={activeStrike.id}
+            index={strikeIndex}
+            impact={queenImpact}
+            finish={() => setStrike(null)}
+          />
+        )}
         {promotion && promotionIndex >= 0 && (
           <div
             ref={promotionMenu}

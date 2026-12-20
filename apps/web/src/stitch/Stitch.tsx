@@ -1,5 +1,6 @@
 import { tr, language, changeLanguage } from "../language";
 import resultCSS from "../result.css?raw";
+import queenStrikeCSS from "../queen-strike.css?raw";
 import { ratingMode, timePresets, type TimeControl } from "@hidden-chess/match";
 import { profileRating, ratingNames } from "../ratings";
 import { Navigation } from "../Navigation";
@@ -26,7 +27,7 @@ export type RoomIntent = TimeControl & {
 };
 
 const templateText = {
-  "Học luật trong 1 phút": "How to play",
+  "Cách chơi": "How to play",
   "Chơi cờ": "Play chess",
   "Chế độ chơi": "Game mode",
   "Giao hữu": "Casual",
@@ -92,6 +93,7 @@ header:has(.hc-language){flex-wrap:wrap;gap:8px}
 @media(max-width:600px){header:has(.hc-language) h1{flex-basis:100%}header:has(.google-login) h1{flex-basis:auto;order:-2}header:has(.google-login) .hc-language{order:-1}header:has(.hc-language) a{padding:0;min-height:44px}.hc-language select{appearance:none;text-align:center}}
 
 ${resultCSS}
+${queenStrikeCSS}
 @media(max-width:767px){[data-component-id="card-action"] img{height:48px}}
 .hc-time-title{grid-column:1/-1;display:flex;align-items:center;gap:5px;font-size:13px;line-height:18px;font-weight:700;color:#f3f3f6}
 .hc-time-title:not(:first-child){margin-top:5px}
@@ -158,6 +160,18 @@ aside.hc-live button:not(:disabled):hover,.record-nav summary:hover{background:#
 .hc-live .finished strong{display:block;font-size:20px;margin:8px}
 .hc-live .finished .actions button{flex:1;min-height:54px}
 .hc-live .finished .actions button:last-child{flex-basis:100%;background:white}
+.hc-live .finished .actions .analysis-open{flex-basis:100%;background:#ede0fc;color:#492271;font-weight:700}
+.hc-live .analysis-panel{border-block:1px solid #e6d9f5;text-align:left}
+.hc-live .analysis-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;background:#f5effc;color:#492271}
+.hc-live .analysis-panel h2{font-size:16px;font-weight:700}
+.hc-live .analysis-panel header button{background:transparent}
+.hc-live .analysis-panel :is(button,summary,h2):focus-visible{outline:2px solid #582481;outline-offset:-2px}
+.hc-live .analysis-panel .history{max-height:clamp(180px,36vh,360px)}
+.hc-live .analysis-panel .move-number{text-align:center}
+.hc-live .analysis-panel footer{border-top:1px solid #e6d9f5;padding:6px 12px 10px}
+.hc-live .analysis-panel footer p{margin:5px 0}
+.hc-live .analysis-panel footer [role=status]{font-weight:700}
+.hc-live .analysis-panel footer button{color:#492271;background:#f5effc}
 .hc-live .room-tools{order:1;display:flex;align-items:center;gap:4px;padding:0 8px;border-top:1px solid #eee;font-size:14px}
 .hc-live .room-tools h2{flex:1;text-align:left;font-weight:500;margin:0 4px;overflow-wrap:anywhere}
 .hc-live .room-tools button{background:white;padding:6px}

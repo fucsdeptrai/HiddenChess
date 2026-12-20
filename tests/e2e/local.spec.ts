@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 const frame = (page: Page) => page.frameLocator('iframe[title="Ván cờ"]');
 const home = (page: Page) =>
   page.frameLocator('iframe[title="Sảnh MaskChess"]');
@@ -20,6 +20,105 @@ async function firstMove(page: Page) {
     .getByRole("button", { name: /^c3, ô trống, đích hợp lệ/ })
     .click();
 }
+
+async function observeQueenImpact(board: Locator) {
+  await board.evaluate((element) => {
+    element.addEventListener("animationstart", (event) => {
+      if ((event as AnimationEvent).animationName === "queen-strike-flash")
+        element.setAttribute("data-queen-impact", "yes");
+    });
+  });
+}
+
+test("Xem lại ván đã kết thúc, tua nhật ký và thử nước cho cả hai bên", async ({
+  page,
+  hasTouch,
+}, info) => {
+  await page.goto("/game");
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  const game = frame(page);
+  const square = (name: string) =>
+    game.getByRole("button", { name: new RegExp(`^${name},`) });
+  const activate = (button: ReturnType<typeof square>) =>
+    hasTouch ? button.tap() : button.click();
+  for (const [from, to] of [
+    ["b1", "c3"],
+    ["b8", "c6"],
+    ["g1", "f3"],
+    ["g8", "f6"],
+    ["a2", "a3"],
+    ["a7", "a6"],
+    ["h2", "h3"],
+    ["h7", "h6"],
+  ]) {
+    await activate(square(from));
+    await expect(square(to)).toHaveAccessibleName(/đích hợp lệ/);
+    await activate(square(to));
+  }
+  page.once("dialog", (dialog) => dialog.accept());
+  await game.getByRole("button", { name: "Đầu hàng", exact: true }).click();
+  const record = game.getByRole("list", { name: "Lịch sử nước đi" });
+  const collapsed = (await record.boundingBox())!.height;
+  const result = game.getByRole("region", { name: "Kết quả ván đấu" });
+  await expect(result).toBeVisible();
+  await expect(result.getByRole("button", { name: /Xem lại/ })).toHaveCount(0);
+  await activate(result.getByRole("button", { name: "Đóng kết quả" }));
+  await activate(
+    game
+      .locator(".finished")
+      .getByRole("button", { name: "Xem lại", exact: true }),
+  );
+  const panel = game.getByRole("region", { name: "Xem lại", exact: true });
+  await expect(panel).toBeVisible();
+  await expect(panel.locator("footer")).toHaveCount(0);
+  expect((await record.boundingBox())!.height).toBeGreaterThan(collapsed);
+  await expect(record.locator(".move-entry")).toHaveCount(8);
+  await activate(panel.getByRole("button", { name: "Về đầu ván" }));
+  await expect(game.locator(".square img[src$='-A.svg']")).toHaveCount(30);
+  await activate(panel.getByRole("button", { name: "Nước sau" }));
+  await expect(record.locator('[aria-current="step"]')).toContainText("c3");
+  await activate(panel.getByRole("button", { name: "Nước trước" }));
+  await expect(square("c3")).toHaveAccessibleName(/ô trống/);
+  await activate(square("b1"));
+  await activate(square("c3"));
+  await expect(record.locator('[aria-current="step"]')).toContainText("c3");
+  await expect(panel.getByRole("button", { name: "Nước sau" })).toBeEnabled();
+  await activate(panel.getByRole("button", { name: "Nước trước" }));
+  await activate(square("b1"));
+  await expect(square("b3")).not.toHaveAccessibleName(/đích hợp lệ/);
+  await activate(square("a3"));
+  await activate(square("b8"));
+  await activate(square("a6"));
+  await expect(square("a3")).toHaveAccessibleName(/Trắng/);
+  await expect(square("a6")).toHaveAccessibleName(/Đen/);
+  await expect(panel.getByRole("button", { name: "Nước sau" })).toBeDisabled();
+  await expect(record.locator(".move-entry")).toHaveCount(8);
+  await activate(
+    panel.getByRole("button", { name: "Bỏ nước thử, về thế trong ván" }),
+  );
+  await expect(square("a3")).toHaveAccessibleName(/ô trống/);
+  await activate(record.locator(".move-entry").nth(2));
+  await expect(square("f3")).toHaveAccessibleName(/Trắng/);
+  await activate(panel.getByRole("button", { name: "Về cuối ván" }));
+  await expect(square("h6")).toHaveAccessibleName(/Đen/);
+  await activate(square("d2"));
+  await expect(square("d3")).toHaveAccessibleName(/đích hợp lệ/);
+  await activate(square("d3"));
+  await expect(square("d3")).toHaveAccessibleName(/Trắng/);
+  await activate(
+    panel.getByRole("button", { name: "Bỏ nước thử, về thế trong ván" }),
+  );
+  if (process.env.HC_EVIDENCE && info.project.name !== "webkit") {
+    const capture = hasTouch ? panel : game.locator("#game-main");
+    await capture.screenshot({
+      path: `docs/evidence/game-analysis-${info.project.name}.png`,
+    });
+  }
+  await activate(panel.getByRole("button", { name: "Đóng", exact: true }));
+  await expect(game.getByRole("status")).toContainText("Đen thắng");
+  await expect(square("h6")).toHaveAccessibleName(/Đen/);
+  await expect(record.locator(".move-entry")).toHaveCount(8);
+});
 
 test("Tải trước quân có thể lật của cả hai màu khi vào bàn", async ({
   page,
@@ -250,24 +349,52 @@ test("Thiết lập ván chọn biểu tượng và thời gian cộng giây", a
   expect(await frame(page).locator("time").allTextContents()).toContain("3:02");
 });
 
-test("B02 · worker đáp nước và hiện lịch sử", async ({ page }) => {
-  await page.goto("/game");
-  await pick(page, /Đấu máy/);
-  await pick(page, "Đen");
-  await expect(page.locator('iframe[title="Ván cờ"]')).toHaveCount(0);
-  await page.getByRole("button", { name: "Vào bàn" }).click();
-  await expect(
-    frame(page)
-      .getByRole("list", { name: "Lịch sử nước đi" })
-      .locator(".move-entry"),
-  ).toHaveCount(1);
-  await expect(
-    frame(page).getByText("Lượt Đen", { exact: true }),
-  ).toBeVisible();
-});
+for (const [time, depth] of [
+  ["1", 2],
+  ["5", 3],
+  ["10", 4],
+] as const) {
+  test(`B02 · Deep Scout Q dùng độ sâu ${depth} ở ván ${time} phút`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (data) {
+        if (typeof data?.depth === "number")
+          document.documentElement.dataset.botDepth = String(data.depth);
+        if (data?.deepScoutQ === true)
+          document.documentElement.dataset.botEngine = "deep-scout-q";
+        post.call(this, data);
+      };
+    });
+    await page.goto("/game");
+    await pick(page, /Đấu máy/);
+    await pick(page, "Đen");
+    await pick(page, new RegExp(`^${time} \\+ 0`));
+    await expect(page.locator('iframe[title="Ván cờ"]')).toHaveCount(0);
+    await page.getByRole("button", { name: "Vào bàn" }).click();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-bot-engine",
+      "deep-scout-q",
+    );
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-bot-depth",
+      String(depth),
+    );
+    await expect(
+      frame(page)
+        .getByRole("list", { name: "Lịch sử nước đi" })
+        .locator(".move-entry"),
+    ).toHaveCount(1);
+    await expect(
+      frame(page).getByText("Lượt Đen", { exact: true }),
+    ).toBeVisible();
+  });
+}
 
 test("G10, U05 · reload khi chờ phong cấp giữ nguyên quân và đồng hồ", async ({
   page,
+  hasTouch,
 }) => {
   await page.goto("/game");
   await page.getByRole("button", { name: "Vào bàn" }).click();
@@ -383,7 +510,11 @@ test("G10, U05 · reload khi chờ phong cấp giữ nguyên quân và đồng h
     .boundingBox();
   expect(queen!.x).toBeCloseTo(flippedSquare!.x, 0);
   expect(queen!.y).toBeCloseTo(flippedSquare!.y, 0);
-  await promote.getByRole("button", { name: "Hậu", exact: true }).click();
+  const board = frame(page).locator(".board");
+  await observeQueenImpact(board);
+  const choice = promote.getByRole("button", { name: "Hậu", exact: true });
+  if (hasTouch) await choice.tap();
+  else await choice.click();
   await expect(promote).toHaveCount(0);
   await expect(
     frame(page).getByRole("button", { name: "a8, Hậu Trắng" }),
@@ -391,7 +522,94 @@ test("G10, U05 · reload khi chờ phong cấp giữ nguyên quân và đồng h
   await expect(
     frame(page).getByRole("list", { name: "Lịch sử nước đi" }),
   ).toContainText("a8=♛");
+  await expect(board).toHaveAttribute("data-queen-impact", "yes");
+  await expect(board.locator(".queen-strike")).toHaveCount(0);
 });
+
+for (const mode of ["bật âm", "tắt âm", "giảm chuyển động"] as const) {
+  test(`Queen Strike khi lật Hậu · ${mode}`, async ({
+    page,
+    hasTouch,
+  }, info) => {
+    const reduced = mode === "giảm chuyển động";
+    const muted = mode === "tắt âm";
+    await page.emulateMedia({
+      reducedMotion: reduced ? "reduce" : "no-preference",
+    });
+    await page.addInitScript((muted) => {
+      if (muted) localStorage.setItem("hidden-chess-muted", "true");
+      const random = crypto.getRandomValues.bind(crypto);
+      let draws = 0;
+      crypto.getRandomValues = (array) => {
+        if (array instanceof Uint32Array && array.length === 1) {
+          // Keep the bag in order until the last swap, putting the Queen on b1.
+          const index = 14 - (draws++ % 14);
+          array[0] = index === 1 ? 0 : index;
+          return array;
+        }
+        return random(array);
+      };
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (when) {
+        start.call(this, when);
+        if (this.type === "triangle") {
+          const body = document.body;
+          body.dataset.queenSounds = String(
+            Number(body.dataset.queenSounds ?? 0) + 1,
+          );
+        }
+      };
+    }, muted);
+    await page.goto("/game");
+    await page.getByRole("button", { name: "Vào bàn" }).click();
+    const game = frame(page);
+    const board = game.locator(".board");
+    const activate = (label: RegExp) => {
+      const square = game.getByRole("button", { name: label });
+      return hasTouch ? square.tap() : square.click();
+    };
+    await expect(game.getByText("Lượt Trắng", { exact: true })).toBeVisible();
+    await observeQueenImpact(board);
+    await activate(/^b1, quân úp/);
+    await activate(/^c3, ô trống, đích hợp lệ/);
+    const queen = game.getByRole("button", { name: "c3, Hậu Trắng" });
+    await expect(queen).toBeVisible();
+    await expect(game.getByText(/^Lượt Đen/)).toBeVisible();
+    if (!reduced) {
+      await expect(board).toHaveAttribute("data-queen-impact", "yes");
+      if (!muted && process.env.HC_EVIDENCE) {
+        await board.evaluate((element) => {
+          for (const animation of element.getAnimations({ subtree: true })) {
+            animation.pause();
+            animation.currentTime = 282;
+          }
+        });
+        await board.screenshot({ path: info.outputPath("queen-strike.png") });
+        await board.evaluate((element) => {
+          for (const animation of element.getAnimations({ subtree: true }))
+            animation.play();
+        });
+      }
+    } else {
+      await expect(board).not.toHaveAttribute("data-queen-impact", "yes");
+    }
+    if (muted) {
+      await expect(page.locator("body")).not.toHaveAttribute(
+        "data-queen-sounds",
+        /.+/,
+      );
+    } else {
+      await expect(page.locator("body")).toHaveAttribute(
+        "data-queen-sounds",
+        "1",
+      );
+    }
+    await activate(/^g8, quân úp/);
+    await activate(/^f6, ô trống, đích hợp lệ/);
+    await expect(game.getByText(/^Lượt Trắng/)).toBeVisible();
+    await expect(board.locator(".queen-strike")).toHaveCount(0);
+  });
+}
 
 test("U05 · lỗi IndexedDB có thông báo và vẫn chơi được trong tab", async ({
   page,
@@ -566,13 +784,15 @@ test("G14–G15 · nhập thành lật quân góc và hiện đích bắt qua đ
       };
       add(4, "w", "K");
       add(60, "b", "K");
-      if (castle) add(7, "w", "R", "N", false);
-      else {
+      if (castle) {
+        add(7, "w", "R", "P", false);
+        add(20, "b", "P");
+      } else {
         add(36, "w", "P");
         add(35, "b", "P");
       }
       const initial = {
-        rulesVersion: "up-2",
+        rulesVersion: castle ? "up-3" : "up-2",
         board,
         sideToMove: "w",
         enPassant: castle ? undefined : { to: 43, captureSquare: 35 },
@@ -643,7 +863,7 @@ test("G14–G15 · nhập thành lật quân góc và hiện đích bắt qua đ
       board.locator(
         castle ? '[data-square="5"] img' : '[data-square="43"] img',
       ),
-    ).toHaveAttribute("src", castle ? "/pieces/w-N.svg" : "/pieces/w-P.svg");
+    ).toHaveAttribute("src", "/pieces/w-P.svg");
     await expect(
       board.locator(
         castle ? '[data-square="7"] img' : '[data-square="35"] img',
@@ -660,6 +880,39 @@ test("G14–G15 · nhập thành lật quân góc và hiện đích bắt qua đ
         castle ? '[data-square="7"] img' : '[data-square="35"] img',
       ),
     ).toHaveCount(1);
+    if (castle) {
+      for (const [from, to] of [
+        ["e1", "g1"],
+        ["e8", "d8"],
+        ["f1", "f3"],
+        ["e3", "f2"],
+      ]) {
+        await board
+          .getByRole("button", { name: new RegExp(`^${from},`) })
+          .click();
+        await board
+          .getByRole("button", { name: new RegExp(`^${to},.*đích hợp lệ`) })
+          .click();
+      }
+      await expect(history).toContainText("exf2+ e.p.");
+      await expect(
+        board.getByRole("button", { name: /^f3, ô trống/ }),
+      ).toBeVisible();
+      page.once("dialog", (dialog) => dialog.accept());
+      await board
+        .getByRole("button", { name: "Đầu hàng", exact: true })
+        .click();
+      await board
+        .locator(".finished")
+        .getByRole("button", { name: "Xem lại", exact: true })
+        .click();
+      await board.getByRole("button", { name: "Nước trước" }).click();
+      const capturer = board.getByRole("button", { name: /^e3, Tốt Đen/ });
+      await capturer.click();
+      await expect(
+        board.getByRole("button", { name: /^f2, ô trống, đích hợp lệ/ }),
+      ).toBeVisible();
+    }
   }
 });
 
@@ -827,4 +1080,64 @@ test("Google đăng nhập từ sảnh và thử lại từ hồ sơ", async ({ 
   await expect(
     page.getByRole("button", { name: "Đăng nhập bằng Google" }),
   ).toBeEnabled();
+});
+
+test("Đấu máy dev chọn được một trong 10 mức Elo thử nghiệm", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (data) {
+      if (typeof data?.botRating === "number")
+        document.documentElement.dataset.botRating = String(data.botRating);
+      post.call(this, data);
+    };
+  });
+  await page.goto("/game");
+  await pick(page, /Đấu máy/);
+  const strength = page.getByRole("slider", { name: "Sức chơi của máy" });
+  await expect(strength).toHaveValue("2000");
+  await expect(strength).toHaveAttribute("step", "200");
+  await strength.press("Home");
+  await expect(strength).toHaveValue("200");
+  await expect(page.getByText("200 Elo", { exact: true })).toBeVisible();
+  await pick(page, "Đen");
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-bot-rating", "200");
+  await expect(
+    frame(page).getByText("Lượt Đen", { exact: true }),
+  ).toBeVisible();
+});
+
+test("Cách chơi mở từ sảnh và có hướng dẫn tiếng Việt lẫn tiếng Anh", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await home(page)
+    .getByRole("link", { name: "Cách chơi", exact: true })
+    .click();
+  const guide = page.getByRole("article");
+  await expect(
+    guide.getByRole("heading", { level: 1, name: "Cách chơi" }),
+  ).toBeVisible();
+  await expect(guide.getByRole("heading", { level: 2 })).toHaveText([
+    "1. Bắt đầu ván",
+    "2. Đi và lật quân",
+    "3. Các nước đặc biệt",
+    "4. Thắng, thua và hòa",
+  ]);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+
+  await page.goto("/");
+  await home(page).getByLabel("Ngôn ngữ").selectOption("en");
+  const lobby = page.frameLocator('iframe[title="MaskChess lobby"]');
+  await lobby.getByRole("link", { name: "How to play", exact: true }).click();
+  await expect(
+    guide.getByRole("heading", { level: 1, name: "How to play" }),
+  ).toBeVisible();
+  await expect(guide.getByText("En passant.", { exact: true })).toBeVisible();
 });

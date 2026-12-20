@@ -1,16 +1,19 @@
 import { tr } from "./language";
 import { Navigation } from "./Navigation";
 import { Player, GameStatus, RecordNav, ResultCard } from "./GamePanel";
+import { AnalysisBoard, AnalysisPanel, useGameAnalysis } from "./GameAnalysis";
 import { StitchCollection, StitchGame, StitchHome } from "./stitch/Stitch";
 import type { RoomIntent } from "./stitch/Stitch";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createGame, formatSquare, premoveMoves } from "@hidden-chess/engine";
 import type { Color, Move } from "@hidden-chess/engine";
 import { opposite } from "@hidden-chess/engine/game";
+import { botPlaytestTiers, trialBotDepth } from "@hidden-chess/bot";
 import {
   clockAt,
   createMatch,
   matchView,
+  ratingMode,
   reduceMatch,
   timePresets,
 } from "@hidden-chess/match";
@@ -124,6 +127,10 @@ export function App() {
   const [orientation, setOrientation] = useState<Color>("w");
   const [minutes, setMinutes] = useState(5);
   const [increment, setIncrement] = useState(0);
+  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(
+    globalThis.location?.hostname ?? "",
+  );
+  const [botRating, setBotRating] = useState(2000);
   const [mode, setMode] = useState<"local" | "bot">("local");
   const [human, setHuman] = useState<Color | "random">("w");
   const [review, setReview] = useState<
@@ -170,6 +177,13 @@ export function App() {
     )
       return;
     const played = next.history.at(-1);
+    if (
+      next.history.length === previous.history.length + 1 &&
+      (played?.revealed === "Q" ||
+        played?.rookRevealed === "Q" ||
+        played?.promotion === "Q")
+    )
+      return;
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     oscillator.frequency.value = next.result
@@ -185,6 +199,31 @@ export function App() {
     oscillator.start();
     oscillator.stop(context.currentTime + 0.15);
   }
+
+  const playQueenImpact = useCallback(() => {
+    const context = audio.current;
+    if (context?.state !== "running") return;
+    const now = context.currentTime;
+    const body = context.createOscillator();
+    const attack = context.createOscillator();
+    const bodyGain = context.createGain();
+    const attackGain = context.createGain();
+    body.frequency.setValueAtTime(158, now);
+    body.frequency.exponentialRampToValueAtTime(57, now + 0.11);
+    bodyGain.gain.setValueAtTime(0.22, now);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    attack.type = "triangle";
+    attack.frequency.setValueAtTime(480, now);
+    attack.frequency.exponentialRampToValueAtTime(110, now + 0.038);
+    attackGain.gain.setValueAtTime(0.095, now);
+    attackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    body.connect(bodyGain).connect(context.destination);
+    attack.connect(attackGain).connect(context.destination);
+    body.start(now);
+    attack.start(now);
+    body.stop(now + 0.18);
+    attack.stop(now + 0.045);
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -306,8 +345,14 @@ export function App() {
       fallback();
       return;
     }
+    const initialMs = session.current?.initialMs ?? 300000;
+    const depth = isLocal ? trialBotDepth[ratingMode(initialMs / 60000)] : 2;
+    const budget = depth === 4 ? 1700 : depth === 3 ? 650 : 400;
     const remaining = clockAt(view.clock, Date.now()).remaining[computer];
-    const cutoff = Math.max(1, Math.min(800, remaining - 25));
+    const cutoff = Math.max(
+      1,
+      Math.min(depth === 4 ? 1900 : 800, remaining - 25),
+    );
     const timer = window.setTimeout(fallback, cutoff);
     worker.onerror = fallback;
     worker.onmessage = ({
@@ -324,7 +369,13 @@ export function App() {
       )
         submit(data.command);
     };
-    worker.postMessage({ view, budget: Math.min(400, cutoff) });
+    worker.postMessage({
+      view,
+      depth,
+      deepScoutQ: isLocal,
+      botRating: session.current?.botRating,
+      budget: Math.min(budget, depth === 2 ? cutoff : Math.max(1, cutoff - 10)),
+    });
     return () => {
       window.clearTimeout(timer);
       worker.terminate();
@@ -338,6 +389,7 @@ export function App() {
       mode,
       side,
       increment * 1000,
+      isLocal && mode === "bot" ? botRating : undefined,
     );
     let next = initial;
     if (firstMove) {
@@ -410,6 +462,7 @@ export function App() {
     muted,
     enable: enableAudio,
     play: playSound,
+    queenImpact: playQueenImpact,
     toggle: () => {
       localStorage.setItem("hidden-chess-muted", String(!muted));
       setMuted(!muted);
@@ -420,6 +473,10 @@ export function App() {
     },
   };
   const display = view ?? initialView;
+  const analysis = useGameAnalysis(view);
+  const gameAnalysis = analysis.active
+    ? { ...analysis, active: analysis.active }
+    : null;
 
   const canPlay = !locked && !display.result && !display.pendingPromotion;
   const isBotTurn =
@@ -437,7 +494,14 @@ export function App() {
   const waitingForBot =
     !!view && isBotTurn && !view.result && !view.pendingPromotion;
   const premoveChoices =
-    waitingForBot && yourSide ? premoveMoves(view.board, yourSide) : undefined;
+    waitingForBot && yourSide
+      ? premoveMoves(view.board, yourSide, view.rulesVersion)
+      : undefined;
+  const openAnalysis =
+    view?.result && view.result.reason !== "opening-timeout"
+      ? () =>
+          analysis.open(current, session.current?.analysisInitial(view.gameId))
+      : undefined;
   useEffect(() => {
     setPremove(null);
   }, [view?.gameId]);
@@ -599,11 +663,35 @@ export function App() {
                 </span>
                 <span className="setup-choice-label">
                   <strong>{tr("Đấu máy", "Play a bot")}</strong>
-                  <small>{tr("Một cấp", "One level")}</small>
+                  <small>
+                    {isLocal
+                      ? tr("10 cấp", "10 levels")
+                      : tr("Một cấp", "One level")}
+                  </small>
                 </span>
               </label>
             </div>
           </fieldset>
+          {mode === "bot" && isLocal && (
+            <fieldset className="setup-group">
+              <legend>{tr("Sức chơi của máy", "Bot strength")}</legend>
+              <div className="bot-rating-control">
+                <input
+                  type="range"
+                  min={botPlaytestTiers[0].rating}
+                  max={botPlaytestTiers.at(-1)?.rating}
+                  step={botPlaytestTiers[1].rating - botPlaytestTiers[0].rating}
+                  aria-label={tr("Sức chơi của máy", "Bot strength")}
+                  aria-valuetext={`${botRating} Elo`}
+                  value={botRating}
+                  onChange={(event) =>
+                    setBotRating(event.currentTarget.valueAsNumber)
+                  }
+                />
+                <output>{botRating} Elo</output>
+              </div>
+            </fieldset>
+          )}
           {mode === "bot" && (
             <fieldset className="setup-group">
               <legend>{tr("Bên cầm", "Play as")}</legend>
@@ -748,26 +836,120 @@ export function App() {
         )}
         {page === "leaderboard" && <Leaderboard profile={profile} />}
         {page === "rules" && (
-          <section className="panel">
-            <h2>{tr("Cách chơi", "How to play")}</h2>
-            <p>
-              {tr(
-                "Quân úp đi theo vai trò ở ô gốc. Ví dụ quân ở b1 nhảy như Mã tới c3, rồi lật và đi theo danh tính vừa hiện.",
-                "A hidden piece moves like the piece normally on its starting square. For example, the piece on b1 can jump to c3 like a knight. Once revealed, it moves as its true piece type.",
-              )}
-            </p>
-            <p>
-              {tr(
-                "Quân úp bị bắt được lật cho cả hai bên. Tốt tới hàng cuối phong Hậu, Xe, Tượng hoặc Mã.",
-                "Captured hidden pieces are revealed to both players. Pawns reaching the last rank promote to a queen, rook, bishop or knight.",
-              )}
-            </p>
-            <p>
-              {tr(
-                "Chiếu hết hoặc làm đối phương hết giờ để thắng. Hai bên có thể đồng ý hòa hoặc hoàn đúng một nửa nước.",
-                "Win by checkmate or when your opponent runs out of time. Both players can agree to a draw or take back the last move.",
-              )}
-            </p>
+          <article className="panel rules-guide">
+            <header>
+              <h1>{tr("Cách chơi", "How to play")}</h1>
+              <p>
+                {tr(
+                  "MaskChess chơi trên bàn cờ vua. Vua luôn ngửa, còn 15 quân mỗi bên được xáo danh tính và đặt úp. Mục tiêu là chiếu hết Vua đối phương.",
+                  "MaskChess uses a standard chessboard. Both kings start face up, and each side’s other 15 pieces are shuffled and placed face down. The goal is to checkmate the opposing king.",
+                )}
+              </p>
+            </header>
+            <section>
+              <h2>{tr("1. Bắt đầu ván", "1. Start a game")}</h2>
+              <p>
+                {tr(
+                  "Chọn Chơi chung, Đấu máy hoặc chơi online. Chọn thời gian trước khi vào bàn. Ví dụ 3 + 2 nghĩa là mỗi bên có 3 phút và được cộng 2 giây sau mỗi nước. Trắng đi trước.",
+                  "Choose pass and play, play a bot, or play online. Set the time before entering the board. For example, 3 + 2 gives each side 3 minutes and adds 2 seconds after each move. White moves first.",
+                )}
+              </p>
+            </section>
+            <section>
+              <h2>{tr("2. Đi và lật quân", "2. Move and reveal pieces")}</h2>
+              <ol>
+                <li>
+                  <strong>
+                    {tr(
+                      "Chọn quân và ô đích. ",
+                      "Select a piece and its destination. ",
+                    )}
+                  </strong>
+                  {tr(
+                    "Khi còn úp, quân đi và bắt theo vai trò của ô xuất phát trên bàn cờ vua. Quân ở ô Xe đi ngang hoặc dọc, quân ở ô Mã nhảy chữ L, quân ở hàng Tốt tiến thẳng và bắt chéo.",
+                    "A hidden piece moves and captures according to its standard starting square. From a rook’s starting square it moves along ranks and files, from a knight’s it jumps in an L, and from a pawn’s it moves forward and captures diagonally.",
+                  )}
+                </li>
+                <li>
+                  <strong>
+                    {tr("Lật sau khi đi. ", "Reveal after moving. ")}
+                  </strong>
+                  {tr(
+                    "Một nước hợp lệ lật quân vừa đi. Ví dụ quân ở b1 có thể nhảy tới c3 như Mã. Nếu lật ra Xe, nó di chuyển và khống chế ô như Xe ngay từ lúc đó.",
+                    "A legal move reveals the piece that moved. For example, the piece on b1 can jump to c3 like a knight. If it reveals a rook, it moves and attacks like a rook from that moment on.",
+                  )}
+                </li>
+                <li>
+                  <strong>
+                    {tr("Xem quân đã bắt. ", "See what you captured. ")}
+                  </strong>
+                  {tr(
+                    "Nếu bắt một quân còn úp, cả hai bên cùng thấy danh tính thật của quân đó. Sau khi lật và xử lý phong cấp nếu có, ván cờ mới tính chiếu và chuyển lượt.",
+                    "If you capture a hidden piece, both players see its true identity. Check is evaluated and the turn passes after revealing and resolving any promotion.",
+                  )}
+                </li>
+              </ol>
+            </section>
+            <section>
+              <h2>{tr("3. Các nước đặc biệt", "3. Special moves")}</h2>
+              <ul>
+                <li>
+                  <strong>
+                    {tr("Tốt tiến hai ô. ", "Pawn double step. ")}
+                  </strong>
+                  {tr(
+                    "Tốt có thể tiến hai ô từ hàng 2 của Trắng hoặc hàng 7 của Đen nếu cả hai ô trống. Trong ván mới, Tốt đã lật cũng có thể tiến hai ô từ hàng 1 của Trắng hoặc hàng 8 của Đen.",
+                    "A pawn can advance two squares from White’s second rank or Black’s seventh rank if both squares are empty. In new games, a revealed pawn may also do this from White’s first rank or Black’s eighth rank.",
+                  )}
+                </li>
+                <li>
+                  <strong>{tr("Bắt Tốt qua đường. ", "En passant. ")}</strong>
+                  {tr(
+                    "Nếu Tốt đối thủ vừa tiến hai ô và dừng cạnh Tốt của bạn, bạn có thể bắt bằng cách đi chéo vào ô nó vừa đi qua. Cơ hội chỉ có ở lượt kế tiếp và quân đích phải hiện là Tốt.",
+                    "If an opposing pawn just advanced two squares and landed beside yours, you can capture it by moving diagonally into the square it passed. This is available only on the next turn, and the target must be showing as a pawn.",
+                  )}
+                </li>
+                <li>
+                  <strong>{tr("Nhập thành. ", "Castling. ")}</strong>
+                  {tr(
+                    "Đi Vua hai ô về phía quân góc còn úp có vai trò Xe. Vua phải chưa từng đi, đường giữa hai quân phải trống, và Vua phải an toàn ở ô hiện tại, ô đi qua và ô đích. Quân góc chuyển sang ô Vua vừa đi qua rồi lật.",
+                    "Move your king two squares toward a hidden corner piece with the rook role. The king must not have moved, the path must be clear, and the king’s starting, crossing and landing squares must be safe. The corner piece moves to the square the king crossed and is revealed.",
+                  )}
+                </li>
+                <li>
+                  <strong>{tr("Phong cấp. ", "Promotion. ")}</strong>
+                  {tr(
+                    "Tốt tới hàng cuối phía đối phương phải phong Hậu, Xe, Tượng hoặc Mã. Quy tắc này cũng áp dụng nếu quân vừa đi lật ra Tốt ngay tại hàng đó. Đồng hồ vẫn chạy trong lúc chọn.",
+                    "A pawn that reaches the far rank must promote to a queen, rook, bishop or knight. This also applies if a piece reveals a pawn on that rank. Your clock keeps running while you choose.",
+                  )}
+                </li>
+              </ul>
+            </section>
+            <section>
+              <h2>
+                {tr("4. Thắng, thua và hòa", "4. Wins, losses and draws")}
+              </h2>
+              <ul>
+                <li>
+                  {tr(
+                    "Bạn thắng khi chiếu hết, đối phương đầu hàng hoặc hết giờ chính. Chiếu hết là khi Vua đang bị chiếu và không còn nước hợp lệ để thoát.",
+                    "You win by checkmate, resignation or your opponent running out of main clock time. Checkmate means the king is in check and there is no legal escape.",
+                  )}
+                </li>
+                <li>
+                  {tr(
+                    "Ván hòa nếu bên tới lượt hết nước hợp lệ mà Vua không bị chiếu, chỉ còn hai Vua, cùng thế xuất hiện ba lần, qua 50 lượt của mỗi bên mà không bắt quân, đi Tốt hay lật quân, hoặc hai bên đồng ý hòa.",
+                    "The game draws by stalemate, bare kings, threefold repetition, 50 moves by each side without a capture, pawn move or reveal, or mutual agreement.",
+                  )}
+                </li>
+                <li>
+                  {tr(
+                    "Trong ván online, mỗi bên có 10 giây để bắt đầu nước đầu tiên. Nếu quá hạn, ván bị hủy. Chỉ ván xếp hạng đã có kết quả mới tính Elo.",
+                    "In an online game, each side has 10 seconds to start their first move. If either side misses that window, the game is cancelled. Elo changes apply to completed ranked games.",
+                  )}
+                </li>
+              </ul>
+            </section>
             <details>
               <summary>{tr("Bộ quân Joker", "Joker pieces")}</summary>
               {[32, 44, 64].map((size) => (
@@ -795,7 +977,7 @@ export function App() {
                 </div>
               ))}
             </details>
-          </section>
+          </article>
         )}
         {page === "play" && (
           <StitchGame
@@ -803,6 +985,7 @@ export function App() {
             top={player(opposite(orientation))}
             board={
               <Board
+                queenImpact={sound.queenImpact}
                 children={
                   <ResultCard
                     view={display}
@@ -898,6 +1081,14 @@ export function App() {
                     )}
                     {view.result ? (
                       <div className="actions">
+                        {openAnalysis && (
+                          <button
+                            className="analysis-open"
+                            onClick={openAnalysis}
+                          >
+                            {tr("Xem lại", "Review")}
+                          </button>
+                        )}
                         {(["w", "b"] as const).map((color) => (
                           <button
                             key={color}
@@ -1039,6 +1230,23 @@ export function App() {
                 )}
               </>
             }
+            {...(gameAnalysis && {
+              board: (
+                <AnalysisBoard
+                  analysis={gameAnalysis}
+                  orientation={orientation}
+                  skin={profile?.skin_id}
+                />
+              ),
+              controls: (
+                <AnalysisPanel
+                  analysis={gameAnalysis}
+                  history={display.history}
+                  flip={() => setOrientation(opposite(orientation))}
+                  sound={sound}
+                />
+              ),
+            })}
           />
         )}
       </div>

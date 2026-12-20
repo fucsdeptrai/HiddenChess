@@ -122,6 +122,20 @@ Ván mới dùng luật up-2. Nhập thành di chuyển Vua và quân góc còn 
 
 Bộ Playwright của `local.spec.ts` và `online.spec.ts` đạt 45/48 trên Chromium, WebKit và iPhone mô phỏng; ba ca R06 không chạy được vì fixture chỉ nhận cổng 8788 cố định trong khi máy đang dùng cổng tạm 8790. Ba ca P07 đạt trên cả ba nền tảng sau khi đồng bộ trạng thái sẵn sàng giữa hai trình duyệt và thu hẹp bộ chọn thông báo.
 
+## Tốt tiến hai ô từ hàng nhà và phân tích sau ván
+
+Bổ sung cho T02–T04. Ván mới dùng luật `up-3`: Tốt đã lộ mặt tiến được hai ô từ hàng 1 của Trắng hoặc hàng 8 của Đen nếu đường trống. Luật bắt qua đường áp dụng ở lượt ngay sau. Ván đã tạo giữ phiên bản luật cũ.
+
+Kiểm tra tay bằng cách mở `/game`, chơi vài nước rồi đầu hàng. Bấm **Xem lại**, chọn một nước trong nhật ký, dùng nút tua và đánh thử cho cả hai bên. Bấm **Bỏ nước thử, về thế trong ván** để trở lại mốc đã chọn. Bàn phân tích dùng danh tính đã biết từ ván online và lấy mẫu phần còn ẩn. Nước thử chỉ tồn tại trong phiên phân tích. Ảnh trên [desktop](docs/evidence/game-analysis-chromium.png) và [iPhone mô phỏng](docs/evidence/game-analysis-mobile.png).
+
+Kiểm tra trên Node 24.24.0 và pnpm 11.17.0. `pnpm lint`, `pnpm format:check`, `pnpm typecheck` và `pnpm build` đạt. `pnpm test` đạt 76 ca, benchmark arena tùy chọn được bỏ qua theo mặc định. T19 vẫn còn kiểm thử với người thật và diễn tập trên hạ tầng thật.
+
+24 ca Playwright liên quan đạt trên Chromium, WebKit và iPhone mô phỏng, gồm tua nhật ký, thử nước chung máy và online, tái đấu, nước đi trước và luồng bot. G14–G15 đạt sau khi sửa kỳ vọng ký hiệu bắt qua đường có chiếu thành `exf2+ e.p.`. Tái hiện hai luồng mới bằng `pnpm exec playwright test tests/e2e/local.spec.ts tests/e2e/online.spec.ts -g 'Xem lại ván|G14|10 nửa'`.
+
+Bảng phân tích đã bỏ dòng báo lượt, hướng dẫn đi thử và ghi chú danh tính giả định. Nút trở về thế trong ván xuất hiện khi đang thử nước. Ảnh desktop và điện thoại ở trên được cập nhật theo giao diện mới.
+
+Nút **Xem lại** nằm trong khu vực nhật ký sau ván. Hộp kết quả chỉ hiển thị các hành động tái đấu và tìm đối thủ theo chế độ chơi. Tiêu đề bảng xem lại dùng **Xem lại** hoặc **Review** theo ngôn ngữ. Chạy lại 9 ca Playwright liên quan trên Chromium, WebKit và iPhone mô phỏng đều đạt.
+
 ## Kéo thả có phản hồi và nước đi trước
 
 Kéo quân giờ hiện một quân bay theo con trỏ và viền vàng ở ô xuất phát; thả đúng đích thì đi, thả sai hoặc thả ngoài bàn thì bỏ chọn. Bắt đầu kéo phải di chuyển ít nhất 4 px để không cướp cú chạm. Sự kiện `pointermove`/`pointerup` được gắn ở document của iframe nên kéo vẫn theo dõi khi con trỏ ra ngoài bàn.
@@ -379,3 +393,128 @@ Migration `0008_time_control_ratings.sql` đã áp dụng vào D1 local. Điểm
 ### Đường biến động Elo theo mốc kết thúc ván
 
 Nối Elo sau mỗi ván bằng đoạn thẳng và gộp các điểm trùng thời gian. Khi phạm vi nằm trong một ngày, biểu đồ hiển thị ngày đó một lần. Mở Hồ sơ → Biến động Elo → Tất cả và kiểm tra chuỗi 1200 → 1184 → 1201. Đạt build, typecheck, lint và bốn ca Playwright về biểu đồ và ba mức Elo trên Chrome và iPhone mô phỏng. [Chrome](docs/evidence/rating-line-chromium.png) · [iPhone](docs/evidence/rating-line-mobile.png).
+
+### Áp dụng migration Elo trên production
+
+Đã áp dụng `0008_time_control_ratings.sql` vào D1 mà Worker `maskchess` đang dùng. Xác nhận 201 hồ sơ có đủ bốn cột Elo mới và API bảng xếp hạng của cả ba nhóm trả HTTP 200. Nút đăng nhập trên bản deploy mở được màn hình Google. Bước Google xác thực tài khoản rồi quay lại MaskChess cần kiểm tra bằng phiên đăng nhập thật.
+
+### Bot bậc 2 cho cờ úp
+
+Bot bậc 2 dùng giá trị kỳ vọng theo số quân chưa lộ của từng màu để chấm quân úp có thể bắt ngay. Ví dụ giá trị kỳ vọng 3 và vai trò Xe ở góc có điểm vị trí 0 thì giá trị là 3. Bộ chấm cộng trọng số vị trí theo vai trò đang đi, thưởng nhỏ cho quân đã lộ và Tốt tiến sâu, rồi xét nước đáp cho tối đa năm nước được chấm cao nhất. Bot trên máy và bot ghép nhanh dùng bậc 2. Bậc 1 vẫn có thể chạy trong bộ đối chứng.
+
+Chạy `HC_BOT_ARENA=24 pnpm exec vitest run packages/bot/src/bot.arena.test.ts` để lặp lại 24 thế xuất phát đổi màu. Hai bậc dùng tối đa hai mẫu và 200 bước kiểm tra mỗi lượt. Kết quả 48 ván gồm 26 thắng, 21 hòa và 1 thua cho bậc 2, tương đương 76,0% điểm nếu tính hòa nửa điểm. Bậc 2 thắng 14 ván cầm Trắng và 12 ván cầm Đen. Không có nước sai hoặc ván bị cắt ở 200 nửa nước. Trong bốn lượt đo song song, p95 bậc 2 là 76,89–86,95 ms và bậc 1 là 75,94–85,07 ms. Arena dùng giới hạn bước cố định để lặp lại kết quả, không đo độ trễ Cloudflare.
+
+Đạt build, lint, typecheck, 68 ca Vitest và bốn ca Playwright trên Chrome và iPhone mô phỏng. Để thử tay, mở Đấu với máy hoặc Ghép trận nhanh xếp hạng trong môi trường local và kiểm tra bot đáp nước hợp lệ. Chưa triển khai production.
+
+### Thử độ sâu tìm nước của bot bậc 2
+
+Thử cục bộ trên 36 thế cờ từ 12 seed với cùng cách chấm và năm ứng viên gốc. Bản thử 3 nửa nước xét thêm một lượt của bot sau nước đáp, có cắt nhánh khi nước đáp đã không thể hạ điểm thấp nhất. Khi bỏ trần thời gian và cho hoàn tất một mẫu, độ sâu 2 có p50/p95 28,86/78,49 ms, độ sâu 3 có p50/p95 246,76/1044,80 ms. Khi dùng ngân sách online 75 ms, 200 bước và tối đa hai mẫu, độ sâu 2 hoàn tất ít nhất một vòng tìm kiếm trên 33/36 thế, còn độ sâu 3 trên 0/36 thế. Các lệnh trả về đều hợp lệ. Kết quả đo trên máy local, chưa đo sức chơi của độ sâu 3. Giữ cấu hình chạy hiện tại và gỡ mã đo tạm.
+
+### Thử độ sâu bot theo nhóm giờ ở local
+
+Bot Đấu với máy trên localhost và bot ghép trận với cấu hình thử dùng Siêu chớp 2, Chớp 3 và Nhanh 4 nửa nước. Sau khi có kết quả ở độ sâu 2, bot thử sâu 3 trên ba ứng viên tốt nhất rồi sâu 4 trên hai ứng viên nếu còn ngân sách. Khi dừng giữa vòng, bot dùng kết quả của độ sâu đã hoàn tất gần nhất. Ngân sách thử cho Chớp là 650 ms, Nhanh là 1700 ms và còn phụ thuộc đồng hồ. Production vẫn dùng độ sâu 2.
+
+Thử tay tại http://127.0.0.1:8787/game bằng cách chọn Đấu máy, cầm Đen và chọn 1, 5 hoặc 10 phút để xem bot đi trước. Đã đối chiếu bản build đang được phục vụ tại cổng 8787 và thử một ván Nhanh. Đạt build, lint, typecheck, 69 ca Vitest và sáu ca Playwright kiểm tra đủ ba nhóm giờ trên Chrome và iPhone mô phỏng.
+
+Playwright kiểm tra thêm bốn lượt ghép bot Giao hữu 10 phút và Xếp hạng 5 phút trên Chrome và iPhone mô phỏng. Ca xếp hạng chờ đồng hồ người chơi chạy trước khi đầu hàng để lệnh dùng đúng phiên bản nước đi sau lượt mở đầu của bot.
+
+### Giảm đổi quân ngang của bot bậc 2
+
+Tái hiện với thế cờ cân quân có Xe trắng ở h4, Xe đen ở a4 và Vua đen ở a5. Bản cũ đi h4–a4 và cho phép Vua bắt lại. Bản mới trừ 0,3 điểm Tốt cho nhánh bắt rồi bị bắt lại ngay khi chênh lệch vật chất trước nước đi nhỏ hơn một Tốt. Bot chọn h4–h5 trong thế đó và vẫn bắt Xe a4 nếu dời Vua đen để Xe mất bảo vệ. Lượt chấm nhanh dùng giá trị kỳ vọng theo màu cho quân còn úp trong nước bắt của đối thủ. Kiểm tra giữ Xe, bắt Xe không được bảo vệ và giá trị kỳ vọng của quân úp bằng các thế cố định trong `packages/bot/src/bot.test.ts`.
+
+Đạt build, lint, typecheck, 70 ca Vitest và tám ca Playwright trên Chrome và iPhone mô phỏng. Bản build đang được phục vụ ở cổng 8787. Chưa đo lại tỷ lệ đổi quân qua loạt đấu đối chứng, chưa triển khai production.
+
+### Giải vòng tròn bot local
+
+Arena xếp hạng bốn cấu hình Classic (bậc 1, sâu 2), Scout (bậc 2, sâu 2), Tactician (bậc 2, sâu tối đa 3) và Strategist (bậc 2, sâu tối đa 4). Mỗi cặp đấu hai ván trên mỗi seed và đổi màu. Mỗi lượt có tối đa 600 bước kiểm tra và hai mẫu, với giới hạn bước cố định để tái lập. Thắng được 1 điểm, hòa hoặc chạm trần 200 nửa nước được 0,5 điểm. Ván chạm trần có cột riêng và mọi lệnh sai làm phép thử thất bại. Arena chạy local, bảng điểm độc lập với Elo người chơi.
+
+Chạy `HC_BOT_ARENA=4 pnpm exec vitest run packages/bot/src/bot.arena.test.ts` hai lần với `HC_BOT_FIRST_SEED=0` và `HC_BOT_FIRST_SEED=4` để tái hiện 96 ván. Hai lượt hoàn tất trong 333 và 347 giây khi chạy song song trên máy local, không có lệnh sai hoặc ván chạm trần.
+
+| Bot | Thắng | Hòa | Thua | Điểm / 48 |
+| --- | ---: | ---: | ---: | ---: |
+| Tactician | 18 | 17 | 13 | 26,5 |
+| Strategist | 18 | 17 | 13 | 26,5 |
+| Scout | 16 | 20 | 12 | 26 |
+| Classic | 2 | 30 | 16 | 17 |
+
+Tactician và Strategist thắng nhau 8–8. Scout cân bằng 5 thắng, 6 hòa, 5 thua trước mỗi bot sâu hơn. Độ sâu là mức tối đa, và số liệu chưa ghi nhận mức thực sự hoàn tất theo lượt. P95 local qua hai lượt là 145–168 ms cho Scout và 220–231 ms cho hai bot sâu hơn. Đạt 70 ca Vitest thường, lint và typecheck. Cấu hình ghép trận giữ nguyên.
+
+### Thử năm cấu hình bot bậc 2
+
+Arena vòng tròn gồm Scout và bốn biến thể thử nghiệm. Keeper tăng chi phí đổi quân ngang lên 0,6 Tốt, Explorer tăng thưởng lật quân lên 0,25 Tốt, Sentinel thưởng tối đa bốn quân đồng minh kề Vua với 0,08 Tốt mỗi quân, Wide Scout xét tám ứng viên thay vì năm. Các biến thể được truyền qua `BotLimits.variant`, không được cấu hình trong các lối chơi hiện tại. Mỗi cặp đổi màu trên cùng tám seed, 600 bước kiểm tra mỗi lượt, hai mẫu và tối đa 200 nửa nước. Thắng một điểm, hòa hoặc chạm trần nửa điểm. Chạy `HC_BOT_ARENA=8 pnpm exec vitest run packages/bot/src/bot.arena.test.ts` để tái hiện.
+
+| Bot | Thắng | Hòa | Thua | Điểm / 64 | p95 mỗi lệnh |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Wide Scout | 27 | 18 | 19 | 36 | 244,23 ms |
+| Explorer | 24 | 19 | 21 | 33,5 | 176,96 ms |
+| Keeper | 25 | 13 | 26 | 31,5 | 198,67 ms |
+| Scout | 24 | 13 | 27 | 30,5 | 203,54 ms |
+| Sentinel | 17 | 23 | 24 | 28,5 | 195,78 ms |
+
+Không có lệnh sai hoặc ván chạm trần. Lượt đầu in ra sau 842 giây nhưng Vitest đánh dấu quá hạn 600 giây. Đã tăng giới hạn riêng cho arena lên 1200 giây và chạy lại thành công sau 843 giây với cùng thắng/hòa/thua và thứ hạng. Bộ test thường đạt 70 ca, lint và typecheck đạt. Chưa thống kê tỷ lệ bắt rồi bị bắt lại hoặc số lượt thực sự hoàn tất độ sâu 2.
+
+### Bot thử nghiệm với cây xác suất và tìm sâu dần
+
+Ordered Scout xếp nước bắt theo giá trị quân đích và thưởng nhỏ cho nước lật quân. Deep Scout kết hợp thứ tự này với độ sâu tối đa 4, giữ kết quả vòng hoàn chỉnh gần nhất. Oracle và Deep Oracle dùng Expectiminimax với độ sâu tối đa lần lượt 2 và 3. Chúng xét tối đa năm ứng viên gốc, tính xác suất theo số quân từng loại còn úp của mỗi màu và cập nhật phân bố sau mỗi kết quả. Star Pruning và ISMCTS là hạng mục tương lai.
+
+Chạy `HC_BOT_ENTRANTS='Scout,Ordered Scout,Deep Scout,Oracle,Deep Oracle' HC_BOT_ARENA=1 pnpm exec vitest run packages/bot/src/bot.arena.test.ts` để thử cả nhóm. Lượt kiểm tra 6 ván với `HC_BOT_ENTRANTS='Scout,Oracle,Deep Scout'` không có lệnh sai hay ván chạm trần. Scout và Deep Scout đạt 2,5/4, Oracle đạt 1/4. Lượt này dùng một seed để kiểm tra tích hợp. Đạt 10 ca test bot, lint và typecheck.
+
+Lượt vòng tròn đủ năm bot dùng seed 0–3 với `HC_BOT_ARENA=1` và `HC_BOT_FIRST_SEED` tương ứng. Cả 80 ván hoàn tất, không có nước sai hoặc ván chạm trần. Deep Scout đạt 23/32 điểm (18 thắng, 10 hòa, 4 thua). Scout và Ordered Scout cùng đạt 20,5/32 (16 thắng, 9 hòa, 7 thua). Oracle và Deep Oracle cùng đạt 8/32 (2 thắng, 12 hòa, 18 thua). Dùng cùng giới hạn 600 bước mỗi lượt. Arena chưa ghi nhận độ sâu hoàn thành nên bảng điểm phản ánh cả thuật toán lẫn ngân sách thử.
+
+#### Mở rộng lên 320 ván
+
+Chạy thêm 240 ván trên seed 4–15 bằng bốn lượt `HC_BOT_ARENA=3` với `HC_BOT_FIRST_SEED` lần lượt là 4, 7, 10 và 13. Dùng danh sách năm bot và ngân sách 600 bước như đợt trước. Cả bốn lượt đạt, không có nước sai hay ván chạm trần. Thời gian p95 đo mỗi lần gọi bot trên máy local khi bốn lượt chạy song song. Bảng ghi khoảng từ p95 thấp nhất đến cao nhất của từng bot.
+
+| Bot | Thắng mới | Hòa mới | Thua mới | Điểm mới / 96 | Điểm gộp / 128 | p95 mỗi lệnh |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Deep Scout | 58 | 24 | 14 | 70 | 93 | 243–268 ms |
+| Scout | 53 | 26 | 17 | 66 | 86,5 | 158–198 ms |
+| Ordered Scout | 53 | 26 | 17 | 66 | 86,5 | 159–204 ms |
+| Deep Oracle | 3 | 33 | 60 | 19,5 | 27,5 | 189–208 ms |
+| Oracle | 2 | 33 | 61 | 18,5 | 26,5 | 198–207 ms |
+
+Deep Scout đứng đầu ba trong bốn lượt mới. Trong 24 ván gặp trực tiếp Scout ở đợt mới, Deep Scout thắng 9, hòa 8 và thua 7.
+
+### Benchmark đối đầu và tìm kiếm thích ứng
+
+Đã thêm Adaptive Scout, Hybrid Scout, Deep Scout TT, Deep Scout Q và Deep Scout PVS vào bộ thử nghiệm. Adaptive dùng độ sâu 1 với khai cuộc còn ít nhất 16 quân úp khi Vua an toàn, Hybrid cho một số thế còn quân úp và ít nước hợp lệ, rồi Deep Scout với trần độ sâu 3 hoặc 4 tùy số quân trên bàn. Hybrid liệt kê kết quả lật ở nước gốc rồi xét một nước đáp trên một mẫu quân úp. Quiescence bổ sung tối đa hai nửa nước bắt quân hoặc thoát chiếu sau lá tìm kiếm.
+
+Đã chạy 900 ván đối đầu, 100 ván mỗi cặp, chia đều cho 600 bước mỗi lượt và 75 ms mỗi lượt. Báo cáo và lệnh tái hiện nằm trong [benchmark bot](docs/bot-search-benchmark.md). Adaptive đạt 24,5/100 trước Deep Scout. Deep Scout Q đạt 54,5/100 trước Deep Scout, nhỉnh hơn trong cả hai ngân sách thử. Arena thử nghiệm dùng Deep Scout làm đối chứng. Đạt 72 ca Vitest thường, typecheck và lint. Lượt test thường chạy cùng nhiều tiến trình arena gặp ba lỗi quá hạn và đã qua khi chạy lại lúc các lượt đấu gần hoàn tất.
+
+### Đấu thử Deep Scout Q trong dev
+
+Chế độ Đấu máy trên localhost dùng Deep Scout Q. Trần độ sâu lần lượt là 2, 3 và 4 cho Siêu chớp, Chớp và Nhanh. Mở http://127.0.0.1:8787/game, chọn Đấu máy và cầm Đen để bot đi trước. Bản build mới đã được phục vụ tại cổng 8787. Đạt build, typecheck và chín ca Playwright xác nhận cấu hình worker và nước khai cuộc trên Chromium, WebKit và iPhone mô phỏng.
+
+### Thử điểm vai trò quân úp trong Đấu máy dev
+
+Deep Scout Q trên localhost cộng giá trị vai trò úp nhân 0,1 vào phần chấm. Xe úp nhận 0,5 điểm và Tốt úp nhận 0,1 điểm. Lượt chấm nhanh, sắp xếp nước bắt và cây chiến thuật dùng điểm này. Khi quân lật, phần điểm vai trò úp biến mất. Mở http://127.0.0.1:8787/game và chọn Đấu máy để thử sau khi tải lại trang. Chưa đo lại bằng giải đối đầu.
+
+Đối đầu bản Deep Scout Q gốc trên 25 seed mới (61–85), đổi màu ở cả hai ngân sách. Bản cộng điểm vai trò úp thắng 23, hòa 11, thua 16 ở 600 bước mỗi lượt và thắng 20, hòa 12, thua 18 ở 75 ms mỗi lượt. Tổng 54,5–45,5 sau 100 ván, không có lệnh sai hoặc ván chạm trần. P95 ở lượt 75 ms là 80,32–87,97 ms cho bản mới và 81,06–86,03 ms cho bản gốc, đo theo nhiều nhóm chạy song song. Chọn cặp bằng `HC_BOT_ENTRANTS='Deep Scout Q,Deep Scout Q + vai trò úp'` trong arena.
+
+### Mười mức Đấu máy trong dev
+
+Đấu máy localhost có mười mức từ 200 đến 2000, cách nhau 200. Bậc thấp giới hạn độ sâu và số bước tìm. Bậc 200 chọn trong nhóm năm nước được chấm nhanh cao nhất, còn 2000 dùng Deep Scout Q đầy đủ với điểm vai trò quân úp. Mức được lưu cùng ván local. Các mốc dùng làm nhãn thử nghiệm, chưa hiệu chuẩn Elo bằng đối đầu. Mở http://127.0.0.1:8787/game, chọn Đấu máy, sức chơi và cầm Đen để xem nước đầu. Đã xác nhận bản build ở cổng 8787, đạt build, typecheck, lint và tám ca Playwright trên Chromium và iPhone mô phỏng.
+
+### Thanh kéo sức chơi và bậc bot ghép nhanh
+
+Đấu máy trên dev chọn sức chơi bằng thanh kéo 200–2000, bước 200. Khi ghép nhanh gặp máy, server lấy Elo của hồ sơ đối thủ theo nhóm thời gian và dùng cấu hình độ khó gần nhất. Ví dụ 1850 dùng bậc 1800, 1900 dùng bậc 2000. Elo hiển thị và Elo dùng để tính biến động xếp hạng là Elo hồ sơ. Ván cũ thiếu Elo đối thủ dùng 1200.
+
+Thử tại http://127.0.0.1:8787/game và sảnh ghép nhanh. Đạt 81 ca Vitest, typecheck, lint, build và sáu ca Playwright cho thanh kéo, ghép bot và chốt Elo trên Chromium và iPhone mô phỏng. Sức chơi của các bậc vẫn là cấu hình thử nghiệm.
+
+### Hướng dẫn Cách chơi
+
+Đổi nhãn ở sảnh thành Cách chơi. Trang Việt và Anh trình bày theo thứ tự bắt đầu ván, đi và lật quân, nước đặc biệt, rồi kết quả ván. Có ví dụ b1–c3 lật Xe, cách đọc đồng hồ 3 + 2 và điều kiện nhập thành, bắt qua đường, phong cấp. Mở http://127.0.0.1:8787/ rồi chọn Cách chơi. Đạt build, typecheck và hai ca Playwright trên Chromium và iPhone mô phỏng. Lint toàn repo báo import `profileRating` chưa dùng trong `Leaderboard.tsx`, ngoài phần hướng dẫn.
+
+### 20/12/2026 · Bảng xếp hạng hiện hạng của bạn
+
+API `/api/leaderboard` nhận phiên đăng nhập và trả thêm `me` gồm hạng, Elo theo đúng cột đang chọn (tìm trong 500 hạng đầu, ngoài danh sách thì đếm theo thứ tự Elo, tên, mã). Leaderboard.tsx thay nhãn “Elo của bạn” bằng “Hạng của bạn #N”, bỏ dòng phụ “N kỳ thủ · Elo …”, ẩn nhãn khi là khách. leaderboard.test.ts thêm ca cho `me`, leaderboard.spec.ts bỏ kiểm tra dòng phụ và xác nhận khách không thấy nhãn hạng, online.spec.ts so hạng hiển thị với cột Xếp hạng của Linh ở cả ba chế độ.
+
+Kiểm tra tại `http://127.0.0.1:8787/leaderboard` sau khi **Thử với Linh** trên desktop 1440×900 và iPhone 13 mô phỏng: nhãn hiện “Hạng của bạn #84”, đổi Siêu chớp/Chớp/Nhanh cập nhật đúng hạng. Đạt `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` (82 đạt, 1 bỏ qua) và Playwright 6/6 ca `-g 'Bảng xếp hạng có 200|Ảnh cá nhân|Ba Elo độc lập'` trên Chrome và iPhone mô phỏng. Ảnh [desktop](docs/evidence/leaderboard-rank-desktop.png) và [điện thoại](docs/evidence/leaderboard-rank-mobile.png). Chưa thử thiết bị thật.
+
+### Queen Strike
+
+Bàn cờ local và online dùng chung `QueenStrikeEffect` khi quân đang đi lật thành Hậu hoặc Tốt phong Hậu. Hiệu ứng kéo dài 680 ms, dùng lại nhịp quân cũ trước khi Hậu rơi, phát tiếng va ở mốc 220 ms và giới hạn hai vệt vàng trong bàn. Nước đi và lượt được xử lý ngay. Nếu nước đó kết thúc ván, thẻ kết quả xuất hiện sau pha va chạm. Tắt âm vẫn giữ hiệu ứng hình. Giảm chuyển động chỉ cập nhật quân và phát tiếng va ngay nếu đã bật âm.
+
+Thử ở http://127.0.0.1:8787/game bằng cách lật Hậu hoặc chọn Hậu ở hộp phong cấp. Ảnh pha sóng va chạm trên [desktop](docs/evidence/queen-strike-desktop.png) và [iPhone mô phỏng](docs/evidence/queen-strike-mobile.png).
+
+Đạt build, lint, typecheck, 82 ca Vitest và 18 ca Playwright trên Chromium, WebKit và iPhone mô phỏng. Playwright kiểm tra lật Hậu, phong Hậu, tắt âm, giảm chuyển động, dọn hiệu ứng, kết nối lại và nước đi trước. Chưa thử loa trên điện thoại thật.

@@ -16,7 +16,7 @@
 
 **Phạm vi đã yêu cầu.** Ba cách chơi, mã mời, tài khoản, avatar, nền, đồng hồ, chat chữ và emoji, Elo, âm thanh thường và chiếu, tái đấu, cầu hòa, hoàn một nước, cộng giờ. Style 1, Joker A mặc định, B–F mở khóa được.
 
-**Phiên bản luật.** Ván mới dùng `up-2` với nhập thành và bắt Tốt qua đường. Ván đã tạo theo `up-1` giữ luật cũ. Kinh tế dùng `economyVersion=1`.
+**Phiên bản luật.** Ván mới dùng `up-3`, thêm nước Tốt đã lộ mặt tiến hai ô từ hàng nhà. Ván đã tạo giữ luật theo phiên bản của ván. `up-2` có nhập thành và bắt Tốt qua đường. Kinh tế dùng `economyVersion=1`.
 
 **Ghép trận nhanh.** Ghép người cùng chế độ và thời lượng. Xếp hạng yêu cầu đăng nhập. Khi hết 5 giây chờ, hệ thống ghép một hồ sơ có nhãn Bot và bắt đầu ván. Bot ghép nhanh có Elo cố định 1200. Chỉ ván xếp hạng cập nhật Elo người chơi. Ván bot không tăng tiến độ mở khóa.
 
@@ -37,7 +37,7 @@
 - Nhập thành bằng cách đi Vua hai ô về phía quân gốc ở góc còn úp và có vai trò Xe. Vua chưa từng đi, đường phải trống và Vua không được đang bị chiếu, đi qua hay đáp vào ô bị khống chế. Quân góc chuyển đến ô Vua vừa đi qua rồi lật ngay. Nếu lật ra Tốt, quân đó vẫn là Tốt ở hàng nhà.
 - Bắt Tốt qua đường chỉ ở lượt kế tiếp sau nước tiến hai ô theo vai trò Tốt mà quân vừa đi hiện công khai là Tốt. Đi chéo đến ô Tốt đối phương vừa đi qua và lấy quân đó khỏi ô nó đang đứng. Nước bắt không được để Vua mình bị chiếu.
 
-- Tốt được tiến hai ô từ hàng 2 của Trắng hoặc 7 của Đen nếu cả hai ô trống. Đề xuất xét theo hàng kể cả Tốt thật từng lật ở đó. Tốt ở hàng nhà 1/8 chỉ tiến một ô. Không ăn thẳng, không tiến lùi. Hai Tượng cùng màu ô được phép.
+- Tốt được tiến hai ô từ hàng 2 của Trắng hoặc 7 của Đen nếu cả hai ô trống. Từ `up-3`, Tốt đã lộ mặt ở hàng 1 của Trắng hoặc hàng 8 của Đen cũng được tiến hai ô theo cùng điều kiện, kể cả Tốt vừa lật sau nhập thành. Sau nước này, đối phương được bắt qua đường nếu đủ điều kiện. Không ăn thẳng, không tiến lùi. Hai Tượng cùng màu ô được phép.
 - Quân úp từ hàng cuối nhà có thể đi như Xe tới hàng phong cấp và lật ra Tốt. Phải cho chọn Q/R/B/N ngay. Không hỏi người chơi trước nước để tránh tiết lộ danh tính.
 - Tốt đã ngửa hoặc quân úp lật ra Tốt khi tới hàng phong cấp vẫn hiện là Tốt ngửa trong lúc chọn. Bảng chọn bốn quân mở tại ô đích và kéo dài vào trong bàn. Quân vừa lật đã công khai, không hủy hoặc xin hoàn trong lúc chọn. Giữ giờ bên đi chạy, lưu trạng thái dở dang qua reconnect. Chỉ nhận promote đúng chủ thể, đầu hàng hoặc hết giờ. Chọn xong mới tính chiếu và kết thúc lượt. Lưu loại gốc và loại sau phong cấp riêng.
 - Tình huống kiểm tra quan trọng: quân úp đi theo vai trò Hậu đến một ô trông như đang chiếu, nhưng lật ra Mã không chiếu. Không phát âm báo giả. Trường hợp ngược lại phải báo chiếu.
@@ -52,3 +52,4 @@
 - Hoàn đúng một nửa nước do người vừa đi yêu cầu, trước khi bên kia đi. Duyệt theo offerId và ply. Khôi phục bàn, lượt, quân đã bắt, phong cấp và trạng thái úp từ ảnh trước nước, giữ đúng danh tính đã phân. Không hoàn giây đã dùng, không thu hồi thời gian tặng, không giảm số phiên bản. Ghi sự kiện rút nước trong nhật ký, loại nước khỏi lịch sử đang hiệu lực. Hai người đã thấy danh tính nên không thể xóa lợi thế thông tin.
 - +15s cộng đúng 15.000 ms cho đối thủ, không chuyển lượt, không trừ giờ người tặng, không hủy đề nghị. Một thao tác có một ID. Chống chạm đúp trong 500 ms. Chung máy đặt nút bên cả hai đồng hồ, ghi rõ bên nhận. Không tặng khi đã kết thúc.
 - Tái đấu cấp gameId mới trong cùng phòng, đổi màu, xáo lại, đặt đồng hồ ban đầu, xóa chat/đề nghị của ván trước. Giữ tùy chỉnh, không xóa kết quả cũ. Nếu một người rời phòng, thông báo và cho người còn lại về sảnh.
+- Sau khi ván có kết quả, **Xem lại** mở nhật ký các nước đã hoàn tất. Chọn một nước hoặc dùng nút tua để đổi thế. Có thể thử nước hợp lệ cho cả hai bên trên bàn phân tích. Nước thử chỉ tồn tại trong phiên phân tích, còn kết quả và nhật ký giữ nguyên. Ở ván online, quân có danh tính chưa được công bố dùng một cách phân ngẫu nhiên từ số quân còn lại của mỗi bên.

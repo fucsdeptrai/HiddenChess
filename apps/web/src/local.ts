@@ -14,7 +14,8 @@ import type { Envelope, GameSession, Match, Mode } from "@hidden-chess/match";
 import type { Color } from "@hidden-chess/engine";
 
 export type View = ReturnType<typeof matchView>;
-type Stored = { version: 1; match: Match };
+type LocalMatch = Match & { botRating?: number };
+type Stored = { version: 1; match: LocalMatch };
 
 function database(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -28,7 +29,7 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
-export async function loadMatch(): Promise<Match | null> {
+export async function loadMatch(): Promise<LocalMatch | null> {
   const db = await database();
   try {
     const value = await new Promise<Stored | undefined>((resolve, reject) => {
@@ -56,7 +57,7 @@ export async function loadMatch(): Promise<Match | null> {
   }
 }
 
-async function saveMatch(match: Match, archived?: Match): Promise<void> {
+async function saveMatch(match: LocalMatch, archived?: Match): Promise<void> {
   const db = await database();
   try {
     await new Promise<void>((resolve, reject) => {
@@ -87,17 +88,19 @@ export function newLocalMatch(
   mode: Mode,
   human: Color,
   incrementMs = 0,
-): Match {
+  botRating?: number,
+): LocalMatch {
   const { gameId, position } = randomGame();
   const players =
     mode === "bot"
       ? { w: human === "w" ? "Bạn" : "Máy", b: human === "b" ? "Bạn" : "Máy" }
       : { w: "Người chơi 1", b: "Người chơi 2" };
-  return createMatch(
+  const match = createMatch(
     { gameId, mode, players, initialMs, incrementMs },
     position,
     Date.now(),
   );
+  return botRating === undefined ? match : { ...match, botRating };
 }
 
 export class LocalSession implements GameSession {
@@ -106,7 +109,7 @@ export class LocalSession implements GameSession {
   private expiry?: number;
 
   constructor(
-    private match: Match,
+    private match: LocalMatch,
     private readonly error: (message: string) => void,
   ) {
     this.reconnect();
@@ -120,8 +123,17 @@ export class LocalSession implements GameSession {
     };
   }
 
+  get botRating() {
+    return this.match.botRating;
+  }
+
   get initialMs() {
     return this.match.initialMs;
+  }
+
+  analysisInitial(gameId: string) {
+    if (this.match.result && this.match.gameId === gameId)
+      return this.match.initial;
   }
 
   replay() {
@@ -182,10 +194,14 @@ export class LocalSession implements GameSession {
     return this.saving;
   }
 
-  private commit(match: Match, archived?: Match) {
-    this.match = match;
+  private commit(match: LocalMatch, archived?: Match) {
+    const botRating =
+      match.botRating ??
+      (match.mode === "bot" ? this.match.botRating : undefined);
+    this.match = botRating === undefined ? match : { ...match, botRating };
+    const saved = this.match;
     this.saving = this.saving
-      .then(() => saveMatch(match, archived))
+      .then(() => saveMatch(saved, archived))
       .catch(() => {
         this.error(
           tr(

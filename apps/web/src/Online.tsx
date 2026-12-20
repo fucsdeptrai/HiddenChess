@@ -7,6 +7,7 @@ import { formatSquare, premoveMoves } from "@hidden-chess/engine";
 import type { Move } from "@hidden-chess/engine";
 import { opposite } from "@hidden-chess/engine/game";
 import { Player, GameStatus, RecordNav, ResultCard } from "./GamePanel";
+import { AnalysisBoard, AnalysisPanel, useGameAnalysis } from "./GameAnalysis";
 import type { GameAudio } from "./GamePanel";
 import { reviewBoard } from "./reviewBoard";
 import {
@@ -252,6 +253,10 @@ export function Online({
 
   const lobby = snapshot?.lobby;
   const game = snapshot?.game ?? null;
+  const analysis = useGameAnalysis(game);
+  const gameAnalysis = analysis.active
+    ? { ...analysis, active: analysis.active }
+    : null;
   const side = snapshot?.side;
   const visibleChat =
     snapshot?.chat.filter(
@@ -516,6 +521,10 @@ export function Online({
   );
   const total = game?.history.length ?? 0;
   const current = review ?? total;
+  const openAnalysis =
+    game?.result && game.result.reason !== "opening-timeout"
+      ? () => analysis.open(current)
+      : undefined;
   function goTo(ply: number) {
     setReview(ply === total ? null : ply);
   }
@@ -524,7 +533,9 @@ export function Online({
   const premoving =
     !!game && !!side && !yourTurn && !game.result && !game.pendingPromotion;
   const premoveChoices =
-    premoving && side ? premoveMoves(game.board, side) : undefined;
+    premoving && side
+      ? premoveMoves(game.board, side, game.rulesVersion)
+      : undefined;
   const pending =
     preview &&
     game &&
@@ -640,6 +651,11 @@ export function Online({
       ) : null}
       {(!game || lobby.closed) && (
         <div className="actions">
+          {openAnalysis && (
+            <button className="analysis-open" onClick={openAnalysis}>
+              {tr("Xem lại", "Review")}
+            </button>
+          )}
           {copyLink}
           {leaveButton}
         </div>
@@ -665,6 +681,11 @@ export function Online({
           )}
           {game.result && (
             <div className="actions">
+              {openAnalysis && (
+                <button className="analysis-open" onClick={openAnalysis}>
+                  {tr("Xem lại", "Review")}
+                </button>
+              )}
               <button
                 disabled={!canSend || game.rematch.includes(side)}
                 onClick={() => send({ type: "rematch" })}
@@ -821,7 +842,7 @@ export function Online({
       )}
     </section>
   );
-  return game && orientation && !lobby.closed ? (
+  return game && orientation && (!lobby.closed || gameAnalysis) ? (
     <StitchGame
       label={`${lobby.quick ? tr("Ghép nhanh", "Quick match") : `${tr("Bàn", "Room")} ${lobby.code}`} · ${lobby.minutes}+${lobby.increment}`}
       top={label(opposite(orientation))}
@@ -856,6 +877,7 @@ export function Online({
             />
           }
           prepareSound={sound.enable}
+          queenImpact={sound.queenImpact}
           key={game.gameId}
           gameId={game.gameId}
           live={review === null && !connection}
@@ -895,6 +917,23 @@ export function Online({
           }
         />
       }
+      {...(gameAnalysis && {
+        board: (
+          <AnalysisBoard
+            analysis={gameAnalysis}
+            orientation={orientation}
+            skin={skin}
+          />
+        ),
+        controls: (
+          <AnalysisPanel
+            analysis={gameAnalysis}
+            history={game.history}
+            flip={() => setFlipped(!flipped)}
+            sound={sound}
+          />
+        ),
+      })}
     />
   ) : (
     <div className="studio-room">{controls}</div>
