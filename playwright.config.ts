@@ -6,11 +6,24 @@ import { defineConfig, devices } from "@playwright/test";
 
 const fixtureEnv = fileURLToPath(new URL("./.env.example", import.meta.url));
 const testStorage = mkdtempSync(join(tmpdir(), "hidden-chess-e2e-"));
+const baseURL = "http://127.0.0.1:8788";
 
 export default defineConfig({
   testDir: "tests/e2e",
   outputDir: "test-results",
-  use: { baseURL: "http://127.0.0.1:8788", screenshot: "only-on-failure" },
+  use: {
+    baseURL,
+    screenshot: "only-on-failure",
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: baseURL,
+          localStorage: [{ name: "maskchess-language", value: "vi" }],
+        },
+      ],
+    },
+  },
   workers: 1,
   projects: [
     {

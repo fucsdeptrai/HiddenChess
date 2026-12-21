@@ -558,3 +558,35 @@ Bộ Playwright tập trung đạt 8/8 ca trên Chrome desktop và Pixel 7 mô p
 ### Thế cờ xem trước ở sảnh
 
 Thẻ **Quay lại ván** dưới hồ sơ có ảnh xem trước thế cờ do máy chủ xác nhận, xoay theo bên người chơi cầm và đánh dấu nước vừa đi. Hình dùng lại bộ quân đang trang bị và giữ nguyên hình Joker cho quân chưa lật. Worker chỉ trả dữ liệu quân công khai cho thành viên của bàn. Thử bằng cách đi b1–c3 rồi về sảnh. Hai ca Playwright trên Chrome desktop và Pixel 7 mô phỏng xác nhận ảnh khớp thế cờ sau khi đóng tab, nút mở đúng bàn và thẻ biến mất sau khi ván kết thúc. Ảnh [desktop](docs/evidence/resume-online-chromium.png) và [điện thoại](docs/evidence/resume-online-touch-chromium.png).
+
+### Chat trong ván giao hữu
+
+Chat mặc định thu gọn dưới lịch sử nước đi. Trên desktop, khung mở trong cột bên phải. Trên điện thoại, ngăn mở ở đáy và dịch lên theo vùng nhìn thấy khi bàn phím chiếm chỗ. Nút hiển thị số tin chưa đọc. Có emoji nhanh, ẩn tin phía người nhận và đóng bằng nút hoặc Escape.
+
+Máy chủ chỉ nhận và gửi tin trong ván giao hữu đang diễn ra giữa hai người. Dùng WebSocket và RoomDO hiện có, giới hạn 200 ký tự và 5 tin mỗi 10 giây, giữ tối đa 50 tin trong 30 phút rồi xóa khi sang ván mới. Cấu hình Worker MaskChess sẽ bật chat ở lần phát hành tiếp theo. Thử local tại http://127.0.0.1:8787/ bằng hai cửa sổ và một mã bàn giao hữu.
+
+Đạt build, typecheck, lint, format và 82 ca Vitest. Playwright xác nhận chat giao hữu, vô hiệu hóa chat ở xếp hạng và ván gặp bot, gửi nhanh tối đa 5 tin, khôi phục tin khi tải lại, xóa tin khi tái đấu và vị trí ngăn khi mô phỏng bàn phím. Hai ca xếp hạng với bot chạy lại đều đạt sau khi sửa tra tên hồ sơ ảo trong lịch sử. Ảnh [desktop](docs/evidence/match-chat-desktop.png) và [điện thoại](docs/evidence/match-chat-mobile.png).
+
+### Chat khi ghép giao hữu với máy
+
+Ván ghép nhanh giao hữu gặp bot dùng chung khung chat với ván gặp người. Người chơi gửi tin và emoji qua luồng WebSocket hiện có. Bot tiếp tục dùng engine cờ để đi nước. Quy tắc chat xếp hạng giữ theo phạm vi giao hữu.
+
+Đạt typecheck, build và hai ca Playwright trên Chrome. Kiểm tra gửi tin thành công trong ván gặp bot và quy tắc chat xếp hạng.
+
+### Giữ bàn cờ trong vùng nhìn
+
+Trang ván bỏ chiều cao mẫu cố định 1024 px. Trên desktop, bàn cờ co theo chiều cao cửa sổ và trang ván giữ nguyên vị trí khi lăn chuột. Nếu cột thông tin cao hơn màn hình, nội dung như lịch sử và chat cuộn trong cột, còn đồng hồ nằm ngoài vùng cuộn. Chặn cuộn lan trên cả trang ngoài và khung ván để hạn chế cử chỉ điều hướng của trình duyệt. Chỉ để đường về sảnh ở thanh bên trên desktop và giữ nút trong khung thông tin trên điện thoại. Thử ở http://127.0.0.1:8787/game bằng cửa sổ thấp.
+
+Đạt build, typecheck, lint, format và hai lượt Playwright tập trung 4/4. Chrome desktop ở 1100 × 590 giữ cả bàn lẫn đồng hồ trong khung nhìn khi lăn chuột. Ca cảm ứng mô phỏng xác nhận vẫn đi quân và về sảnh rồi mở lại bàn. Ảnh [desktop](docs/evidence/game-viewport-desktop.png) và [điện thoại](docs/evidence/game-viewport-mobile.png).
+
+### Bot luôn phong Hậu
+
+Engine chung của Đấu máy và Ghép nhanh trả lệnh phong Hậu ngay khi tới bước chọn quân. Ca hồi quy kiểm tra cả hai bậc engine khi đã hết ngân sách và bàn còn quân úp. Người chơi vẫn có đủ bốn lựa chọn trong hộp phong cấp.
+
+Đạt 17 ca test bot, gồm 50 ván tự đấu, typecheck, lint và build. Trước khi sửa, ca hồi quy tái hiện việc engine lấy mẫu quân úp khi xử lý phong cấp.
+
+### Tiếng Anh mặc định
+
+Sảnh, bàn cờ và màn hình tải của MaskChess dùng tiếng Anh khi trình duyệt chưa lưu lựa chọn. Tiếng Việt đã chọn tiếp tục được dùng sau reload. Tham số `?lang=vi` hoặc `?lang=en` đổi ngôn ngữ cho lần mở đó. Bộ E2E có dữ liệu tiếng Việt riêng cho các ca cũ và có ca với trình duyệt chưa lưu ngôn ngữ.
+
+Đạt build, typecheck, lint, format và ba ca Playwright tập trung cho màn hình tải, ngôn ngữ mặc định và đổi ngôn ngữ. Các ca Chrome liên quan đến bố cục bàn, ghép bot gửi chat và quay lại bàn cũng đã qua trong lượt kiểm tra bản phát hành.

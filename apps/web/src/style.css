@@ -15,6 +15,14 @@
 body {
   margin: 0;
 }
+html:has(iframe[data-screen="game"]) {
+  overscroll-behavior: none;
+}
+@media (min-width: 1024px) {
+  html:has(iframe[data-screen="game"]) {
+    overflow: hidden;
+  }
+}
 button,
 select,
 input {

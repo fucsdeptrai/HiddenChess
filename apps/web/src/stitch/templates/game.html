@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="vi" class="dark"><head>
+<!DOCTYPE html><html lang="vi" class="dark" data-game-screen><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Game — MaskChess</title>
@@ -101,7 +101,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
   </style>
 </head>
 <body class="bg-surface text-on-surface font-body antialiased overflow-x-hidden">
-  <div class="min-h-[1024px] flex flex-col md:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="game-shell flex flex-col md:flex-row">
 
     <!-- Mobile Compact Game Header (< 768px): back, room, settings -->
     <header class="md:hidden sticky top-0 z-30 bg-surface border-b border-outline-variant px-sm py-xs flex items-center justify-between gap-sm">
@@ -168,8 +168,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     </aside>
 
     <!-- Main Game Workspace (no page scroll on desktop >= 1024px) -->
-    <main id="game-main" class="flex-1 min-w-0 md:pl-[72px] lg:h-[1024px] lg:overflow-hidden flex items-start lg:items-center justify-center py-md lg:py-0 px-0 sm:px-md lg:px-lg" data-stitch-vh="lg:h-[1024px]===lg:h-screen">
-      <div style="--board-size: min(704px, calc(100vh - 172px), calc(100vw - 488px));" class="w-full max-w-[1096px] mx-auto grid grid-cols-1 lg:grid-cols-[var(--board-size)_360px] gap-md lg:gap-xl items-center justify-center">
+    <main id="game-main" class="flex-1 min-w-0 md:pl-[72px] flex items-start lg:items-center justify-center py-md lg:py-0 px-0 sm:px-md lg:px-lg">
+      <div class="game-workspace w-full max-w-[1096px] mx-auto grid grid-cols-1 lg:grid-cols-[var(--board-size)_360px] gap-md lg:gap-xl items-center justify-center">
 
         <!-- Board Column -->
         <section aria-label="Bàn cờ" class="w-full flex flex-col items-center gap-2 min-w-0">

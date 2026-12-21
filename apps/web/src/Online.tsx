@@ -62,7 +62,11 @@ export function Online({
   const [text, setText] = useState("");
   const [chatOpen, setChatOpen] = useState(false);
   const [premove, setPremove] = useState<Move | null>(null);
-  const [seenChat, setSeenChat] = useState<number>(0);
+  const [seenChat, setSeenChat] = useState<string[]>([]);
+  const chatToggle = useRef<HTMLButtonElement>(null);
+  const chatClose = useRef<HTMLButtonElement>(null);
+  const chatHistory = useRef<HTMLUListElement>(null);
+  const chatPanel = useRef<HTMLElement>(null);
   const [muted, setMuted] = useState(false);
   const [preview, setPreview] = useState<{
     move: Move;
@@ -102,7 +106,12 @@ export function Online({
       }
     }
     if (next.game) sound.play(previous, next.game);
-    if (next.game?.gameId !== previous?.gameId) setFlipped(false);
+    if (next.game?.gameId !== previous?.gameId) {
+      setFlipped(false);
+      setChatOpen(false);
+      setSeenChat([]);
+      setText("");
+    }
     if (
       next.game?.gameId !== previous?.gameId ||
       next.game?.history.length !== previous?.history.length ||
@@ -281,8 +290,46 @@ export function Online({
   const side = snapshot?.side;
   const visibleChat =
     snapshot?.chat.filter(
-      (message) => message.at > seenChat && message.side !== side,
+      (message) => message.side !== side && !seenChat.includes(message.id),
     ).length ?? 0;
+  const messages = snapshot?.chat;
+  const chatAvailable = !!snapshot?.chatEnabled && !!side;
+  useEffect(() => {
+    if (!chatOpen || !chatAvailable || muted || !messages) return;
+    setSeenChat(
+      messages
+        .filter((message) => message.side !== side)
+        .map((message) => message.id),
+    );
+    const history = chatHistory.current;
+    if (history) history.scrollTop = history.scrollHeight;
+  }, [chatOpen, chatAvailable, messages, muted, side]);
+
+  useEffect(() => {
+    const panel = chatPanel.current;
+    if (!chatOpen || !chatAvailable || !panel) return;
+    chatClose.current?.focus({ preventScroll: true });
+    const viewport = window.visualViewport;
+    const update = () => {
+      if (viewport)
+        panel.style.setProperty(
+          "--chat-keyboard",
+          `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`,
+        );
+    };
+    update();
+    viewport?.addEventListener("resize", update);
+    viewport?.addEventListener("scroll", update);
+    return () => {
+      viewport?.removeEventListener("resize", update);
+      viewport?.removeEventListener("scroll", update);
+    };
+  }, [chatOpen, chatAvailable]);
+
+  function closeChat() {
+    setChatOpen(false);
+    chatToggle.current?.focus({ preventScroll: true });
+  }
   const canSend = !connection && !lobby?.closed;
   function send(command: Envelope["command"]) {
     if (command.type === "move" || command.type === "promote") sound.enable();
@@ -303,11 +350,18 @@ export function Online({
     }
   }
   function chat(content: string) {
-    if (!content.trim() || !canSend) return;
+    const message = content.trim();
+    if (
+      !message ||
+      Array.from(message).length > 200 ||
+      !canSend ||
+      !chatAvailable
+    )
+      return;
     remote.current?.lobby({
       type: "chat",
       id: crypto.randomUUID(),
-      text: content,
+      text: message,
     });
     setText("");
   }
@@ -603,7 +657,7 @@ export function Online({
     if (!lobby) return;
     await leave(false);
     setChatOpen(false);
-    setSeenChat(0);
+    setSeenChat([]);
     setText("");
     await enter("quick", {
       kind: "quick",
@@ -755,73 +809,18 @@ export function Online({
           ) : (
             <div className="room-tools">
               {heading}{" "}
-              <button
-                disabled={!snapshot.chatEnabled}
-                onClick={() => {
-                  setChatOpen(!chatOpen);
-                  setSeenChat(snapshot.chat.at(-1)?.at ?? 0);
-                }}
-              >
-                Chat
-                {!chatOpen && !muted && visibleChat ? ` (${visibleChat})` : ""}
-              </button>
               {game.result ? (
                 leaveButton
               ) : (
-                <button type="button" onClick={returnToLobby}>
+                <button
+                  className="room-back"
+                  type="button"
+                  onClick={returnToLobby}
+                >
                   {tr("Về sảnh", "Back to lobby")}
                 </button>
               )}
             </div>
-          )}
-          {!newOpponent && chatOpen && snapshot.chatEnabled && (
-            <section
-              className="room-chat"
-              aria-label={tr("Trò chuyện", "Chat")}
-            >
-              <button onClick={() => setMuted(!muted)}>
-                {muted
-                  ? tr("Hiện tin nhắn", "Show messages")
-                  : tr("Ẩn tin nhắn", "Hide messages")}
-              </button>
-              {!muted && (
-                <>
-                  <ul className="history" aria-live="polite">
-                    {snapshot.chat.map((entry) => (
-                      <li key={entry.side + entry.id}>
-                        {colorName(entry.side)} · {entry.text}
-                      </li>
-                    ))}
-                  </ul>
-                  <form
-                    className="actions"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      chat(text);
-                    }}
-                  >
-                    <input
-                      aria-label={tr("Tin nhắn", "Message")}
-                      value={text}
-                      maxLength={400}
-                      onChange={(event) => setText(event.target.value)}
-                    />
-                    <button disabled={!canSend}>{tr("Gửi", "Send")}</button>
-                  </form>
-                  <div className="actions">
-                    {emojis.map((emoji) => (
-                      <button
-                        key={emoji}
-                        disabled={!canSend}
-                        onClick={() => chat(emoji)}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </section>
           )}
           {review !== null && (
             <button onClick={() => setReview(null)}>
@@ -869,6 +868,91 @@ export function Online({
                 : undefined
             }
           />
+          {chatAvailable && (
+            <button
+              ref={chatToggle}
+              className="room-chat-toggle"
+              type="button"
+              aria-expanded={chatOpen}
+              aria-controls={chatOpen ? "room-chat" : undefined}
+              onClick={() => (chatOpen ? closeChat() : setChatOpen(true))}
+            >
+              Chat
+              {!chatOpen && !muted && visibleChat ? ` (${visibleChat})` : ""}
+            </button>
+          )}
+          {chatOpen && chatAvailable && (
+            <section
+              className="room-chat"
+              id="room-chat"
+              ref={chatPanel}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  closeChat();
+                }
+              }}
+              aria-label={tr("Trò chuyện", "Chat")}
+            >
+              <header>
+                <h3>{tr("Trò chuyện", "Chat")}</h3>
+                <button ref={chatClose} type="button" onClick={closeChat}>
+                  {tr("Đóng chat", "Close chat")}
+                </button>
+              </header>
+              <button type="button" onClick={() => setMuted(!muted)}>
+                {muted
+                  ? tr("Hiện tin nhắn", "Show messages")
+                  : tr("Ẩn tin nhắn", "Hide messages")}
+              </button>
+              {!muted && (
+                <>
+                  <ul ref={chatHistory} className="history" aria-live="polite">
+                    {snapshot.chat.map((entry) => (
+                      <li key={entry.side + entry.id}>
+                        {colorName(entry.side)} · {entry.text}
+                      </li>
+                    ))}
+                  </ul>
+                  <form
+                    className="actions"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      chat(text);
+                    }}
+                  >
+                    <input
+                      aria-label={tr("Tin nhắn", "Message")}
+                      placeholder={tr("Nhập tin nhắn", "Write a message")}
+                      value={text}
+                      maxLength={400}
+                      onChange={(event) => setText(event.target.value)}
+                    />
+                    <button
+                      disabled={
+                        !canSend ||
+                        !text.trim() ||
+                        Array.from(text.trim()).length > 200
+                      }
+                    >
+                      {tr("Gửi", "Send")}
+                    </button>
+                  </form>
+                  <div className="actions">
+                    {emojis.map((emoji) => (
+                      <button
+                        key={emoji}
+                        disabled={!canSend}
+                        onClick={() => chat(emoji)}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </section>
+          )}
         </>
       )}
     </section>

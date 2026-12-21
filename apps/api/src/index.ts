@@ -450,7 +450,8 @@ export default {
          JOIN games replay ON replay.id = page.id
          LEFT JOIN profiles p ON p.user_id = page.opponent_id
          LEFT JOIN bot_profiles bot ON page.opponent LIKE 'bot:%' AND bot.id = substr(page.opponent,5)
-         LEFT JOIN profiles virtual ON virtual.user_id = printf('virtual:%03d', bot.id) AND bot.id IS NOT NULL
+         LEFT JOIN profiles virtual ON page.opponent LIKE 'bot:%'
+           AND virtual.user_id = printf('virtual:%03d', CAST(substr(page.opponent,5) AS INTEGER))
          LEFT JOIN rating_events own ON own.game_id = page.id AND own.user_id = ?
          LEFT JOIN rating_events other ON other.game_id = page.id AND other.user_id = page.opponent_id
          ORDER BY page.ended_at DESC, page.id DESC`,

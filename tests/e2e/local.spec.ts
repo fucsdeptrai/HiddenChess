@@ -30,6 +30,59 @@ async function observeQueenImpact(board: Locator) {
   });
 }
 
+test("Bàn cờ vừa màn hình desktop thấp và lăn chuột không cuộn trang", async ({
+  page,
+  hasTouch,
+}, info) => {
+  await page.setViewportSize({
+    width: hasTouch ? 390 : 1100,
+    height: hasTouch ? 844 : 590,
+  });
+  await page.goto("/game");
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  const board = frame(page).locator(".board");
+  await expect(board).toBeVisible();
+  const geometry = () =>
+    board.evaluate((element) => {
+      const doc = element.ownerDocument;
+      const win = doc.defaultView!;
+      const bounds = element.getBoundingClientRect();
+      return {
+        top: bounds.top,
+        bottom: bounds.bottom,
+        height: win.innerHeight,
+        scrollY: win.scrollY,
+        scrollHeight: doc.scrollingElement!.scrollHeight,
+        overscrollX: win.getComputedStyle(doc.documentElement)
+          .overscrollBehaviorX,
+      };
+    });
+  expect((await geometry()).overscrollX).toBe("none");
+  if (!hasTouch) {
+    const initial = await geometry();
+    expect(initial.top).toBeGreaterThanOrEqual(0);
+    expect(initial.bottom).toBeLessThanOrEqual(initial.height);
+    expect(initial.scrollHeight).toBe(initial.height);
+    await board.hover();
+    await page.mouse.wheel(0, 700);
+    await board.evaluate(
+      (element) =>
+        new Promise<void>((resolve) => {
+          const win = element.ownerDocument.defaultView!;
+          win.requestAnimationFrame(() =>
+            win.requestAnimationFrame(() => resolve()),
+          );
+        }),
+    );
+    expect(await geometry()).toEqual(initial);
+    await expect(frame(page).locator(".clock").last()).toBeInViewport();
+  }
+  await firstMove(page);
+  await expect(frame(page).getByText(/^Lượt Đen/)).toBeVisible();
+  if (process.env.HC_EVIDENCE)
+    await page.screenshot({ path: info.outputPath("game-viewport.png") });
+});
+
 test("Reload hiển thị logo khi tải ứng dụng và sảnh", async ({
   page,
 }, info) => {
@@ -1059,6 +1112,32 @@ for (const touch of [false, true]) {
     await page.close();
   });
 }
+
+test.describe("Ngôn ngữ mặc định", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test("Mở sảnh lần đầu bằng tiếng Anh và giữ tiếng Việt khi đã chọn", async ({
+    page,
+  }) => {
+    const lobby = (title: string) =>
+      page.frameLocator(`iframe[title="${title}"]`);
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(lobby("MaskChess lobby").getByLabel("Language")).toHaveValue(
+      "en",
+    );
+    await lobby("MaskChess lobby").getByLabel("Language").selectOption("vi");
+    await expect(home(page).getByLabel("Ngôn ngữ")).toHaveValue("vi");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+    await expect(home(page).getByLabel("Ngôn ngữ")).toHaveValue("vi");
+    await page.goto("/?lang=en");
+    await expect(lobby("MaskChess lobby").getByLabel("Language")).toHaveValue(
+      "en",
+    );
+    await page.goto("/");
+    await expect(home(page).getByLabel("Ngôn ngữ")).toHaveValue("vi");
+  });
+});
 
 test("Đổi ngôn ngữ sảnh và giữ English sau tải lại", async ({ page }, info) => {
   await page.goto("/");

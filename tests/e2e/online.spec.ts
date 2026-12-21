@@ -144,6 +144,8 @@ test("Ghép xếp hạng nhận chênh 100 Elo và giữ hàng chờ khi lệch 
     matchedRoom = paired.lobby.id;
     expect(matchedRoom).toBe(first.lobby.id);
     expect(paired.game?.mode).toBe("ranked");
+    expect(paired.chatEnabled).toBe(false);
+    expect(paired.chat).toEqual([]);
   } finally {
     if (matchedRoom)
       await clients[0].post(`/__fixture/rooms/${matchedRoom}/expire-clock`);
@@ -275,7 +277,6 @@ test("Ghép nhanh chờ 5 giây, ghép bot và bot đáp nước", async ({
   await expect(game.locator(".player strong").first()).toHaveText(
     /^[A-Za-z]+(?: \d+)?$/,
   );
-  await expect(game.getByRole("button", { name: "Chat" })).toBeDisabled();
   const history = game.getByRole("list", { name: "Lịch sử nước đi" });
   const black = game
     .getByLabel("Bàn cờ")
@@ -302,6 +303,12 @@ test("Ghép nhanh chờ 5 giây, ghép bot và bot đáp nước", async ({
     }),
   );
   await expect(history.locator(".move-entry")).toHaveCount(isBlack ? 3 : 2);
+  await activate(game.getByRole("button", { name: "Chat", exact: true }));
+  const chat = game.getByRole("region", { name: "Trò chuyện" });
+  await chat.getByRole("textbox").fill("Chúc ván hay!");
+  await activate(chat.getByRole("button", { name: "Gửi", exact: true }));
+  await expect(chat.getByText(/Chúc ván hay!/)).toBeVisible();
+  await activate(chat.getByRole("button", { name: "Đóng chat" }));
   const human = updates.find(
     (update) => update.type === "ack" && update.ply === (isBlack ? 2 : 1),
   )!;
@@ -416,7 +423,9 @@ test("Quay lại đúng ván từ nút dưới thẻ hồ sơ sau khi đóng tab
     const room = await page.evaluate(() =>
       sessionStorage.getItem("hidden-chess-room"),
     );
-    const back = game.getByRole("button", { name: "Về sảnh", exact: true });
+    const back = hasTouch
+      ? game.getByRole("button", { name: "Về sảnh", exact: true })
+      : game.getByRole("link", { name: "Quay lại sảnh", exact: true });
     if (hasTouch) await back.tap();
     else await back.click();
     const card = (tab: Page) => home(tab).locator("[data-online-resume]");
@@ -602,6 +611,36 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
     await gameFrame(page)
       .getByRole("button", { name: "Chat", exact: true })
       .click();
+    const chat = panel.getByRole("region", { name: "Trò chuyện" });
+    await expect(chat).toBeVisible();
+    const placement = await chat.evaluate((element) => ({
+      position:
+        element.ownerDocument.defaultView!.getComputedStyle(element).position,
+      wide: element.ownerDocument.defaultView!.innerWidth >= 1024,
+    }));
+    expect(placement.position).toBe(placement.wide ? "static" : "fixed");
+    if (!placement.wide) {
+      const offset = await chat.evaluate((element) => {
+        const outer = element.ownerDocument.defaultView!.parent;
+        const viewport = outer.visualViewport!;
+        Object.defineProperty(viewport, "height", {
+          configurable: true,
+          value: outer.innerHeight - viewport.offsetTop - 220,
+        });
+        try {
+          viewport.dispatchEvent(new Event("resize"));
+          return element.ownerDocument.defaultView!.getComputedStyle(element)
+            .bottom;
+        } finally {
+          Reflect.deleteProperty(viewport, "height");
+          viewport.dispatchEvent(new Event("resize"));
+        }
+      });
+      expect(offset).toBe("220px");
+    }
+    await expect(chat.getByRole("textbox")).not.toBeFocused();
+    await chat.getByRole("textbox").fill("a".repeat(201));
+    await expect(chat.getByRole("button", { name: "Gửi" })).toBeDisabled();
     await gameFrame(page)
       .getByRole("textbox", { name: "Tin nhắn" })
       .fill("<b>Xin chào</b>");
@@ -613,12 +652,40 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
       .click();
     await expect(gameFrame(other).getByText(/<b>Xin chào<\/b>/)).toBeVisible();
     expect(await gameFrame(other).locator("li b").count()).toBe(0);
+    const otherChat = gameFrame(other).getByRole("region", {
+      name: "Trò chuyện",
+    });
+    await otherChat.getByRole("button", { name: "Ẩn tin nhắn" }).click();
+    await expect(otherChat.getByText(/Xin chào/)).toHaveCount(0);
+    await otherChat.getByRole("button", { name: "Hiện tin nhắn" }).click();
+    await expect(otherChat.getByText(/Xin chào/)).toBeVisible();
+    await otherChat.getByRole("button", { name: "Đóng chat" }).click();
+    await expect(
+      gameFrame(other).getByRole("button", { name: "Chat", exact: true }),
+    ).toBeFocused();
+    await chat.screenshot({ path: testInfo.outputPath("match-chat.png") });
+    await chat.getByRole("button", { name: "Đóng chat" }).click();
     await other.reload();
     await expect(
       gameFrame(other)
         .getByRole("list", { name: "Lịch sử nước đi" })
         .locator(".move-entry"),
     ).toHaveCount(10);
+    await gameFrame(other).getByRole("button", { name: /^Chat/ }).click();
+    await expect(otherChat.getByText(/Xin chào/)).toBeVisible();
+    await otherChat
+      .getByRole("button", { name: "🙂", exact: true })
+      .evaluate((button) => {
+        for (let count = 0; count < 6; count++)
+          (button as HTMLButtonElement).click();
+      });
+    await expect(otherChat.locator("li").filter({ hasText: "🙂" })).toHaveCount(
+      5,
+    );
+    await expect(gameFrame(other).getByRole("alert")).toContainText(
+      "Bạn gửi tin quá nhanh.",
+    );
+    await otherChat.getByRole("button", { name: "Đóng chat" }).click();
     await gameFrame(page)
       .getByRole("button", { name: "Tặng đối thủ 15 giây" })
       .click();
@@ -657,6 +724,9 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
     await expect(
       gameFrame(page).locator(".square img[src$='-A.svg']"),
     ).toHaveCount(30);
+    await panel.getByRole("button", { name: "Chat", exact: true }).click();
+    await expect(chat.getByText(/Xin chào/)).toHaveCount(0);
+    await chat.getByRole("button", { name: "Đóng chat" }).click();
     await expect(
       gameFrame(page).getByRole("list", { name: "Lịch sử nước đi" }),
     ).toHaveCount(0);
@@ -1154,9 +1224,7 @@ test("Ghép nhanh xếp hạng với bot cập nhật D1", async ({ page }, info
     /^\d{4}-/,
   );
   await expect(row.locator(".past-duration")).toHaveText("5 phút");
-  await expect(
-    row.locator(".past-player b").filter({ hasText: /^[A-Za-z]{3,}$/ }),
-  ).toBeVisible();
+  await expect(row.getByText(opponent, { exact: true })).toBeVisible();
   if (process.env.HC_EVIDENCE) {
     await row.evaluate((element) =>
       element.scrollIntoView({ block: "center" }),

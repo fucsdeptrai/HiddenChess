@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -51,7 +51,7 @@
       <div class="maskchess-loading">
         <div>
           <img src="/pieces/w-A.svg" alt="MaskChess" width="88" height="88" />
-          <p id="initial-loading-text" role="status">Đang tải…</p>
+          <p id="initial-loading-text" role="status">Loading…</p>
         </div>
       </div>
     </div>
@@ -59,13 +59,13 @@
       try {
         const override = new URLSearchParams(location.search).get("lang");
         if (
-          override === "en" ||
-          (override !== "vi" &&
-            localStorage.getItem("maskchess-language") === "en")
+          override === "vi" ||
+          (override !== "en" &&
+            localStorage.getItem("maskchess-language") === "vi")
         ) {
-          document.documentElement.lang = "en";
+          document.documentElement.lang = "vi";
           document.getElementById("initial-loading-text").textContent =
-            "Loading…";
+            "Đang tải…";
         }
       } catch {}
     </script>

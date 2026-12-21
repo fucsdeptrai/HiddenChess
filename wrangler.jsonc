@@ -32,6 +32,6 @@
     "LOCAL_TEST_AUTH": "false",
     "PHOTO_ORIGIN": "https://pub-f60cb11157ea4ddb9aa6c913bca3a406.r2.dev",
     "ONLINE_ENABLED": "true",
-    "CHAT_ENABLED": "false",
+    "CHAT_ENABLED": "true",
   },
 }

@@ -10,6 +10,31 @@ import { positionFixture, seededRandomInt } from "../../engine/src/fixtures";
 import { chooseMove, nearestBotTier, type SearchStats } from "./index";
 
 const fixed = { samples: 1, deadline: 1, now: () => 0 };
+
+test("Bot chọn phong Hậu ngay, kể cả khi hết ngân sách tìm kiếm", () => {
+  const game = startGame(
+    positionFixture({
+      e1: { color: "w", role: "K", actual: "K", revealed: true },
+      e8: { color: "b", role: "K", actual: "K", revealed: true },
+      a7: { color: "w", role: "P", actual: "P", revealed: true },
+      h7: { color: "b", role: "P", actual: "N", revealed: false },
+    }),
+  );
+  const played = applyMove(game, {
+    from: parseSquare("a7")!,
+    to: parseSquare("a8")!,
+  });
+  if (!played.ok || !played.game.pendingPromotion)
+    throw new Error("Thiếu thế chờ phong cấp.");
+  const view = gameView(played.game);
+  for (const level of [1, 2] as const)
+    expect(
+      chooseMove(view, { ...fixed, level, deadline: 0 }, () => {
+        throw new Error("Phong cấp không cần lấy mẫu quân úp.");
+      }),
+    ).toEqual({ type: "promote", choice: "Q" });
+});
+
 test("B01 · danh tính khác nhau dưới cùng view vẫn cho cùng quyết định", () => {
   const a = createGame(seededRandomInt(1));
   const b = createGame(seededRandomInt(2));

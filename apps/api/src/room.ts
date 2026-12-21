@@ -269,6 +269,15 @@ export class RoomDO extends DurableObject<Env> {
     });
   }
 
+  private chatAvailable(room: Room) {
+    return (
+      this.env.CHAT_ENABLED !== "false" &&
+      !room.lobby.closed &&
+      (room.game?.mode === "friendly" || room.game?.mode === "bot") &&
+      !room.game.result
+    );
+  }
+
   private snapshot(room: Room, actor: Actor) {
     const { lobby, game, seats } = room;
     const side: "w" | "b" | null =
@@ -316,8 +325,8 @@ export class RoomDO extends DurableObject<Env> {
       },
       game: game ? matchView(game) : null,
       playerProfiles: seats ? { w: player("w"), b: player("b") } : undefined,
-      chat: this.env.CHAT_ENABLED === "false" ? [] : room.chat,
-      chatEnabled: !room.botRef && this.env.CHAT_ENABLED !== "false",
+      chat: this.chatAvailable(room) ? room.chat : [],
+      chatEnabled: this.chatAvailable(room),
       rating: room.rating?.gameId === game?.gameId ? room.rating : undefined,
       ratingBlocked: !!game && !!room.blockedSettlements?.includes(game.gameId),
       ratingPending: room.outbox.some(
@@ -1014,8 +1023,7 @@ export class RoomDO extends DurableObject<Env> {
               : null;
         if (!side || !room.game) return reject("Ván chưa bắt đầu.", room);
         if (message.type === "chat") {
-          if (room.botRef || this.env.CHAT_ENABLED === "false")
-            return reject("Chat đang tắt.", room);
+          if (!this.chatAvailable(room)) return reject("Chat đang tắt.", room);
           if (Array.from(message.text).length > 200)
             return reject("Tin nhắn tối đa 200 ký tự.", room);
           if (

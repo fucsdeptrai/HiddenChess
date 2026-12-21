@@ -531,27 +531,7 @@ export function chooseMove(
   random: RandomInt,
 ): GameCommand | null {
   if (view.result) return null;
-  if (view.pendingPromotion) {
-    const board = sampleBoard(view, remaining(view), random);
-    const position = {
-      board,
-      sideToMove: view.sideToMove,
-      rulesVersion: view.rulesVersion,
-      kingMoved: view.kingMoved,
-      enPassant: view.enPassant,
-    };
-    const game = {
-      ...startGame(position),
-      result: null,
-      pendingPromotion: view.pendingPromotion,
-    };
-    for (const choice of ["Q", "R", "B", "N"] as const) {
-      const reply = promote(game, choice);
-      if (reply.ok && reply.game.result?.winner === game.sideToMove)
-        return { type: "promote", choice };
-    }
-    return { type: "promote", choice: "Q" };
-  }
+  if (view.pendingPromotion) return { type: "promote", choice: "Q" };
   if (!view.moves.length) return null;
   const levelTwo = limits.level === 2;
   const hiddenRoleWeight = levelTwo ? (limits.hiddenRoleWeight ?? 0) : 0;

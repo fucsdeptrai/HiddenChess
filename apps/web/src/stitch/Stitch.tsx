@@ -119,6 +119,9 @@ ${queenStrikeCSS}
 .hc-avatar{display:grid;place-items:center;overflow:hidden;font-size:36px}
 .hc-avatar img{width:100%;height:100%;object-fit:cover}
 body:not([data-hc-ready]){visibility:hidden}
+html[data-game-screen]{overscroll-behavior:none}
+.game-shell{min-height:100dvh}
+.game-workspace{--board-size:min(704px,calc(100dvh - 32px),calc(100vw - 488px))}
 @media(min-width:1024px){#desktop-preview-panel{display:flex!important}}
 .hc-live .board{position:relative;display:grid;grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));aspect-ratio:1;width:100%;overflow:hidden;touch-action:none;border-radius:8px}
 .hc-live .square{position:relative;display:grid;place-items:center;padding:0;border:0;min-height:0;color:#172438}
@@ -189,8 +192,15 @@ aside.hc-live button:not(:disabled):hover,.record-nav summary:hover{background:#
 .hc-live .room-tools h2{flex:1;text-align:left;font-weight:500;margin:0 4px;overflow-wrap:anywhere}
 .hc-live .room-tools button{background:white;padding:6px}
 .hc-live .room-tools .new-opponent{width:100%;min-height:44px;font-weight:700}
-.hc-live .room-chat{order:2;padding:8px;border-top:1px solid #ddd;overflow-wrap:anywhere}
-.hc-live .room-chat input{min-width:0;flex:1}
+.hc-live .room-chat-toggle{min-height:44px;border-top:1px solid #ddd;font-weight:700;color:#492271}
+.hc-live .room-chat{padding:8px;border-top:1px solid #ddd;overflow-wrap:anywhere;text-align:left}
+.hc-live .room-chat header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hc-live .room-chat header h3{font-weight:700;margin:0}
+@media(max-width:1023px){
+.hc-live .room-chat{position:fixed;z-index:80;inset:auto 0 var(--chat-keyboard,0px);max-height:min(60dvh,calc(100dvh - var(--chat-keyboard,0px)));overflow:auto;overscroll-behavior:contain;box-shadow:0 -6px 24px #0004;border-radius:16px 16px 0 0;background:white;padding:8px 12px max(8px,env(safe-area-inset-bottom))}
+.hc-live .room-chat input{font-size:16px}
+}
+.hc-live .room-chat input{min-width:0;flex:1;background:#fff;color:#22232b;border-color:#aaa7b1}
 .hc-live .room-chat .history{text-align:left;padding:0 8px;max-height:120px}
 .hc-live .room-chat .actions{gap:2px;padding:2px}
 .hc-live .room-chat .actions button{min-height:44px;padding:5px}
@@ -211,8 +221,13 @@ aside.hc-live button:not(:disabled):hover,.record-nav summary:hover{background:#
 .hc-live .player button:after{content:"+";font-size:24px}
 }
 @media(min-width:1024px){
+html[data-game-screen],html[data-game-screen] body{height:100%;overflow:hidden}
+.game-shell,#game-main{height:100dvh}
 .hc-seat{display:none}
-aside.hc-live{background:transparent;box-shadow:none}
+aside.hc-live{background:transparent;box-shadow:none;max-height:calc(100dvh - 32px)}
+aside.hc-live>:is(.player,.record-nav){flex-shrink:0}
+aside.hc-live>.panel{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.hc-live .room-back{display:none}
 aside.hc-live>:is(.player,.panel,.error){background:white}
 aside.hc-live .player{align-items:stretch;flex-direction:column;gap:0;background:transparent}
 aside.hc-live .player:first-child{flex-direction:column-reverse}
