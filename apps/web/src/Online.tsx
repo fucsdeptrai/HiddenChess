@@ -17,7 +17,7 @@ import {
   type TimeControl,
 } from "@hidden-chess/match";
 import { Board, colorName, PieceImage } from "./Board";
-import { api, RemoteSession } from "./remote";
+import { activeRoomKey, api, RemoteSession } from "./remote";
 import type { Snapshot } from "./remote";
 import { MoveHistory } from "./MoveHistory";
 import { settlePremove } from "./premove";
@@ -76,16 +76,25 @@ export function Online({
 
   function receive(next: Snapshot) {
     setRestoringRoom(false);
+    if (next.game && !next.game.result && !next.lobby.closed && next.side)
+      localStorage.setItem(activeRoomKey, next.lobby.id);
+    else if (localStorage.getItem(activeRoomKey) === next.lobby.id)
+      localStorage.removeItem(activeRoomKey);
     const previous = previousGame.current;
     previousGame.current = next.game;
     if (next.lobby.quick) {
       setFinding(!next.game);
       if (next.lobby.closed && !next.game)
         setError(
-          tr(
-            "Không thể bắt đầu ván. Kiểm tra ván xếp hạng đang chơi rồi thử lại.",
-            "Cannot start. Check for an active ranked game and try again.",
-          ),
+          next.lobby.noCloseOpponent
+            ? tr(
+                "Chưa có đối thủ trong phạm vi 100 Elo.",
+                "No opponent within 100 Elo.",
+              )
+            : tr(
+                "Không thể bắt đầu ván. Kiểm tra ván xếp hạng đang chơi rồi thử lại.",
+                "Cannot start. Check for an active ranked game and try again.",
+              ),
         );
       if (next.game && !previous) {
         setError("");
@@ -378,7 +387,7 @@ export function Online({
     );
   }
 
-  if (finding || cancelling)
+  if (finding || cancelling || (lobby?.quick && lobby.closed && !game && error))
     return (
       <dialog
         className="match-search"
@@ -402,7 +411,7 @@ export function Online({
           disabled={cancelling || (!lobby && !error)}
           onClick={() => void leave()}
         >
-          {error && !lobby
+          {error && (!lobby || lobby.closed)
             ? tr("Đóng", "Close")
             : tr("Hủy ghép trận", "Cancel search")}
         </button>
@@ -586,6 +595,10 @@ export function Online({
       {tr("Rời bàn", "Leave room")}
     </button>
   );
+  function returnToLobby() {
+    sessionStorage.removeItem("hidden-chess-room");
+    navigate("home");
+  }
   async function findNewOpponent() {
     if (!lobby) return;
     await leave(false);
@@ -752,7 +765,13 @@ export function Online({
                 Chat
                 {!chatOpen && !muted && visibleChat ? ` (${visibleChat})` : ""}
               </button>
-              {leaveButton}
+              {game.result ? (
+                leaveButton
+              ) : (
+                <button type="button" onClick={returnToLobby}>
+                  {tr("Về sảnh", "Back to lobby")}
+                </button>
+              )}
             </div>
           )}
           {!newOpponent && chatOpen && snapshot.chatEnabled && (

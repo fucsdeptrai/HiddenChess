@@ -544,3 +544,17 @@ Thử tại http://127.0.0.1:8787/. Tải lại với chế độ giới hạn t
 Đã kiểm tra favicon, màn hình tải tiếng Việt và tiếng Anh, rồi mở lại sảnh trên Chrome desktop và Pixel 7 mô phỏng. Ảnh [desktop](docs/evidence/loading-desktop.png) và [điện thoại](docs/evidence/loading-mobile.png).
 
 Đạt 6/6 ca Playwright tập trung trên desktop và Pixel 7 mô phỏng. Ca reload sảnh trì hoãn JavaScript và gói giao diện. Ca reload ván trên máy trì hoãn đọc ván. Ca reload online trì hoãn phản hồi WebSocket bằng dữ liệu thử. Lượt kiểm tra rộng trước đó ghi nhận quá hạn thao tác ở hai ca desktop.
+
+### Ghép nhanh xếp hạng trong 100 Elo và quay lại bàn
+
+Hàng đợi giữ nhiều phòng cùng thời lượng, ưu tiên người thật gần Elo nhất và kiểm tra lại chênh lệch trước khi xếp hạng. Bot xếp hạng được chọn trong 200 hồ sơ ảo theo Elo của đúng nhóm Siêu chớp, Chớp hoặc Nhanh. Nếu sau 5 giây chưa có người và cũng không có hồ sơ ảo trong phạm vi 100 Elo, sảnh báo chưa có đối thủ phù hợp. Ghép giao hữu dùng cấu hình cũ.
+
+Nút **Về sảnh** giữ ván online đang chạy. **Quay lại ván** dưới thẻ hồ sơ mở lại phòng trên cùng trình duyệt, kể cả khi đã đóng tab. Worker kiểm tra quyền vào phòng và ván còn chạy. Sau khi ván kết thúc, sảnh ẩn nút. Thử ở http://127.0.0.1:8787/.
+
+Bộ Playwright tập trung đạt 8/8 ca trên Chrome desktop và Pixel 7 mô phỏng, bao gồm giới hạn 100/101 Elo, hồ sơ bot, trạng thái thiếu đối thủ và quay lại đúng phòng. Ảnh [điện thoại](docs/evidence/resume-online-touch-chromium.png).
+
+Đạt build, lint, format, typecheck và 82 ca Vitest. Chạy lại riêng giới hạn Elo và quay lại phòng trên desktop đạt 2/2. Ảnh [desktop](docs/evidence/resume-online-chromium.png).
+
+### Thế cờ xem trước ở sảnh
+
+Thẻ **Quay lại ván** dưới hồ sơ có ảnh xem trước thế cờ do máy chủ xác nhận, xoay theo bên người chơi cầm và đánh dấu nước vừa đi. Hình dùng lại bộ quân đang trang bị và giữ nguyên hình Joker cho quân chưa lật. Worker chỉ trả dữ liệu quân công khai cho thành viên của bàn. Thử bằng cách đi b1–c3 rồi về sảnh. Hai ca Playwright trên Chrome desktop và Pixel 7 mô phỏng xác nhận ảnh khớp thế cờ sau khi đóng tab, nút mở đúng bàn và thẻ biến mất sau khi ván kết thúc. Ảnh [desktop](docs/evidence/resume-online-chromium.png) và [điện thoại](docs/evidence/resume-online-touch-chromium.png).

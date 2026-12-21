@@ -64,6 +64,18 @@ export default {
           .run();
         return new Response(null, { status: 204 });
       }
+      if (url.pathname === "/__fixture/bullet-rating") {
+        const actor = await actorFor(env, request);
+        const { rating } = (await request.json()) as { rating: number };
+        if (!actor?.userId?.startsWith("test:") || !Number.isInteger(rating))
+          return new Response(null, { status: 400 });
+        await env.DB.prepare(
+          "UPDATE profiles SET bullet_rating=? WHERE user_id=?",
+        )
+          .bind(rating, actor.userId)
+          .run();
+        return new Response(null, { status: 204 });
+      }
     }
     return worker.fetch(request, env);
   },

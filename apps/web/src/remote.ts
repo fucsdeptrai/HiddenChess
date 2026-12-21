@@ -4,6 +4,13 @@ import type { Color } from "@hidden-chess/engine";
 import type { Envelope, GameSession } from "@hidden-chess/match";
 import type { View } from "./local";
 
+export const activeRoomKey = "maskchess-active-room";
+export type ActiveRoomPreview = {
+  board: View["board"];
+  side: Color;
+  last?: { from: number; to: number };
+};
+
 const serverMessages: Record<string, string> = {
   "Cấu hình bàn không hợp lệ.": "Invalid room settings.",
   "Xếp hạng chưa khả dụng.": "Ranked games are unavailable.",
@@ -86,6 +93,7 @@ export type Snapshot = {
     revision: number;
     closed: boolean;
     quick: boolean;
+    noCloseOpponent?: boolean;
     bot: boolean;
     botAvatar?: string;
     rankedAvailable: boolean;

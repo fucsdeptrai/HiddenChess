@@ -28,7 +28,8 @@ import { Leaderboard } from "./Leaderboard";
 import { LoadingScreen } from "./LoadingScreen";
 import { MoveHistory } from "./MoveHistory";
 import { Online } from "./Online";
-import { api } from "./remote";
+import { activeRoomKey, api } from "./remote";
+import type { ActiveRoomPreview } from "./remote";
 import { Board, colorName, names, PieceImage } from "./Board";
 import { loadMatch, LocalSession, newLocalMatch } from "./local";
 import type { View } from "./local";
@@ -105,6 +106,49 @@ export function App() {
     return "home";
   });
   const [roomIntent, setRoomIntent] = useState<RoomIntent>();
+  const [activeRoom, setActiveRoom] = useState<{
+    id: string;
+    preview?: ActiveRoomPreview;
+  }>();
+  useEffect(() => {
+    if (page !== "home") return;
+    let current = true;
+    async function refreshRoom() {
+      const id = localStorage.getItem(activeRoomKey);
+      if (!id) {
+        setActiveRoom(undefined);
+        return;
+      }
+      setActiveRoom((previous) => (previous?.id === id ? previous : undefined));
+      try {
+        const response = await fetch(
+          `/api/rooms/${encodeURIComponent(id)}/active`,
+        );
+        if (!response.ok && ![401, 403, 404, 410].includes(response.status))
+          return;
+        const state: { active: boolean; preview?: ActiveRoomPreview } =
+          response.ok ? await response.json() : { active: false };
+        if (!current || localStorage.getItem(activeRoomKey) !== id) return;
+        setActiveRoom(
+          state.active ? { id, preview: state.preview } : undefined,
+        );
+        if (!state.active) localStorage.removeItem(activeRoomKey);
+      } catch {
+        // Keep the last known room while the network reconnects.
+      }
+    }
+    const storageChanged = (event: StorageEvent) => {
+      if (event.key === activeRoomKey || event.key === null) void refreshRoom();
+    };
+    void refreshRoom();
+    window.addEventListener("storage", storageChanged);
+    window.addEventListener("focus", refreshRoom);
+    return () => {
+      current = false;
+      window.removeEventListener("storage", storageChanged);
+      window.removeEventListener("focus", refreshRoom);
+    };
+  }, [page]);
   const [profile, setProfile] = useState<Profile | null>(null);
   useEffect(() => {
     if (new URLSearchParams(location.search).get("view") !== "account")
@@ -607,6 +651,16 @@ export function App() {
               setPage(destination);
             }}
             resume={!!savedView && !savedView.result}
+            onlinePreview={activeRoom?.preview}
+            resumeOnline={
+              activeRoom
+                ? () => {
+                    sessionStorage.setItem("hidden-chess-room", activeRoom.id);
+                    setRoomIntent(undefined);
+                    setPage("online");
+                  }
+                : undefined
+            }
             local={(value, duration) => {
               if (
                 savedView &&
@@ -651,6 +705,8 @@ export function App() {
             intent={roomIntent}
             onMatched={() => setPage("online")}
             navigate={(destination) => {
+              if (destination === "home")
+                sessionStorage.removeItem("hidden-chess-room");
               setRoomIntent(undefined);
               setPage(destination);
             }}
@@ -860,7 +916,13 @@ export function App() {
             sound={sound}
             skin={profile?.skin_id}
             intent={roomIntent}
-            navigate={setPage}
+            navigate={(destination) => {
+              if (destination === "home") {
+                sessionStorage.removeItem("hidden-chess-room");
+                setRoomIntent(undefined);
+              }
+              setPage(destination);
+            }}
           />
         )}
         {page === "account" && (

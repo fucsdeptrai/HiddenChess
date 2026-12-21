@@ -342,6 +342,9 @@ export default {
       return issueSession(env, request, `guest:${crypto.randomUUID()}`);
     }
     if (!actor) return fail("Cần phiên hợp lệ.", 401);
+    const activeRoom = path.match(/^\/api\/rooms\/([0-9a-f-]{36})\/active$/);
+    if (activeRoom && request.method === "GET")
+      return roomCall(env, activeRoom[1], "/active", actor);
     if (path === "/api/me" && ["GET", "PATCH"].includes(request.method))
       return me(env, actor, request);
     if (path === "/api/quick-match/cancel" && request.method === "POST") {

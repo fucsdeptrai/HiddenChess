@@ -94,6 +94,69 @@ test("Ghép nhanh tách 1+0 và 1+2, từ chối 1+15", async ({
   }
 });
 
+test("Ghép xếp hạng nhận chênh 100 Elo và giữ hàng chờ khi lệch 101 Elo", async ({
+  browser,
+}) => {
+  const contexts = await Promise.all(
+    ["linh", "minh", "an"].map(() => browser.newContext()),
+  );
+  const clients = contexts.map((context) => context.request);
+  const headers = { origin: "http://127.0.0.1:8788" };
+  let matchedRoom: string | undefined;
+  let distantRoom: string | undefined;
+  async function rating(index: number, value: number) {
+    expect(
+      (
+        await clients[index].post("/__fixture/bullet-rating", {
+          headers,
+          data: { rating: value },
+        })
+      ).status(),
+    ).toBe(204);
+  }
+  async function queue(index: number) {
+    const response = await clients[index].post("/api/quick-match", {
+      headers,
+      data: { minutes: 1, increment: 2, mode: "ranked" },
+    });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  }
+  const originals: number[] = [];
+  try {
+    for (const [index, id] of ["linh", "minh", "an"].entries()) {
+      expect(
+        (
+          await clients[index].post("/api/auth/test", { headers, data: { id } })
+        ).ok(),
+      ).toBe(true);
+      originals.push(
+        (await (await clients[index].get("/api/me")).json()).bullet_rating,
+      );
+    }
+    await Promise.all([rating(0, 1000), rating(1, 1101), rating(2, 900)]);
+    const first = await queue(0);
+    const distant = await queue(1);
+    distantRoom = distant.lobby.id;
+    expect(distantRoom).not.toBe(first.lobby.id);
+    expect(distant.game).toBeNull();
+    const paired = await queue(2);
+    matchedRoom = paired.lobby.id;
+    expect(matchedRoom).toBe(first.lobby.id);
+    expect(paired.game?.mode).toBe("ranked");
+  } finally {
+    if (matchedRoom)
+      await clients[0].post(`/__fixture/rooms/${matchedRoom}/expire-clock`);
+    if (distantRoom)
+      await clients[1].post("/api/quick-match/cancel", {
+        headers,
+        data: { roomId: distantRoom },
+      });
+    await Promise.all(originals.map((value, index) => rating(index, value)));
+    await Promise.all(contexts.map((context) => context.close()));
+  }
+});
+
 test("Ghép nhanh ưu tiên người cùng thời lượng và vào chung một ván", async ({
   page,
   browser,
@@ -130,6 +193,48 @@ test("Ghép nhanh ưu tiên người cùng thời lượng và vào chung một 
     expect(await roomId(page)).toBe(await roomId(second));
   } finally {
     await other.close();
+  }
+});
+
+test("Ghép xếp hạng báo khi không có đối thủ trong 100 Elo", async ({
+  page,
+  hasTouch,
+}) => {
+  await profile(page, "Linh");
+  const { bullet_rating: initial } = await (
+    await page.request.get("/api/me")
+  ).json();
+  async function rating(value: number) {
+    expect(
+      (
+        await page.request.post("/__fixture/bullet-rating", {
+          data: { rating: value },
+        })
+      ).status(),
+    ).toBe(204);
+  }
+  try {
+    await rating(1);
+    await page.goto("/");
+    await home(page)
+      .getByRole("radio", { name: /^Xếp hạng$/ })
+      .click();
+    await home(page)
+      .getByRole("radio", { name: /^1 phút,/ })
+      .click();
+    const quick = home(page).getByRole("button", { name: "Ghép trận nhanh" });
+    if (hasTouch) await quick.tap();
+    else await quick.click();
+    const dialog = page.getByRole("dialog", { name: "Ghép trận nhanh" });
+    await expect(dialog.getByRole("status")).toHaveText(
+      "Chưa có đối thủ trong phạm vi 100 Elo.",
+      { timeout: 15000 },
+    );
+    await expect(page.locator('iframe[title="Ván cờ"]')).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Đóng" }).click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await rating(initial);
   }
 });
 
@@ -281,6 +386,92 @@ test("Reload bàn online hiện logo trong lúc chờ kết nối", async ({ pag
     await expect(page.locator(".maskchess-loading")).toHaveCount(0);
   } finally {
     resume();
+  }
+});
+
+test("Quay lại đúng ván từ nút dưới thẻ hồ sơ sau khi đóng tab", async ({
+  page,
+  browser,
+  hasTouch,
+}, info) => {
+  const opponent = await browser.newContext();
+  const context = page.context();
+  try {
+    const guest = await opponent.newPage();
+    await online(page);
+    await create(page);
+    await guest.goto(`/join?code=${await codeOf(page)}`);
+    const game = gameFrame(page);
+    await expect(game.locator(".board")).toBeVisible();
+    const seat = await game
+      .locator(".player")
+      .last()
+      .getAttribute("data-color");
+    const white = gameFrame(seat === "w" ? page : guest);
+    await white.locator('[data-square="1"]').click();
+    await white.locator('[data-square="18"]').click();
+    await expect(
+      game.getByRole("list", { name: "Lịch sử nước đi" }),
+    ).toContainText("c3");
+    const room = await page.evaluate(() =>
+      sessionStorage.getItem("hidden-chess-room"),
+    );
+    const back = game.getByRole("button", { name: "Về sảnh", exact: true });
+    if (hasTouch) await back.tap();
+    else await back.click();
+    const card = (tab: Page) => home(tab).locator("[data-online-resume]");
+    await expect(
+      card(page).getByRole("button", { name: "Quay lại ván" }),
+    ).toBeVisible();
+    await page.close();
+    const reopened = await context.newPage();
+    await reopened.goto("/");
+    const resume = card(reopened).getByRole("button", { name: "Quay lại ván" });
+    await expect(resume).toBeVisible();
+    const preview = card(reopened).getByRole("img", {
+      name: "Thế cờ hiện tại",
+    });
+    await expect(preview.locator("[data-square]")).toHaveCount(64);
+    await expect(preview.locator("[data-square]").first()).toHaveAttribute(
+      "data-square",
+      seat === "w" ? "56" : "7",
+    );
+    await expect(preview.locator('[data-square="1"] img')).toHaveCount(0);
+    await expect(preview.locator('[data-square="18"].last img')).toHaveCount(1);
+    await expect(preview.locator('[data-square="8"] img')).toHaveAttribute(
+      "src",
+      /\/pieces\/w-A\.svg$/,
+    );
+    if (process.env.HC_EVIDENCE) {
+      await card(reopened)
+        .locator("..")
+        .screenshot({
+          path: info.outputPath("resume-online.png"),
+        });
+    }
+    if (hasTouch) await resume.tap();
+    else await resume.click();
+    await expect(gameFrame(reopened).locator(".board")).toBeVisible();
+    expect(
+      await reopened.evaluate(() =>
+        sessionStorage.getItem("hidden-chess-room"),
+      ),
+    ).toBe(room);
+    await reopened.request.post(`/__fixture/rooms/${room}/expire-clock`);
+    await expect(
+      gameFrame(reopened).getByRole("heading", { name: "Ván đã hủy" }),
+    ).toBeVisible();
+    await reopened.goto("/?view=account");
+    await reopened.evaluate(() =>
+      sessionStorage.removeItem("hidden-chess-room"),
+    );
+    await reopened.goto("/");
+    await expect(
+      card(reopened).getByRole("button", { name: "Quay lại ván" }),
+    ).toHaveCount(0);
+    await expect(preview).toHaveCount(0);
+  } finally {
+    await opponent.close();
   }
 });
 
@@ -927,6 +1118,7 @@ test("Ghép nhanh xếp hạng với bot cập nhật D1", async ({ page }, info
       entry.user_id.startsWith("virtual:") && entry.display_name === opponent,
   )?.rating;
   expect(opponentRating).toBeDefined();
+  expect(Math.abs(opponentRating! - before.rating)).toBeLessThanOrEqual(100);
   await expect(game.locator(".player-rating").first()).toHaveText(
     String(opponentRating),
   );

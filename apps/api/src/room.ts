@@ -6,7 +6,7 @@ import {
   nearestBotTier,
   trialBotDepth,
 } from "@hidden-chess/bot";
-import { createGame, parseSquare } from "@hidden-chess/engine";
+import { createGame, parseSquare, projectBoard } from "@hidden-chess/engine";
 import { cryptoRandomInt } from "@hidden-chess/engine/crypto-random";
 import {
   clockDeadline,
@@ -175,6 +175,7 @@ type Lobby = {
   ownerAway?: number;
   closed?: true;
   quickAt?: number;
+  noCloseOpponent?: true;
 };
 type Chat = { id: string; side: "w" | "b"; text: string; at: number };
 type Room = {
@@ -201,7 +202,9 @@ type QueueEntry = {
   ref: string;
   until: number;
   authSession?: string;
+  rating?: number;
 };
+const rankedRatingGap = 100;
 const rankedSelfMatch = "Không thể đấu xếp hạng với cùng một tài khoản.";
 type Attachment = { actor: Actor; connection: string };
 const startPosition = () => createGame(cryptoRandomInt(crypto));
@@ -303,6 +306,7 @@ export class RoomDO extends DurableObject<Env> {
         revision: lobby.revision,
         closed: !!lobby.closed,
         quick: lobby.quickAt !== undefined,
+        noCloseOpponent: lobby.noCloseOpponent,
         bot: !!room.botRef,
         botAvatar: room.botAvatar,
         rankedAvailable:
@@ -396,8 +400,31 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private async quickQueue(actor: Actor, duration: z.infer<typeof timeConfig>) {
-    const waiting = await this.ctx.storage.get<QueueEntry>("waiting");
-    if (waiting && waiting.until > Date.now()) {
+    const stored = await this.ctx.storage.get<QueueEntry | QueueEntry[]>(
+      "waiting",
+    );
+    let waitingRooms = (
+      Array.isArray(stored) ? stored : stored ? [stored] : []
+    ).filter(({ until }) => until > Date.now());
+    const ownRoom = waitingRooms.find(({ ref }) => ref === actor.ref);
+    const rating =
+      duration.mode === "ranked" && !ownRoom
+        ? await this.profileRating(seat(actor), duration.minutes)
+        : undefined;
+    for (const waiting of ownRoom
+      ? [ownRoom]
+      : waitingRooms
+          .filter(
+            (entry) =>
+              rating === undefined ||
+              Math.abs(rating - (entry.rating ?? botRating)) <= rankedRatingGap,
+          )
+          .sort((a, b) =>
+            rating === undefined
+              ? 0
+              : Math.abs(rating - (a.rating ?? botRating)) -
+                Math.abs(rating - (b.rating ?? botRating)),
+          )) {
       const isOwner = waiting.ref === actor.ref;
       if (
         duration.mode === "ranked" &&
@@ -415,11 +442,22 @@ export class RoomDO extends DurableObject<Env> {
         isOwner ? undefined : {},
       );
       if (matched.ok) {
-        if (!isOwner) await this.ctx.storage.delete("waiting");
+        if (!isOwner)
+          await this.ctx.storage.put(
+            "waiting",
+            waitingRooms.filter((entry) => entry !== waiting),
+          );
         return matched;
       }
+      if (matched.status === 412) continue;
       if (matched.status !== 409 && matched.status !== 410) return matched;
+      waitingRooms = waitingRooms.filter((entry) => entry !== waiting);
     }
+    const queuedRating =
+      rating ??
+      (duration.mode === "ranked"
+        ? await this.profileRating(seat(actor), duration.minutes)
+        : undefined);
     const roomId = crypto.randomUUID();
     const until = Date.now() + 5000;
     // Keep quick rooms in the directory for membership and logout, without an invite code.
@@ -434,12 +472,16 @@ export class RoomDO extends DurableObject<Env> {
       expires: until + 60000,
     });
     if (created.ok)
-      await this.ctx.storage.put<QueueEntry>("waiting", {
-        roomId,
-        ref: actor.ref,
-        until,
-        authSession: actor.authSession,
-      });
+      await this.ctx.storage.put<QueueEntry[]>("waiting", [
+        ...waitingRooms,
+        {
+          roomId,
+          ref: actor.ref,
+          until,
+          authSession: actor.authSession,
+          rating: queuedRating,
+        },
+      ]);
     return created;
   }
 
@@ -480,20 +522,40 @@ export class RoomDO extends DurableObject<Env> {
       quickAt <= now &&
       this.ownerConnected(room)
     ) {
-      const { rating } = ratingColumns[ratingMode(room.lobby.minutes)];
-      const bot = await this.env.DB.prepare(
-        `SELECT bot.id, COALESCE(p.display_name, 'Virtual Player ' || bot.id) AS display_name, p.avatar_id, p.${rating} AS rating
+      const { rating: column } = ratingColumns[ratingMode(room.lobby.minutes)];
+      const ranked = room.lobby.mode === "ranked";
+      const rating = ranked
+        ? await this.profileRating(room.lobby.owner, room.lobby.minutes)
+        : undefined;
+      const choice =
+        rating === undefined
+          ? this.env.DB.prepare(
+              `SELECT bot.id, COALESCE(p.display_name, 'Virtual Player ' || bot.id) AS display_name, p.avatar_id, p.${column} AS rating
          FROM bot_profiles bot
          LEFT JOIN profiles p ON p.user_id = printf('virtual:%03d', bot.id)
          WHERE bot.id=?`,
-      )
-        .bind(1 + cryptoRandomInt(crypto)(100))
-        .first<{
-          id: number;
-          display_name: string;
-          avatar_id: string | null;
-          rating: number | null;
-        }>();
+            ).bind(1 + cryptoRandomInt(crypto)(100))
+          : this.env.DB.prepare(
+              `SELECT CAST(substr(user_id, 9) AS INTEGER) AS id, display_name, avatar_id, ${column} AS rating
+         FROM profiles
+         WHERE user_id BETWEEN 'virtual:001' AND 'virtual:200'
+           AND ${column} BETWEEN ? AND ?
+         ORDER BY random() LIMIT 1`,
+            ).bind(rating - rankedRatingGap, rating + rankedRatingGap);
+      const bot = await choice.first<{
+        id: number;
+        display_name: string;
+        avatar_id: string | null;
+        rating: number | null;
+      }>();
+      if (!bot && ranked) {
+        room.lobby.noCloseOpponent = true;
+        room.lobby.closed = true;
+        room.lobby.revision++;
+        await this.write(room);
+        this.broadcast(room);
+        return true;
+      }
       if (!bot) throw new Error("BOT_PROFILE_MISSING");
       room.botRef = `bot:${bot.id}`;
       room.botAvatar = bot.avatar_id ?? undefined;
@@ -579,6 +641,17 @@ export class RoomDO extends DurableObject<Env> {
     };
   }
 
+  private async profileRating(player: Seat, minutes: number) {
+    const { rating } = ratingColumns[ratingMode(minutes)];
+    return (
+      (await this.env.DB.prepare(
+        `SELECT ${rating} AS elo FROM profiles WHERE user_id=?`,
+      )
+        .bind(player.userId ?? null)
+        .first<number>("elo")) ?? botRating
+    );
+  }
+
   private async completeRankedStart(room: Room, now: number) {
     const pending = room.rankedStart;
     if (!pending) return false;
@@ -590,8 +663,23 @@ export class RoomDO extends DurableObject<Env> {
         pending.seats,
         now,
       );
-      if (reserved)
+      if (reserved) {
         pending.seats = await this.ratedSeats(pending.seats, pending.match);
+        if (
+          room.lobby.quickAt !== undefined &&
+          !room.game &&
+          Math.abs(
+            (pending.seats.w.rating ?? botRating) -
+              (pending.seats.b.rating ?? botRating),
+          ) > rankedRatingGap
+        ) {
+          await this.env.DB.prepare("DELETE FROM ranked_locks WHERE game_id=?")
+            .bind(pending.match.gameId)
+            .run();
+          room.lobby.noCloseOpponent = true;
+          reserved = false;
+        }
+      }
     } catch {
       pending.retryAt = now + 5000;
       await this.write(room);
@@ -724,6 +812,22 @@ export class RoomDO extends DurableObject<Env> {
         return json({ ok: true });
       }
       await this.tick(room, now);
+      if (url.pathname === "/active") {
+        if (!member(room.lobby, actor.ref))
+          return fail("Bạn chưa có ghế ở bàn này.", 403);
+        const game = room.game;
+        if (!game || game.result || room.lobby.closed)
+          return json({ active: false });
+        const last = game.game.pendingPromotion ?? game.game.history.at(-1);
+        return json({
+          active: true,
+          preview: {
+            board: projectBoard(game.game.board),
+            side: room.seats?.b.ref === actor.ref ? "b" : "w",
+            last: last && { from: last.from, to: last.to },
+          },
+        });
+      }
       if (room.lobby.closed)
         return fail("Bàn đã đóng hoặc mã đã hết hạn.", 410);
       if (url.pathname === "/quick-pair") {
@@ -746,6 +850,18 @@ export class RoomDO extends DurableObject<Env> {
           member(lobby, actor.ref)
         )
           return fail("Không còn đối thủ chờ.", 409);
+        if (lobby.mode === "ranked") {
+          const ratings = await readSeatRatings(
+            this.env.DB,
+            { w: lobby.owner, b: seat(actor) },
+            ratingMode(lobby.minutes),
+          );
+          if (
+            Math.abs((ratings.w ?? botRating) - (ratings.b ?? botRating)) >
+            rankedRatingGap
+          )
+            return fail("Không có đối thủ trong phạm vi 100 Elo.", 412);
+        }
         await this.beginGame(room, seat(actor), now);
         await this.write(room);
         this.broadcast(room);

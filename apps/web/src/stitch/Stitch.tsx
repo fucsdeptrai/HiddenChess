@@ -7,6 +7,8 @@ import { profileRating, ratingNames } from "../ratings";
 import { Navigation } from "../Navigation";
 import navigationCSS from "../navigation.css?raw";
 import { Avatar } from "../Avatar";
+import { PieceImage } from "../Board";
+import type { ActiveRoomPreview } from "../remote";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -82,6 +84,16 @@ body:has([data-invitation]:not([hidden])) [inert]{opacity:.48}
 .hc-invite{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#2d2439;border:1px solid #a97bdd;border-radius:12px;padding:10px 14px}
 .hc-invite strong{display:block;font:700 23px monospace;letter-spacing:.12em;user-select:all;color:#fff}
 .hc-invite button{min-height:44px;padding:0 14px;border-radius:8px;background:#cfabff;color:#261338;font-weight:700}
+.hc-resume-online{width:100%;min-height:44px;border:1px solid #8160a4;border-radius:10px;background:#2d2439;color:#efdbff;font-weight:700;cursor:pointer}
+.hc-resume-online:hover{background:#40314f}
+.hc-resume-online:focus-visible{outline:2px solid #efdbff;outline-offset:2px}
+[data-online-resume]:empty{display:none}
+.hc-resume-card{display:grid;gap:10px;background:#24252a;border:1px solid #373841;border-radius:14px;padding:12px}
+.hc-resume-board{display:grid;grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));aspect-ratio:1;overflow:hidden;border-radius:7px}
+.hc-resume-board>span{display:grid;place-items:center;background:#f2edde;min-width:0;min-height:0}
+.hc-resume-board>span.dark{background:#7892b2}
+.hc-resume-board>span.last{box-shadow:inset 0 0 0 100px #f5d55d82}
+.hc-resume-board img{width:88%;height:88%;object-fit:contain}
 .hc-wait{scroll-margin-bottom:96px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
 .hc-wait button{min-height:44px;color:#d4b3fa;text-decoration:underline}
 .google-login{min-height:44px;padding:0 16px;background:#f4effa;color:#241d2c;border-radius:24px;font:600 14px system-ui;cursor:pointer}
@@ -460,6 +472,8 @@ export function StitchHome({
   room,
   invitation,
   resume,
+  resumeOnline,
+  onlinePreview,
 }: {
   profile: Profile | null;
   navigate: (page: Destination) => void;
@@ -467,6 +481,8 @@ export function StitchHome({
   invitation: ReactNode;
   room: (intent: RoomIntent) => void;
   resume: boolean;
+  resumeOnline?: () => void;
+  onlinePreview?: ActiveRoomPreview;
 }) {
   const options = useAuthOptions();
   const [doc, setDoc] = useState<Document | null>(null);
@@ -579,10 +595,67 @@ export function StitchHome({
     };
   }, [doc, slot, waiting]);
   const avatar = doc?.querySelector(".hc-avatar");
+  const onlineResume = doc?.querySelector("[data-online-resume]");
   const header = doc?.querySelector("main h1")?.parentElement;
   return (
     <>
       <Frame kind="home" loaded={setDoc} />
+      {onlineResume &&
+        resumeOnline &&
+        createPortal(
+          <div className="hc-resume-card">
+            {onlinePreview && (
+              <div
+                className="hc-resume-board"
+                role="img"
+                aria-label={tr("Thế cờ hiện tại", "Current chess position")}
+              >
+                {Array.from({ length: 64 }, (_, index) => {
+                  const row = Math.floor(index / 8);
+                  const file = index % 8;
+                  const square =
+                    onlinePreview.side === "w"
+                      ? (7 - row) * 8 + file
+                      : row * 8 + 7 - file;
+                  const piece = onlinePreview.board[square];
+                  const dark = (row + file) % 2 === 1;
+                  const marked =
+                    onlinePreview.last?.from === square ||
+                    onlinePreview.last?.to === square;
+                  return (
+                    <span
+                      key={square}
+                      data-square={square}
+                      className={`${dark ? "dark" : ""} ${marked ? "last" : ""}`}
+                      aria-hidden="true"
+                    >
+                      {piece && (
+                        <PieceImage
+                          size={36}
+                          color={piece.color}
+                          kind={
+                            piece.hidden
+                              ? (profile?.skin_id ?? "A")
+                              : piece.kind
+                          }
+                          covered={piece.hidden}
+                        />
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+            <button
+              className="hc-resume-online"
+              type="button"
+              onClick={resumeOnline}
+            >
+              {tr("Quay lại ván", "Return to game")}
+            </button>
+          </div>,
+          onlineResume,
+        )}
       {slot && invitation && createPortal(invitation, slot)}
       {doc &&
         createPortal(<Navigation page="home" navigate={navigate} />, doc.body)}

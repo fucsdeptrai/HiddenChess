@@ -12,11 +12,12 @@ Dùng thư viện xác thực đã hỗ trợ runtime đang chọn, ưu tiên Be
 |---|---|---|
 | POST /api/guest | Phiên chưa đăng nhập | Cấp định danh khách bền qua reload, không có Elo |
 | /api/auth/* | Luồng thư viện | Login, callback, logout, kiểm tra phiên |
-| GET /api/me | Phiên hiện tại | Tên, avatar, Elo, skin, mốc, ván đang tham gia |
+| GET /api/me | Phiên hiện tại | Tên, avatar, Elo, skin, mốc |
 | PATCH /api/me | displayName, avatarId, backgroundId, skinId | Kiểm tra độ dài, danh mục và quyền sở hữu. Không nhận rating |
 | GET /api/leaderboard | Không cần phiên | Bảng xếp hạng công khai theo Elo giảm dần, tối đa 500 hồ sơ, gồm thứ hạng, tên, avatar, Elo và thống kê |
 | POST /api/rooms | minutes, increment, mode, requestId | Mã mời, roomId, quyền chủ bàn, expiresAt |
 | POST /api/rooms/join | code, requestId | Cấp ghế theo phiên hoặc khôi phục ghế cũ |
+| GET /api/rooms/:id/active | Phiên có ghế trong bàn | Xác nhận ván online còn đang diễn ra |
 | POST /api/quick-match | minutes, increment, mode | Ghép cùng chế độ, cùng thời lượng hoặc trả bàn chờ qua WebSocket |
 | POST /api/quick-match/cancel | roomId | Chủ bàn hủy tìm trận trước khi ván bắt đầu |
 | GET /api/games/:id | Phiên của người tham gia | Trạng thái công khai, kết quả và ratingStatus |
@@ -27,7 +28,8 @@ Dùng thư viện xác thực đã hỗ trợ runtime đang chọn, ưu tiên Be
 - Mã 6 ký tự từ bảng chữ số và chữ hoa bỏ 0,O,I,1. Dùng nguồn crypto, chỉ mục duy nhất và thử lại khi trùng. Link /join?code=... tự gửi yêu cầu vào bàn. Đề xuất phòng chờ hết hạn sau 15 phút. Mã đã dùng không cấp ghế thứ ba. Chủ rời trước khi bắt đầu thì đóng phòng sau thời gian chờ nối lại 60 giây.
 - Trình tự tạo phòng ghi mapping pending có thời hạn, khởi tạo DO theo roomId ngẫu nhiên, sau đó đánh dấu ready. Retry cùng requestId trả cùng phòng. DO quyết định nguyên tử hai người vào ghế cuối. Không tin playerId, màu, quyền hay thời gian từ client.
 - Chủ bàn chọn chế độ và thời gian lúc tạo bàn rồi đợi ở sảnh. Khi người thứ hai vào thành công, máy chủ bắt đầu ván và gửi cùng trạng thái cho cả hai. Bàn xếp hạng yêu cầu hai tài khoản đủ điều kiện. Nếu không đủ điều kiện, yêu cầu vào bàn bị từ chối và chế độ vẫn giữ nguyên.
-- Ghép nhanh có một hàng đợi Durable Object theo chế độ (mặc định friendly), phút ban đầu và giây cộng sau mỗi nước theo docs/01. Nếu thiếu increment, máy chủ dùng 0. Hai người vào ván ngay khi ghép. Phòng chờ có kết nối người chơi sẽ dùng alarm mốc 5 giây để chọn từ 100 hồ sơ bot khi chưa có đối thủ. Các hồ sơ này dùng lại được giữa các phòng và không có phiên đăng nhập. Bot chạy khi có lượt, chỉ nhận trạng thái công khai và dùng ngân sách tìm kiếm giới hạn. Ván bot không tăng thống kê mở khóa và không có chat. Đồng hồ được vẽ lại phía trình duyệt từ mốc máy chủ; quá trình ghép dùng WebSocket để nhận cập nhật.
+- Ghép nhanh có một hàng đợi Durable Object theo chế độ (mặc định friendly), phút ban đầu và giây cộng sau mỗi nước theo docs/01. Nếu thiếu increment, máy chủ dùng 0. Hàng ghép xếp hạng ưu tiên đối thủ gần Elo nhất trong phạm vi 100 điểm theo nhóm thời gian. Sau 5 giây, ghép xếp hạng chọn trong nhóm hồ sơ ảo cùng phạm vi hoặc báo chưa có đối thủ. Ghép giao hữu vẫn chọn từ 100 hồ sơ bot khi chưa có người. Bot nhận trạng thái công khai và dùng ngân sách tìm kiếm giới hạn. Ván bot không có chat. Đồng hồ được vẽ từ mốc máy chủ và tiến độ ghép cập nhật qua WebSocket.
+- Trình duyệt lưu mã phòng online đang chơi để hiện nút Quay lại ván dưới thẻ hồ sơ ở sảnh. Máy chủ kiểm tra ghế và trạng thái ván trước khi hiện nút. Về sảnh đóng kết nối và giữ ván chạy theo đồng hồ máy chủ.
 - Phiên khách và tài khoản tách biệt. Chưa hỗ trợ chuyển ghế từ guest sang tài khoản trong ván. Xác thực cookie HttpOnly, Secure ở HTTPS, SameSite thích hợp, kiểm tra Origin, CSRF cho lệnh ghi, giới hạn tần suất tạo và dò mã. Logout thu hồi phiên và quyền WS. Khi hết phiên cần xác thực lại cùng chủ ghế, giờ vẫn chạy.
 
 ## C. WebSocket v1
@@ -78,7 +80,7 @@ Tạo index rooms(expires_at), seats(actor_ref,game_id), games(ended_at), rating
 ## F. Elo và giao dịch kết quả
 
 - Đề xuất R ban đầu 1200, K=32. E trắng = 1/(1+10^((R đen−R trắng)/400)). S trắng thắng 1, hòa 0,5, thua 0. Delta trắng = round(32×(S−E)). Delta đen = −delta trắng để tổng bằng 0. Hai bên 1200, Trắng thắng → 1216 và 1184. Trắng 1400 hòa Đen 1200 → 1392 và 1208.
-- Máy chủ tính Elo cho hai tài khoản khác nhau chơi ranked hoặc một tài khoản ghép nhanh ranked với bot 1200 cố định. Chỉ ghi rating_events cho người thật. Local, giao hữu, khách và ván hủy không ghi Elo. Đề xuất mọi trận ranked đã bắt đầu đều tính, kể cả đầu hàng sớm. Đánh dấu các cặp lặp bất thường để xem lại trước khi mở rộng thi đấu.
+- Máy chủ tính Elo cho hai tài khoản khác nhau chơi ranked hoặc một tài khoản ghép nhanh ranked với hồ sơ ảo. Máy chủ dùng Elo của từng bên trong nhóm thời gian của ván và chỉ ghi rating_events cho người thật. Local, giao hữu, khách và ván hủy không ghi Elo. Đề xuất mọi trận ranked đã bắt đầu đều tính, kể cả đầu hàng sớm. Đánh dấu các cặp lặp bất thường để xem lại trước khi mở rộng thi đấu.
 - Elo và đỉnh Elo tách theo ba nhóm mốc thời gian ở sảnh. Siêu chớp gồm 1+0, 1+2 và 2+1, Chớp gồm 3+0, 3+2 và 5+0, Nhanh gồm 10+0, 10+15 và 30+0. Migration 0008 giữ điểm và lịch sử Elo chung ở Chớp. Siêu chớp và Nhanh khởi tạo ở 1200 cho tài khoản thật, còn hồ sơ ảo có sẵn dùng điểm mẫu hiện tại cho cả ba nhóm.
 - Trước ván ranked chiếm ranked_locks cho từng tài khoản người chơi trong một D1 batch có ràng buộc duy nhất. Nếu thất bại không khởi động clock. Không cho tham gia ranked thứ hai đến khi chốt điểm. Nếu tạo ván dở dang, tác vụ đối soát xác minh DO và gameId trước khi giải phóng khóa.
 - DO ghi FINISHED và outbox trước. Giao việc ghi D1 theo gameId. Dùng D1 batch nguyên tử, câu đầu INSERT settlements có PK game_id **không dùng OR IGNORE**. Cùng batch cập nhật game, cộng dồn profile, ghi rating_events, trao unlock có ràng buộc duy nhất và bỏ khóa đúng gameId. Tính mốc từ giá trị mới trong DB. Nếu duplicate, tra settlement và so digest, trả lại kết quả cũ khi khớp. Nếu khác, báo lỗi vận hành và dừng ghi.
