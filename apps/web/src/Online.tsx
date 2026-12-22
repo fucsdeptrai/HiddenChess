@@ -5,20 +5,21 @@ import type { Destination, RoomIntent } from "./stitch/Stitch";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { premoveMoves } from "@hidden-chess/engine";
-import type { Move } from "@hidden-chess/engine";
+import type { Color, Move } from "@hidden-chess/engine";
 import { opposite } from "@hidden-chess/engine/game";
 import {
   Player,
-  GameStatus,
   RecordNav,
   ResultCard,
   ReviewResult,
+  clockLabel,
 } from "./GamePanel";
 import { AnalysisBoard, AnalysisPanel, useGameAnalysis } from "./GameAnalysis";
 import type { GameAudio } from "./GamePanel";
 import { LoadingScreen } from "./LoadingScreen";
 import { reviewBoard } from "./reviewBoard";
 import {
+  clockAt,
   timePresets,
   type Envelope,
   type TimeControl,
@@ -30,6 +31,52 @@ import { MoveActions, MoveHistory } from "./MoveHistory";
 import { settlePremove } from "./premove";
 
 const emojis = ["🙂", "👏", "🤝", "♟️", "👋"];
+
+function ChatClocks({
+  view,
+  offset,
+  side,
+  initialMs,
+}: {
+  view: NonNullable<Snapshot["game"]>;
+  offset: number;
+  side: Color;
+  initialMs: number;
+}) {
+  const [, tick] = useState(0);
+  const active = view.clock.active;
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => tick((count) => count + 1), 100);
+    return () => clearInterval(timer);
+  }, [active]);
+  const clock = clockAt(view.clock, performance.now() + offset);
+  const colors: Color[] = [opposite(side), side];
+  return (
+    <div
+      className="chat-clocks"
+      role="group"
+      aria-label={tr("Đồng hồ hai bên", "Player clocks")}
+    >
+      {colors.map((color) => {
+        const label = clockLabel(clock.remaining[color] ?? initialMs);
+        const isActive = clock.active === color;
+        return (
+          <span
+            key={color}
+            className={isActive ? "chat-clock active" : "chat-clock"}
+            data-color={color}
+            aria-label={`${colorName(color)} ${label}`}
+          >
+            <span className="chat-clock-dot" aria-hidden="true" />
+            <time>{label}</time>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Online({
   sound,
   skin,
@@ -76,7 +123,6 @@ export function Online({
   const chatClose = useRef<HTMLButtonElement>(null);
   const chatHistory = useRef<HTMLUListElement>(null);
   const chatPanel = useRef<HTMLElement>(null);
-  const [muted, setMuted] = useState(false);
   const [preview, setPreview] = useState<{
     move: Move;
     revision: number;
@@ -316,15 +362,27 @@ export function Online({
   const messages = snapshot?.chat;
   const chatAvailable = !!snapshot?.chatEnabled && !!side;
   useEffect(() => {
-    if (!chatOpen || !chatAvailable || muted || !messages) return;
+    if (!chatOpen || !chatAvailable || !messages) return;
     setSeenChat(
       messages
         .filter((message) => message.side !== side)
         .map((message) => message.id),
     );
+  }, [chatOpen, chatAvailable, messages, side]);
+
+  useEffect(() => {
+    if (!chatOpen || !chatAvailable) return;
     const history = chatHistory.current;
-    if (history) history.scrollTop = history.scrollHeight;
-  }, [chatOpen, chatAvailable, messages, muted, side]);
+    if (!history) return;
+    const frame = requestAnimationFrame(() => {
+      history.scrollTop = history.scrollHeight;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [chatOpen, chatAvailable, messages]);
+
+  useEffect(() => {
+    if (game?.result) setChatOpen(false);
+  }, [game?.result, game?.gameId]);
 
   useEffect(() => {
     const panel = chatPanel.current;
@@ -733,7 +791,7 @@ export function Online({
       increment: lobby.increment,
     });
   }
-  const unreadChat = !chatOpen && !muted && visibleChat > 0;
+  const unreadChat = !chatOpen && visibleChat > 0;
   const chatButton = (wide: boolean) =>
     chatAvailable && (
       <button
@@ -782,66 +840,106 @@ export function Online({
       }}
       aria-label={tr("Trò chuyện", "Chat")}
     >
-      <header>
-        <h3>{tr("Trò chuyện", "Chat")}</h3>
-        <button ref={chatClose} type="button" onClick={closeChat}>
-          {tr("Đóng chat", "Close chat")}
-        </button>
-      </header>
-      <button type="button" onClick={() => setMuted(!muted)}>
-        {muted
-          ? tr("Hiện tin nhắn", "Show messages")
-          : tr("Ẩn tin nhắn", "Hide messages")}
-      </button>
-      {!muted && (
-        <>
-          <ul ref={chatHistory} className="history" aria-live="polite">
-            {snapshot.chat.map((entry) => (
-              <li key={entry.side + entry.id}>
-                {colorName(entry.side)} · {entry.text}
-              </li>
-            ))}
-          </ul>
-          <form
-            className="actions"
-            onSubmit={(event) => {
-              event.preventDefault();
-              chat(text);
-            }}
+      <header className="chat-header">
+        <button
+          ref={chatClose}
+          className="chat-close"
+          type="button"
+          aria-label={tr("Đóng chat", "Close chat")}
+          title={tr("Đóng chat", "Close chat")}
+          onClick={closeChat}
+        >
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
           >
-            <input
-              aria-label={tr("Tin nhắn", "Message")}
-              placeholder={tr("Nhập tin nhắn", "Write a message")}
-              value={text}
-              maxLength={400}
-              onChange={(event) => setText(event.target.value)}
-            />
-            <button
-              disabled={
-                !canSend || !text.trim() || Array.from(text.trim()).length > 200
-              }
-            >
-              {tr("Gửi", "Send")}
-            </button>
-          </form>
-          <div className="actions chat-emojis">
-            {emojis.map((emoji) => (
-              <button
-                key={emoji}
-                disabled={!canSend}
-                onClick={() => chat(emoji)}
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        </>
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+        <h3>{tr("Chat", "Chat")}</h3>
+        {game && side && (
+          <ChatClocks
+            view={game}
+            offset={offset.current}
+            side={side}
+            initialMs={lobby.minutes * 60000}
+          />
+        )}
+      </header>
+      {game && side && !game.result && game.sideToMove === side && (
+        <button type="button" className="chat-turn" onClick={closeChat}>
+          {tr("Đến lượt bạn", "Your turn")}
+        </button>
       )}
+      <ul ref={chatHistory} className="history" aria-live="polite">
+        {snapshot.chat.map((entry) => (
+          <li key={entry.side + entry.id}>
+            {colorName(entry.side)} · {entry.text}
+          </li>
+        ))}
+      </ul>
+      <div className="actions chat-emojis">
+        {emojis.map((emoji) => (
+          <button key={emoji} disabled={!canSend} onClick={() => chat(emoji)}>
+            {emoji}
+          </button>
+        ))}
+      </div>
+      <form
+        className="actions chat-compose"
+        onSubmit={(event) => {
+          event.preventDefault();
+          chat(text);
+        }}
+      >
+        <input
+          aria-label={tr("Tin nhắn", "Message")}
+          placeholder={tr("Nhập tin nhắn", "Write a message")}
+          value={text}
+          maxLength={400}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <button
+          disabled={
+            !canSend || !text.trim() || Array.from(text.trim()).length > 200
+          }
+        >
+          {tr("Gửi", "Send")}
+        </button>
+      </form>
     </section>
   );
-  const controls = (chatTab: ReactNode) =>
-    game &&
-    side && (
+  const controls = (chatTab: ReactNode) => {
+    if (!game || !side) return null;
+    const recordStrip = (
+      <div
+        id="game-moves"
+        className="record-strip"
+        role={chatTab ? "tabpanel" : undefined}
+        aria-labelledby={chatTab ? "game-moves-tab" : undefined}
+      >
+        <RecordNav
+          current={current}
+          total={total}
+          disabled={!!game.pendingPromotion}
+          goTo={goTo}
+        />
+        <MoveHistory
+          history={game.history}
+          current={current}
+          replay={
+            game.pendingPromotion ? undefined : (index) => goTo(index + 1)
+          }
+        />
+      </div>
+    );
+    return (
       <section className="game-panel">
         {chatTab && (
           <div
@@ -873,28 +971,8 @@ export function Online({
             {chatTab}
           </div>
         )}
-        {chatContent || (
-          <div
-            id="game-moves"
-            className="record-strip"
-            role={chatTab ? "tabpanel" : undefined}
-            aria-labelledby={chatTab ? "game-moves-tab" : undefined}
-          >
-            <RecordNav
-              current={current}
-              total={total}
-              disabled={!!game.pendingPromotion}
-              goTo={goTo}
-            />
-            <MoveHistory
-              history={game.history}
-              current={current}
-              replay={
-                game.pendingPromotion ? undefined : (index) => goTo(index + 1)
-              }
-            />
-          </div>
-        )}
+        {chatTab ? chatContent || recordStrip : recordStrip}
+        {!chatTab && chatContent}
         {error && (
           <p role="alert" className="error game-feedback">
             {error}
@@ -929,7 +1007,6 @@ export function Online({
           </>
         ) : (
           <>
-            <GameStatus view={game} />
             {premove && (
               <div className="actions game-feedback">
                 <button onClick={() => setPremove(null)}>
@@ -1002,6 +1079,7 @@ export function Online({
         )}
       </section>
     );
+  };
   return game && orientation && (!lobby.closed || gameAnalysis) ? (
     <StitchGame
       label={`${lobby.quick ? tr("Ghép nhanh", "Quick match") : `${tr("Bàn", "Room")} ${lobby.code}`} · ${lobby.minutes}+${lobby.increment}`}

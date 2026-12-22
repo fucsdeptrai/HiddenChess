@@ -21,7 +21,7 @@ const resultText = {
   ),
 };
 
-function clockLabel(milliseconds: number) {
+export function clockLabel(milliseconds: number) {
   const seconds = Math.ceil(milliseconds / 1000);
   if (milliseconds < 10000)
     return `0:${(Math.ceil(milliseconds / 100) / 10).toFixed(1).padStart(4, "0")}`;
@@ -65,6 +65,10 @@ export function Player({
   const remaining = clock?.remaining[color] ?? initialMs;
   const openingDue = view && openingDeadline(view.clock);
   const active = view ? clock?.active === color : color === "w";
+  const openingSeconds =
+    openingDue && active
+      ? Math.max(0, Math.ceil((openingDue - now) / 1000))
+      : null;
   const label =
     name ??
     (view?.mode === "bot"
@@ -74,6 +78,17 @@ export function Player({
       : view && view.mode !== "local"
         ? view.players[color]
         : undefined);
+  const status =
+    view && !view.result && view.sideToMove === color
+      ? view.pendingPromotion
+        ? tr(
+            `${colorName(color)} chọn phong cấp`,
+            `${colorName(color)} to promote`,
+          )
+        : view.check
+          ? tr("Đang bị chiếu", "In check")
+          : null
+      : null;
   const captures = new Map<Kind | null, { color: Color; count: number }>();
   if (view && capturedThrough !== undefined) {
     const pending =
@@ -128,13 +143,6 @@ export function Player({
           >
             {clockLabel(remaining)}
           </time>
-          {openingDue && active ? (
-            <span className="opening-clock">
-              {tr("Nước đầu ·", "First move ·")}{" "}
-              {Math.max(0, Math.ceil((openingDue - now) / 1000))}{" "}
-              {tr("giây", "seconds")}
-            </span>
-          ) : null}
         </div>
       </div>
       <span className="player-detail">
@@ -166,26 +174,22 @@ export function Player({
             })}
           </span>
         )}
+        {status && (
+          <span className="player-status" role="status">
+            {status}
+          </span>
+        )}
+        {openingSeconds !== null && (
+          <span className="opening-clock">
+            {tr(
+              `Nước đầu: ${openingSeconds}s`,
+              `First move: ${openingSeconds}s`,
+            )}
+          </span>
+        )}
       </span>
     </div>
   );
-}
-
-export function GameStatus({ view }: { view: View }) {
-  if (view.result) return null;
-  const message = view.pendingPromotion
-    ? tr(
-        `${colorName(view.sideToMove)} chọn phong cấp`,
-        `${colorName(view.sideToMove)} to promote`,
-      )
-    : view.check
-      ? tr("Đang bị chiếu", "In check")
-      : null;
-  return message ? (
-    <p className="status game-feedback" role="status">
-      {message}
-    </p>
-  ) : null;
 }
 
 export type GameAudio = {
@@ -273,8 +277,8 @@ function resultSummary(view: View, side: Color | null) {
             `${colorName(result.winner)} wins`,
           )
         : outcome === "victory"
-          ? tr("Bạn thắng!", "You win!")
-          : tr("Bạn thua", "You lose");
+          ? tr("Bạn thắng!", "You won!")
+          : tr("Bạn thua", "You lost");
   return { result, cancelled, outcome, score, title };
 }
 

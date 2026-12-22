@@ -6,10 +6,85 @@ import type { PlayedMove } from "@hidden-chess/engine/game";
 import { colorName, names } from "./Board";
 
 const symbols = { K: "♔", Q: "♛", R: "♜", B: "♝", N: "♞", P: "" };
+const pieceSymbols = { ...symbols, P: "♟" };
+const homeBackRank = ["R", "N", "B", "Q", "K", "B", "N", "R"] as const;
 
 type Entry = { index: number; label: string; notation: string; icon: string };
 type Round = Partial<Record<Color, Entry>>;
 const fadeWidth = 18;
+
+function homeKind(square: number): Kind | undefined {
+  const rank = Math.floor(square / 8);
+  if (rank === 0 || rank === 7) return homeBackRank[square % 8];
+  if (rank === 1 || rank === 6) return "P";
+  return undefined;
+}
+
+export function moveRounds(
+  history: readonly PlayedMove<Kind | null>[],
+): Round[] {
+  const rounds: Round[] = [];
+  const pieces = new Map<number, Kind>([
+    [4, "K"],
+    [60, "K"],
+  ]);
+  history.forEach((move, index) => {
+    const movedKind =
+      move.captureSquare !== undefined
+        ? "P"
+        : move.revealed !== undefined
+          ? (homeKind(move.from) ?? move.revealed)
+          : (pieces.get(move.from) ?? homeKind(move.from));
+    const placedKind = move.promotion ?? move.revealed ?? movedKind;
+    pieces.delete(move.from);
+    pieces.delete(move.to);
+    if (placedKind) pieces.set(move.to, placedKind);
+    if (move.rook) {
+      const rookKind =
+        move.rookRevealed ??
+        pieces.get(move.rook.from) ??
+        homeKind(move.rook.from) ??
+        "R";
+      pieces.delete(move.rook.from);
+      pieces.delete(move.rook.to);
+      pieces.set(move.rook.to, rookKind);
+    }
+    if (move.captureSquare !== undefined) pieces.delete(move.captureSquare);
+    const from = formatSquare(move.from);
+    const to = formatSquare(move.to);
+    const check = move.mate ? "#" : move.check ? "+" : "";
+    const label = [
+      colorName(move.color),
+      `${from}${move.captured ? "×" : "–"}${to}${check}`,
+      move.rookRevealed &&
+        `${tr("nhập thành · lật", "castle · reveal")} ${names[move.rookRevealed]}`,
+      move.captureSquare !== undefined && tr("bắt qua đường", "en passant"),
+      move.revealed && `${tr("lật", "reveal")} ${names[move.revealed]}`,
+      move.captured &&
+        `${tr("bắt", "capture")} ${move.captured.kind ? names[move.captured.kind] : tr("quân úp", "hidden piece")}`,
+      move.promotion && `phong ${names[move.promotion]}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const truePromotion = Boolean(move.promotion) && movedKind === "P";
+    const suffix = truePromotion
+      ? `=${symbols[move.promotion!]}`
+      : move.revealed !== undefined
+        ? ` (${pieceSymbols[move.promotion ?? move.revealed]})`
+        : "";
+    const notation = move.rook
+      ? `${move.to > move.from ? "O-O" : "O-O-O"}${check}`
+      : `${move.captured ? `${movedKind === "P" ? from[0] : ""}x` : ""}${to}${suffix}${check}${move.captureSquare !== undefined ? " e.p." : ""}`;
+    if (move.color === "w" || !rounds.length) rounds.push({});
+    rounds[rounds.length - 1][move.color] = {
+      index,
+      notation,
+      label,
+      icon: movedKind && !move.rook ? symbols[movedKind] : "",
+    };
+  });
+  return rounds;
+}
 
 function syncScrollFade(list: HTMLElement | null) {
   if (!list) return;
@@ -31,6 +106,7 @@ export function MoveHistory({
   replay?: (index: number) => void;
   current?: number;
 }) {
+  const rounds = moveRounds(history);
   const record = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const list = record.current;
@@ -76,52 +152,6 @@ export function MoveHistory({
       observer?.disconnect();
     };
   }, [history.length, current, !!replay]);
-  const rounds: Round[] = [];
-  const pieces = new Map<number, Kind>([
-    [4, "K"],
-    [60, "K"],
-  ]);
-  history.forEach((move, index) => {
-    const kind =
-      move.captureSquare !== undefined
-        ? "P"
-        : (move.revealed ?? pieces.get(move.from));
-    pieces.delete(move.from);
-    pieces.delete(move.to);
-    if (kind) pieces.set(move.to, move.promotion ?? kind);
-    if (move.rook && move.rookRevealed) {
-      pieces.delete(move.rook.from);
-      pieces.set(move.rook.to, move.rookRevealed);
-    }
-    if (move.captureSquare !== undefined) pieces.delete(move.captureSquare);
-    const from = formatSquare(move.from);
-    const to = formatSquare(move.to);
-    const check = move.mate ? "#" : move.check ? "+" : "";
-    const label = [
-      colorName(move.color),
-      `${from}${move.captured ? "×" : "–"}${to}${check}`,
-      move.rookRevealed &&
-        `${tr("nhập thành · lật", "castle · reveal")} ${names[move.rookRevealed]}`,
-      move.captureSquare !== undefined && tr("bắt qua đường", "en passant"),
-      move.revealed && `${tr("lật", "reveal")} ${names[move.revealed]}`,
-      move.captured &&
-        `${tr("bắt", "capture")} ${move.captured.kind ? names[move.captured.kind] : tr("quân úp", "hidden piece")}`,
-      move.promotion && `phong ${names[move.promotion]}`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    const notation = move.rook
-      ? `${move.to > move.from ? "O-O" : "O-O-O"}${check}`
-      : `${move.captured ? `${kind === "P" ? from[0] : ""}x` : ""}${to}${move.promotion ? `=${symbols[move.promotion]}` : ""}${check}${move.captureSquare !== undefined ? " e.p." : ""}`;
-    if (move.color === "w" || !rounds.length) rounds.push({});
-    rounds[rounds.length - 1][move.color] = {
-      index,
-      notation,
-      label,
-      icon: kind && !move.rook ? symbols[kind] : "",
-    };
-  });
-
   function cell(entry?: Entry) {
     if (!entry) return <span />;
     const content = (

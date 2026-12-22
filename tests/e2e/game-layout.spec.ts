@@ -93,6 +93,49 @@ for (const [width, height] of [
       );
       const initial = (await board.boundingBox())!;
       expect(initial.width).toBeCloseTo(initial.height, 0);
+      const seatBoxes = async (side: typeof white) => ({
+        board: await side.locator(".board").boundingBox(),
+        white: await side.locator('.player[data-color="w"]').boundingBox(),
+        black: await side.locator('.player[data-color="b"]').boundingBox(),
+      });
+      const expectOpening = async (side: typeof white, color: "w" | "b") => {
+        const player = side.locator(`.player[data-color="${color}"]`);
+        const opening = player.locator(".player-detail .opening-clock");
+        await expect(opening).toHaveText(/^Nước đầu: \d+s$/);
+        await expect(
+          player.locator(".player-timer .opening-clock"),
+        ).toHaveCount(0);
+        await expect(player.locator(".clock")).toHaveText(/^\d+:\d{2}$/);
+        const metrics = await opening.evaluate((node) => {
+          const detail = node.closest(".player-detail")!;
+          const range = node.ownerDocument.createRange();
+          range.selectNodeContents(node);
+          const rect = node.getBoundingClientRect();
+          const detailRect = detail.getBoundingClientRect();
+          return {
+            whiteSpace: getComputedStyle(node).whiteSpace,
+            lines: range.getClientRects().length,
+            rightGap: detailRect.right - rect.right,
+            inside:
+              rect.top >= detailRect.top - 0.5 &&
+              rect.bottom <= detailRect.bottom + 0.5,
+            detailHeight: detailRect.height,
+          };
+        });
+        expect(metrics.whiteSpace).toBe("nowrap");
+        expect(metrics.lines).toBe(1);
+        expect(metrics.rightGap).toBeCloseTo(12, 0);
+        expect(metrics.inside).toBe(true);
+        expect(metrics.detailHeight).toBe(wide ? 32 : 22);
+      };
+      const openingBoxes = {
+        white: await seatBoxes(white),
+        black: await seatBoxes(black),
+      };
+      await expectOpening(white, "w");
+      await expectOpening(black, "w");
+      await expect(white.locator(".opening-clock")).toHaveCount(1);
+      await expect(black.locator(".opening-clock")).toHaveCount(1);
       if (wide) {
         const side = (await ui.locator(".game-side").boundingBox())!;
         expect(side.width).toBe(360);
@@ -116,10 +159,25 @@ for (const [width, height] of [
       await expect(white.locator("#game-player .player-note")).toHaveText(
         "Đang đi như Mã",
       );
+      await expectOpening(white, "w");
+      await expectOpening(black, "w");
       await expect(
         white.locator(".board").getByText("Đang đi như Mã"),
       ).toHaveCount(0);
       await tapSquare(white, "c3");
+      await expect(
+        white.locator('.player[data-color="w"] .opening-clock'),
+      ).toHaveCount(0);
+      await expect(
+        white.locator('.player[data-color="b"] .opening-clock'),
+      ).toHaveCount(1);
+      await expect(
+        white.locator('[data-color="b"] .clock.active'),
+      ).toBeVisible();
+      await expectOpening(white, "b");
+      await expectOpening(black, "b");
+      expect(await seatBoxes(white)).toEqual(openingBoxes.white);
+      expect(await seatBoxes(black)).toEqual(openingBoxes.black);
       for (const [side, from, to] of [
         [black, "a7", "a6"],
         [white, "c3", "c7"],
@@ -205,16 +263,60 @@ for (const [width, height] of [
         animations: "disabled",
       });
 
+      const boardBeforeChat = (await board.boundingBox())!;
       await ui.getByRole(chatRole, { name: /tin nhắn mới/ }).click();
       const chat = ui.getByRole("region", { name: "Trò chuyện" });
       await expect(chat.getByText(/Chúc bạn chơi vui!/)).toBeVisible();
       const chatBox = (await chat.boundingBox())!;
       const boardBox = (await board.boundingBox())!;
-      expect(
-        wide
-          ? chatBox.x >= boardBox.x + boardBox.width
-          : chatBox.y >= boardBox.y + boardBox.height,
-      ).toBe(true);
+      expect(boardBox).toEqual(boardBeforeChat);
+      if (wide) {
+        expect(chatBox.x).toBeGreaterThanOrEqual(boardBox.x + boardBox.width);
+      } else {
+        expect(chatBox).toEqual({ x: 0, y: 0, width, height });
+        const header = chat.locator("header");
+        await expect(
+          header.getByRole("heading", { name: "Chat", exact: true }),
+        ).toBeVisible();
+        const close = header.getByRole("button", {
+          name: "Đóng chat",
+          exact: true,
+        });
+        await expect(close).toBeVisible();
+        await expect(close).toHaveText("");
+        await expect(header.locator(".chat-clock")).toHaveCount(2);
+        await expect(header.locator(".chat-clock")).toHaveText([
+          /\d+:\d{2}/,
+          /\d+:\d{2}/,
+        ]);
+        const emojiBox = (await chat.locator(".chat-emojis").boundingBox())!;
+        const inputBox = (await chat.getByRole("textbox").boundingBox())!;
+        const sendBox = (await chat
+          .getByRole("button", { name: "Gửi", exact: true })
+          .boundingBox())!;
+        expect(emojiBox.y + emojiBox.height).toBeLessThanOrEqual(
+          inputBox.y + 1,
+        );
+        expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(height);
+        expect(sendBox.y + sendBox.height).toBeLessThanOrEqual(height);
+        const myColor = await ui
+          .locator("#game-player .player")
+          .getAttribute("data-color");
+        const turn = chat.getByRole("button", { name: "Đến lượt bạn" });
+        if (myColor === "b") {
+          await expect(turn).toBeVisible();
+          await turn.click();
+          await expect(
+            ui.getByRole("region", { name: "Trò chuyện" }),
+          ).toHaveCount(0);
+          await ui.getByRole(chatRole, { name: "Chat", exact: true }).click();
+          await expect(
+            ui.getByRole("region", { name: "Trò chuyện" }),
+          ).toBeVisible();
+        } else {
+          await expect(turn).toHaveCount(0);
+        }
+      }
       await fit();
       await ui.getByRole("button", { name: "Đóng chat", exact: true }).click();
 

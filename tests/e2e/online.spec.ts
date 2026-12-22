@@ -632,8 +632,9 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
       position:
         element.ownerDocument.defaultView!.getComputedStyle(element).position,
       wide: element.ownerDocument.defaultView!.innerWidth >= 1024,
+      viewportHeight: element.ownerDocument.defaultView!.innerHeight,
     }));
-    expect(placement.position).toBe("static");
+    expect(placement.position).toBe(placement.wide ? "static" : "fixed");
     if (!placement.wide) {
       const offset = await chat.evaluate((element) => {
         const outer = element.ownerDocument.defaultView!.parent;
@@ -644,15 +645,20 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
         });
         try {
           viewport.dispatchEvent(new Event("resize"));
-          return element.ownerDocument.documentElement.style.getPropertyValue(
-            "--chat-keyboard",
-          );
+          return {
+            value:
+              element.ownerDocument.documentElement.style.getPropertyValue(
+                "--chat-keyboard",
+              ),
+            height: element.getBoundingClientRect().height,
+          };
         } finally {
           Reflect.deleteProperty(viewport, "height");
           viewport.dispatchEvent(new Event("resize"));
         }
       });
-      expect(offset).toBe("220px");
+      expect(offset.value).toBe("220px");
+      expect(offset.height).toBeCloseTo(placement.viewportHeight - 220, 0);
     }
     await expect(chat.getByRole("textbox")).not.toBeFocused();
     await chat.getByRole("textbox").fill("a".repeat(201));
@@ -669,10 +675,45 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
     const otherChat = gameFrame(other).getByRole("region", {
       name: "Trò chuyện",
     });
-    await otherChat.getByRole("button", { name: "Ẩn tin nhắn" }).click();
-    await expect(otherChat.getByText(/Xin chào/)).toHaveCount(0);
-    await otherChat.getByRole("button", { name: "Hiện tin nhắn" }).click();
     await expect(otherChat.getByText(/Xin chào/)).toBeVisible();
+    await expect(
+      otherChat.getByRole("button", { name: "Ẩn tin nhắn" }),
+    ).toHaveCount(0);
+    await expect(
+      otherChat.getByRole("button", { name: "Đóng chat" }),
+    ).toHaveText("");
+    const white =
+      (await gameFrame(page)
+        .locator("#game-player .player")
+        .getAttribute("data-color")) === "w"
+        ? page
+        : other;
+    const black = white === page ? other : page;
+    const whiteChat = gameFrame(white).getByRole("region", {
+      name: "Trò chuyện",
+    });
+    const blackChat = gameFrame(black).getByRole("region", {
+      name: "Trò chuyện",
+    });
+    await expect(
+      whiteChat.getByRole("button", { name: "Đến lượt bạn" }),
+    ).toBeVisible();
+    await expect(
+      blackChat.getByRole("button", { name: "Đến lượt bạn" }),
+    ).toHaveCount(0);
+    await whiteChat.getByRole("button", { name: "Đến lượt bạn" }).click();
+    await expect(
+      gameFrame(white).getByRole("region", { name: "Trò chuyện" }),
+    ).toHaveCount(0);
+    await expect(
+      placement.wide
+        ? gameFrame(white).getByRole("tab", { name: "Nước đi" })
+        : chatButton(gameFrame(white)),
+    ).toBeFocused();
+    await chatButton(gameFrame(white)).click();
+    await expect(
+      gameFrame(white).getByRole("region", { name: "Trò chuyện" }),
+    ).toBeVisible();
     await otherChat.getByRole("button", { name: "Đóng chat" }).click();
     await expect(
       placement.wide
@@ -701,7 +742,14 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
     await expect(gameFrame(other).getByRole("alert")).toContainText(
       "Bạn gửi tin quá nhanh.",
     );
-    await otherChat.getByRole("button", { name: "Đóng chat" }).click();
+    const history = otherChat.locator(".history");
+    await expect
+      .poll(() =>
+        history.evaluate(
+          (node) => node.scrollHeight - node.scrollTop - node.clientHeight,
+        ),
+      )
+      .toBeLessThanOrEqual(2);
     await gameFrame(page)
       .getByRole("button", { name: "Tặng đối thủ 15 giây" })
       .click();
@@ -711,6 +759,12 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
     await gameFrame(page)
       .getByRole("button", { name: "Xác nhận", exact: true })
       .click();
+    await expect(
+      gameFrame(other).getByRole("region", { name: "Trò chuyện" }),
+    ).toHaveCount(0);
+    await expect(
+      gameFrame(other).getByRole("dialog", { name: "Kết quả ván đấu" }),
+    ).toBeVisible();
     await expect(
       gameFrame(other).getByRole("button", { name: "Tái đấu" }),
     ).toBeVisible();
@@ -1396,7 +1450,14 @@ test("Hủy ván khi Đen chưa đi nước đầu sau 10 giây", async ({
       ),
     );
     const board = gameFrame(page);
-    await expect(board.getByText(/Nước đầu · \d+ giây/)).toBeVisible();
+    await expect(
+      board.getByRole("heading", { name: "Ghép nhanh · 5+0" }),
+    ).toBeVisible({ timeout: 12000 });
+    await expect(
+      board.locator('.player[data-color="w"] .player-detail .opening-clock'),
+    ).toHaveText(/^Nước đầu: \d+s$/);
+    await expect(board.locator(".player-timer .opening-clock")).toHaveCount(0);
+    await expect(board.locator(".clock")).toHaveText(["5:00", "5:00"]);
     const isWhite = await board
       .getByRole("button", { name: /^a1,/ })
       .evaluate(
@@ -1409,7 +1470,12 @@ test("Hủy ván khi Đen chưa đi nước đầu sau 10 giây", async ({
     await expect(board.locator('[data-color="b"] .clock.active')).toBeVisible();
     const firstMove = Date.now();
     await expect(board.locator(".clock")).toHaveText(["5:00", "5:00"]);
-    await expect(board.getByText(/Nước đầu · \d+ giây/)).toBeVisible();
+    await expect(
+      board.locator('.player[data-color="b"] .player-detail .opening-clock'),
+    ).toHaveText(/^Nước đầu: \d+s$/);
+    await expect(
+      board.locator('.player[data-color="w"] .opening-clock'),
+    ).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath("opening-countdown.png"),
     });

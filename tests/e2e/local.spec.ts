@@ -854,9 +854,110 @@ test("G10, U05 · reload khi chờ phong cấp giữ nguyên quân và đồng h
   ).toBeVisible();
   await expect(
     frame(page).getByRole("list", { name: "Lịch sử nước đi" }),
-  ).toContainText("a8=♛");
+  ).toContainText("♜a8 (♛)+");
   await expect(board).toHaveAttribute("data-queen-impact", "yes");
   await expect(board.locator(".queen-strike")).toHaveCount(0);
+});
+
+test("Chiếu tướng không làm bàn cờ co hoặc giật trên điện thoại", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/game");
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  await expect(
+    frame(page).locator('[data-color="w"] .clock.active'),
+  ).toBeVisible();
+  await page.evaluate(async () => {
+    const pieces = Array(64).fill(null);
+    for (const [square, id, color, kind] of [
+      [4, "e1", "w", "K"],
+      [48, "a7", "w", "R"],
+      [60, "e8", "b", "K"],
+    ] as const) {
+      pieces[square] = {
+        id,
+        color,
+        home: square,
+        role: kind,
+        actual: kind,
+        revealed: true,
+      };
+    }
+    const match = {
+      gameId: "check-local",
+      mode: "local",
+      players: { w: "Trắng", b: "Đen" },
+      initialMs: 180000,
+      clock: {
+        remaining: { w: 180000, b: 180000 },
+        active: "w",
+        anchorMs: Date.now(),
+      },
+      revision: 0,
+      game: {
+        rulesVersion: "up-1",
+        board: pieces,
+        sideToMove: "w",
+        history: [],
+        pendingPromotion: null,
+        result: null,
+        check: false,
+        quietPly: 0,
+        repetitionCounts: {},
+      },
+      result: null,
+      offer: null,
+      undo: null,
+      lastMover: null,
+      drawAfter: {},
+      lastGift: {},
+      rematch: [],
+      processed: [],
+      journal: [],
+    };
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open("hidden-chess", 1);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const transaction = db.transaction("active", "readwrite");
+        transaction.objectStore("active").put({ version: 1, match }, "local");
+        transaction.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        transaction.onabort = () => {
+          db.close();
+          reject(transaction.error);
+        };
+      };
+    });
+  });
+  await page.reload();
+  const game = frame(page);
+  await expect(game.locator('[data-color="w"] .clock.active')).toBeVisible();
+  const board = game.locator(".board");
+  const opponentDetail = game.locator("#game-opponent .player-detail");
+  const playerDetail = game.locator("#game-player .player-detail");
+  const before = {
+    board: await board.boundingBox(),
+    opponent: await opponentDetail.boundingBox(),
+    player: await playerDetail.boundingBox(),
+  };
+  await game.locator('[data-square="48"]').click();
+  await expect(
+    game.getByRole("button", { name: /^a8, ô trống, đích hợp lệ/ }),
+  ).toBeVisible();
+  await game.locator('[data-square="56"]').click();
+  await expect(game.locator('[data-color="b"] .clock.active')).toBeVisible();
+  await expect(game.getByText("Đang bị chiếu", { exact: true })).toBeVisible();
+  expect({
+    board: await board.boundingBox(),
+    opponent: await opponentDetail.boundingBox(),
+    player: await playerDetail.boundingBox(),
+  }).toEqual(before);
+  expect(before.board!.width).toBe(375);
 });
 
 for (const mode of ["bật âm", "tắt âm", "giảm chuyển động"] as const) {

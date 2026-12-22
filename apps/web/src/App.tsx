@@ -1,12 +1,6 @@
 import { tr } from "./language";
 import { Navigation } from "./Navigation";
-import {
-  Player,
-  GameStatus,
-  RecordNav,
-  ResultCard,
-  ReviewResult,
-} from "./GamePanel";
+import { Player, RecordNav, ResultCard, ReviewResult } from "./GamePanel";
 import { AnalysisBoard, AnalysisPanel, useGameAnalysis } from "./GameAnalysis";
 import { StitchCollection, StitchGame, StitchHome } from "./stitch/Stitch";
 import type { RoomIntent } from "./stitch/Stitch";
@@ -1377,7 +1371,6 @@ export function App() {
                   />
                 ) : (
                   <>
-                    <GameStatus view={display} />
                     {premove && (
                       <div className="game-feedback actions">
                         <button onClick={() => setPremove(null)}>
