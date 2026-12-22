@@ -3,10 +3,17 @@ import { tr } from "./language";
 import { StitchGame } from "./stitch/Stitch";
 import type { Destination, RoomIntent } from "./stitch/Stitch";
 import { useEffect, useRef, useState } from "react";
-import { formatSquare, premoveMoves } from "@hidden-chess/engine";
+import type { ReactNode } from "react";
+import { premoveMoves } from "@hidden-chess/engine";
 import type { Move } from "@hidden-chess/engine";
 import { opposite } from "@hidden-chess/engine/game";
-import { Player, GameStatus, RecordNav, ResultCard } from "./GamePanel";
+import {
+  Player,
+  GameStatus,
+  RecordNav,
+  ResultCard,
+  ReviewResult,
+} from "./GamePanel";
 import { AnalysisBoard, AnalysisPanel, useGameAnalysis } from "./GameAnalysis";
 import type { GameAudio } from "./GamePanel";
 import { LoadingScreen } from "./LoadingScreen";
@@ -19,7 +26,7 @@ import {
 import { Board, colorName, PieceImage } from "./Board";
 import { activeRoomKey, api, RemoteSession } from "./remote";
 import type { Snapshot } from "./remote";
-import { MoveHistory } from "./MoveHistory";
+import { MoveActions, MoveHistory } from "./MoveHistory";
 import { settlePremove } from "./premove";
 
 const emojis = ["🙂", "👏", "🤝", "♟️", "👋"];
@@ -45,8 +52,8 @@ export function Online({
       ? ""
       : (new URLSearchParams(location.search).get("code") ?? ""),
   );
-  const [flipped, setFlipped] = useState(false);
   const [review, setReview] = useState<number | null>(null);
+  const [dismissedResult, setDismissedResult] = useState<string>();
   const previousGame = useRef<Snapshot["game"]>(null);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [joining, setJoining] = useState(
@@ -82,6 +89,7 @@ export function Online({
 
   function receive(next: Snapshot) {
     setRestoringRoom(false);
+    if (next.lobby.closed) setStatus("");
     if (next.game && !next.game.result && !next.lobby.closed && next.side)
       localStorage.setItem(activeRoomKey, next.lobby.id);
     else if (localStorage.getItem(activeRoomKey) === next.lobby.id)
@@ -114,7 +122,6 @@ export function Online({
     }
     if (next.game) sound.play(previous, next.game);
     if (next.game?.gameId !== previous?.gameId) {
-      setFlipped(false);
       setChatOpen(false);
       setSeenChat([]);
       setText("");
@@ -322,11 +329,15 @@ export function Online({
   useEffect(() => {
     const panel = chatPanel.current;
     if (!chatOpen || !chatAvailable || !panel) return;
-    chatClose.current?.focus({ preventScroll: true });
+    const root = panel.ownerDocument.documentElement;
+    if (
+      !panel.ownerDocument.defaultView?.matchMedia("(min-width:1024px)").matches
+    )
+      chatClose.current?.focus({ preventScroll: true });
     const viewport = window.visualViewport;
     const update = () => {
       if (viewport)
-        panel.style.setProperty(
+        root.style.setProperty(
           "--chat-keyboard",
           `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`,
         );
@@ -335,6 +346,7 @@ export function Online({
     viewport?.addEventListener("resize", update);
     viewport?.addEventListener("scroll", update);
     return () => {
+      root.style.removeProperty("--chat-keyboard");
       viewport?.removeEventListener("resize", update);
       viewport?.removeEventListener("scroll", update);
     };
@@ -342,7 +354,9 @@ export function Online({
 
   function closeChat() {
     setChatOpen(false);
-    chatToggle.current?.focus({ preventScroll: true });
+    const toggle = chatToggle.current;
+    const movesTab = toggle?.ownerDocument.getElementById("game-moves-tab");
+    (movesTab ?? toggle)?.focus({ preventScroll: true });
   }
   const canSend = !connection && !lobby?.closed;
   async function send(command: Envelope["command"]) {
@@ -581,7 +595,7 @@ export function Online({
       </>
     );
 
-  const orientation = side && flipped ? opposite(side) : side;
+  const orientation = side;
   const label = (color: "w" | "b") => (
     <Player
       view={game}
@@ -628,6 +642,17 @@ export function Online({
   function goTo(ply: number) {
     setReview(ply === total ? null : ply);
   }
+  function step(delta: -1 | 1) {
+    if (gameAnalysis) {
+      const ply = gameAnalysis.active.ply + delta;
+      if (ply >= 0 && ply <= total) analysis.goTo(ply);
+      return;
+    }
+    if (!game || game.pendingPromotion) return;
+    const ply = current + delta;
+    if (ply < 0 || ply > total) return;
+    goTo(ply);
+  }
   const last = game?.history[current - 1];
   const yourTurn = !!game && game.sideToMove === side;
   const premoving =
@@ -657,8 +682,13 @@ export function Online({
         : `${lobby.mode === "ranked" ? tr("Xếp hạng", "Ranked") : tr("Giao hữu", "Casual")} · ${lobby.code}`}
     </h2>
   );
+  const copyLabel = tr("Sao chép link", "Copy link");
   const copyLink = !lobby.quick && (
     <button
+      type="button"
+      className="game-copy"
+      aria-label={copyLabel}
+      title={copyLabel}
       onClick={() => {
         void navigator.clipboard
           .writeText(link.href)
@@ -666,7 +696,18 @@ export function Online({
           .catch(() => setStatus(link.href));
       }}
     >
-      {tr("Sao chép link", "Copy link")}
+      <svg
+        aria-hidden="true"
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      >
+        <rect x="8" y="8" width="12" height="12" rx="2" />
+        <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+      </svg>
     </button>
   );
   const leaveButton = (
@@ -692,331 +733,289 @@ export function Online({
       increment: lobby.increment,
     });
   }
-  const newOpponent = lobby.quick && !!game?.result && (
-    <button
-      className="new-opponent"
-      disabled={snapshot.ratingPending}
-      type="button"
-      onClick={() => void findNewOpponent()}
-    >
-      {tr("Đối thủ mới", "New opponent")}
-    </button>
-  );
-  const controls = (
+  const unreadChat = !chatOpen && !muted && visibleChat > 0;
+  const chatButton = (wide: boolean) =>
+    chatAvailable && (
+      <button
+        ref={chatToggle}
+        className="room-chat-toggle"
+        type="button"
+        role={wide ? "tab" : undefined}
+        id={wide ? "game-chat-tab" : undefined}
+        aria-label={
+          unreadChat
+            ? tr("Chat · tin nhắn mới", "Chat · unread messages")
+            : "Chat"
+        }
+        aria-selected={wide ? chatOpen : undefined}
+        aria-expanded={wide ? undefined : chatOpen}
+        aria-controls="room-chat"
+        onClick={() => (chatOpen ? !wide && closeChat() : setChatOpen(true))}
+      >
+        <svg
+          aria-hidden="true"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        >
+          <path d="M4 5h16v11H9l-5 4z" />
+          <path d="M8 10h8" />
+        </svg>
+        {wide && "Chat"}
+        {unreadChat && <span className="chat-dot" aria-hidden="true" />}
+      </button>
+    );
+  const chatContent = chatOpen && chatAvailable && (
     <section
-      className={game?.result && !lobby.closed ? "panel finished" : "panel"}
+      className="room-chat"
+      id="room-chat"
+      ref={chatPanel}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeChat();
+        }
+      }}
+      aria-label={tr("Trò chuyện", "Chat")}
     >
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      {(!game || lobby.closed) && (newOpponent || heading)}
-      {game && !lobby.closed ? (
+      <header>
+        <h3>{tr("Trò chuyện", "Chat")}</h3>
+        <button ref={chatClose} type="button" onClick={closeChat}>
+          {tr("Đóng chat", "Close chat")}
+        </button>
+      </header>
+      <button type="button" onClick={() => setMuted(!muted)}>
+        {muted
+          ? tr("Hiện tin nhắn", "Show messages")
+          : tr("Ẩn tin nhắn", "Hide messages")}
+      </button>
+      {!muted && (
         <>
-          {(connection || status) && (
-            <p role="status">{connection || status}</p>
-          )}
-          <GameStatus view={game} />
-        </>
-      ) : (
-        <p role="status">
-          {connection ||
-            status ||
-            (lobby.closed
-              ? tr("Bàn đã đóng.", "Room closed.")
-              : lobby.guest
-                ? tr("Đang mở ván…", "Starting game…")
-                : lobby.isOwner
-                  ? tr("Đang đợi đối thủ", "Waiting for opponent")
-                  : tr(
-                      "Chưa thể vào ván xếp hạng.",
-                      "Could not start the ranked game.",
-                    ))}
-        </p>
-      )}
-      {premove && game && !game.result ? (
-        <div className="actions">
-          <p>
-            {tr("Nước đi trước:", "Premove:")} {formatSquare(premove.from)} →{" "}
-            {formatSquare(premove.to)}
-          </p>
-          <button onClick={() => setPremove(null)}>
-            {tr("Bỏ nước đi trước", "Cancel premove")}
-          </button>
-        </div>
-      ) : premoving && review === null ? (
-        <p className="hint">
-          {tr(
-            "Chưa tới lượt: chạm hoặc kéo quân để xếp nước đi trước.",
-            "Tap or drag a piece to queue a premove while you wait.",
-          )}
-        </p>
-      ) : null}
-      {(!game || lobby.closed) && (
-        <div className="actions">
-          {openAnalysis && (
-            <button className="analysis-open" onClick={openAnalysis}>
-              {tr("Xem lại", "Review")}
-            </button>
-          )}
-          {copyLink}
-          {leaveButton}
-        </div>
-      )}
-      {game && side && !lobby.closed && (
-        <>
-          {snapshot.rating && (
-            <p>
-              {tr("Elo của bạn", "Your Elo")} {snapshot.rating[side].before} →{" "}
-              {snapshot.rating[side].after}
-            </p>
-          )}
-          {snapshot.ratingBlocked ? (
-            <p role="status">
-              {tr("Kết quả Elo cần đối soát.", "Rating needs review.")}
-            </p>
-          ) : (
-            snapshot.ratingPending && (
-              <p role="status">
-                {tr("Đang cập nhật Elo…", "Updating rating…")}
-              </p>
-            )
-          )}
-          {game.result && (
-            <div className="actions">
-              {openAnalysis && (
-                <button className="analysis-open" onClick={openAnalysis}>
-                  {tr("Xem lại", "Review")}
-                </button>
-              )}
-              <button
-                disabled={!canSend || game.rematch.includes(side)}
-                onClick={() => send({ type: "rematch" })}
-              >
-                {tr("Tái đấu", "Rematch")}
-              </button>
-            </div>
-          )}
-          {offer && (
-            <div className="actions">
-              <p>
-                {colorName(offer.by)} {tr("xin", "requests")}{" "}
-                {offer.kind === "draw"
-                  ? tr("hòa", "a draw")
-                  : tr("hoàn nước", "a takeback")}
-                .
-              </p>
-              {offer.by === side ? (
-                <button
-                  disabled={!canSend}
-                  onClick={() => send({ type: "withdraw", offerId: offer.id })}
-                >
-                  {tr("Rút đề nghị", "Withdraw offer")}
-                </button>
-              ) : (
-                [true, false].map((accept) => (
-                  <button
-                    disabled={!canSend}
-                    key={String(accept)}
-                    onClick={() =>
-                      send({ type: "reply", offerId: offer.id, accept })
-                    }
-                  >
-                    {accept ? tr("Đồng ý", "Accept") : tr("Từ chối", "Decline")}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-          {newOpponent ? (
-            <div className="room-tools">{newOpponent}</div>
-          ) : (
-            <div className="room-tools">
-              {heading}{" "}
-              {game.result ? (
-                leaveButton
-              ) : (
-                <button
-                  className="room-back"
-                  type="button"
-                  onClick={returnToLobby}
-                >
-                  {tr("Về sảnh", "Back to lobby")}
-                </button>
-              )}
-            </div>
-          )}
-          {review !== null && (
-            <button onClick={() => setReview(null)}>
-              {tr("Về thế cuối", "Latest position")}
-            </button>
-          )}
-          <MoveHistory
-            history={game.history}
-            finished={!!game.result}
-            current={current}
-            replay={
-              game.pendingPromotion ? undefined : (index) => goTo(index + 1)
-            }
-            draw={
-              canSend &&
-              !offer &&
-              !game.pendingPromotion &&
-              !lobby.bot &&
-              review === null
-                ? () => send({ type: "offer", kind: "draw" })
-                : undefined
-            }
-            resign={
-              canSend && !game.result && review === null
-                ? () => {
-                    if (
-                      window.confirm(
-                        tr("Bạn muốn đầu hàng?", "Resign this game?"),
-                      )
-                    )
-                      send({ type: "resign" });
-                  }
-                : undefined
-            }
-            undo={
-              canSend &&
-              !game.result &&
-              review === null &&
-              !offer &&
-              !game.pendingPromotion &&
-              !lobby.bot &&
-              game.undoBy === side &&
-              game.mode !== "ranked"
-                ? () => send({ type: "offer", kind: "undo" })
-                : undefined
-            }
-          />
-          {chatAvailable && (
+          <ul ref={chatHistory} className="history" aria-live="polite">
+            {snapshot.chat.map((entry) => (
+              <li key={entry.side + entry.id}>
+                {colorName(entry.side)} · {entry.text}
+              </li>
+            ))}
+          </ul>
+          <form
+            className="actions"
+            onSubmit={(event) => {
+              event.preventDefault();
+              chat(text);
+            }}
+          >
+            <input
+              aria-label={tr("Tin nhắn", "Message")}
+              placeholder={tr("Nhập tin nhắn", "Write a message")}
+              value={text}
+              maxLength={400}
+              onChange={(event) => setText(event.target.value)}
+            />
             <button
-              ref={chatToggle}
-              className="room-chat-toggle"
-              type="button"
-              aria-expanded={chatOpen}
-              aria-controls={chatOpen ? "room-chat" : undefined}
-              onClick={() => (chatOpen ? closeChat() : setChatOpen(true))}
+              disabled={
+                !canSend || !text.trim() || Array.from(text.trim()).length > 200
+              }
             >
-              Chat
-              {!chatOpen && !muted && visibleChat ? ` (${visibleChat})` : ""}
+              {tr("Gửi", "Send")}
             </button>
-          )}
-          {chatOpen && chatAvailable && (
-            <section
-              className="room-chat"
-              id="room-chat"
-              ref={chatPanel}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  closeChat();
-                }
-              }}
-              aria-label={tr("Trò chuyện", "Chat")}
-            >
-              <header>
-                <h3>{tr("Trò chuyện", "Chat")}</h3>
-                <button ref={chatClose} type="button" onClick={closeChat}>
-                  {tr("Đóng chat", "Close chat")}
-                </button>
-              </header>
-              <button type="button" onClick={() => setMuted(!muted)}>
-                {muted
-                  ? tr("Hiện tin nhắn", "Show messages")
-                  : tr("Ẩn tin nhắn", "Hide messages")}
+          </form>
+          <div className="actions chat-emojis">
+            {emojis.map((emoji) => (
+              <button
+                key={emoji}
+                disabled={!canSend}
+                onClick={() => chat(emoji)}
+              >
+                {emoji}
               </button>
-              {!muted && (
-                <>
-                  <ul ref={chatHistory} className="history" aria-live="polite">
-                    {snapshot.chat.map((entry) => (
-                      <li key={entry.side + entry.id}>
-                        {colorName(entry.side)} · {entry.text}
-                      </li>
-                    ))}
-                  </ul>
-                  <form
-                    className="actions"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      chat(text);
-                    }}
-                  >
-                    <input
-                      aria-label={tr("Tin nhắn", "Message")}
-                      placeholder={tr("Nhập tin nhắn", "Write a message")}
-                      value={text}
-                      maxLength={400}
-                      onChange={(event) => setText(event.target.value)}
-                    />
-                    <button
-                      disabled={
-                        !canSend ||
-                        !text.trim() ||
-                        Array.from(text.trim()).length > 200
-                      }
-                    >
-                      {tr("Gửi", "Send")}
-                    </button>
-                  </form>
-                  <div className="actions">
-                    {emojis.map((emoji) => (
-                      <button
-                        key={emoji}
-                        disabled={!canSend}
-                        onClick={() => chat(emoji)}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </section>
-          )}
+            ))}
+          </div>
         </>
       )}
     </section>
   );
+  const controls = (chatTab: ReactNode) =>
+    game &&
+    side && (
+      <section className="game-panel">
+        {chatTab && (
+          <div
+            className="game-tabs"
+            role="tablist"
+            aria-label={tr("Thông tin ván", "Game details")}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+                return;
+              event.preventDefault();
+              const activeTab =
+                event.currentTarget.querySelector<HTMLButtonElement>(
+                  '[aria-selected="false"]',
+                );
+              activeTab?.click();
+              activeTab?.focus();
+            }}
+          >
+            <button
+              id="game-moves-tab"
+              type="button"
+              role="tab"
+              aria-controls="game-moves"
+              aria-selected={!chatOpen}
+              onClick={() => setChatOpen(false)}
+            >
+              {tr("Nước đi", "Moves")}
+            </button>
+            {chatTab}
+          </div>
+        )}
+        {chatContent || (
+          <div
+            id="game-moves"
+            className="record-strip"
+            role={chatTab ? "tabpanel" : undefined}
+            aria-labelledby={chatTab ? "game-moves-tab" : undefined}
+          >
+            <RecordNav
+              current={current}
+              total={total}
+              disabled={!!game.pendingPromotion}
+              goTo={goTo}
+            />
+            <MoveHistory
+              history={game.history}
+              current={current}
+              replay={
+                game.pendingPromotion ? undefined : (index) => goTo(index + 1)
+              }
+            />
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="error game-feedback">
+            {error}
+          </p>
+        )}
+        {(connection || status) && (
+          <p className="game-feedback" role="status">
+            {connection || status}
+          </p>
+        )}
+        {game.result ? (
+          <>
+            {snapshot.ratingBlocked || snapshot.ratingPending ? (
+              <p className="game-feedback" role="status">
+                {snapshot.ratingBlocked
+                  ? tr("Kết quả Elo cần đối soát.", "Rating needs review.")
+                  : tr("Đang cập nhật Elo…", "Updating rating…")}
+              </p>
+            ) : null}
+            <ResultCard
+              view={game}
+              side={side}
+              popup={dismissedResult !== game.gameId}
+              dismiss={() => setDismissedResult(game.gameId)}
+              rating={snapshot.rating?.[side]}
+              analyze={openAnalysis}
+              newOpponent={() => void findNewOpponent()}
+              newOpponentDisabled={snapshot.ratingPending}
+              again={() => void send({ type: "rematch" })}
+              againDisabled={!canSend}
+            />
+          </>
+        ) : (
+          <>
+            <GameStatus view={game} />
+            {premove && (
+              <div className="actions game-feedback">
+                <button onClick={() => setPremove(null)}>
+                  {tr("Bỏ nước đi trước", "Cancel premove")}
+                </button>
+              </div>
+            )}
+            {offer && (
+              <div className="actions game-feedback">
+                <p>
+                  {colorName(offer.by)} {tr("xin", "requests")}{" "}
+                  {offer.kind === "draw"
+                    ? tr("hòa", "a draw")
+                    : tr("hoàn nước", "a takeback")}
+                </p>
+                {offer.by === side ? (
+                  <button
+                    disabled={!canSend}
+                    onClick={() =>
+                      send({ type: "withdraw", offerId: offer.id })
+                    }
+                  >
+                    {tr("Rút đề nghị", "Withdraw offer")}
+                  </button>
+                ) : (
+                  [true, false].map((accept) => (
+                    <button
+                      disabled={!canSend}
+                      key={String(accept)}
+                      onClick={() =>
+                        send({ type: "reply", offerId: offer.id, accept })
+                      }
+                    >
+                      {accept
+                        ? tr("Đồng ý", "Accept")
+                        : tr("Từ chối", "Decline")}
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+            <MoveActions
+              draw={
+                canSend &&
+                !offer &&
+                !game.pendingPromotion &&
+                !lobby.bot &&
+                review === null
+                  ? () => send({ type: "offer", kind: "draw" })
+                  : undefined
+              }
+              resign={
+                canSend && review === null
+                  ? () => send({ type: "resign" })
+                  : undefined
+              }
+              undo={
+                canSend &&
+                review === null &&
+                !offer &&
+                !game.pendingPromotion &&
+                !lobby.bot &&
+                game.undoBy === side &&
+                game.mode !== "ranked"
+                  ? () => send({ type: "offer", kind: "undo" })
+                  : undefined
+              }
+            />
+          </>
+        )}
+      </section>
+    );
   return game && orientation && (!lobby.closed || gameAnalysis) ? (
     <StitchGame
       label={`${lobby.quick ? tr("Ghép nhanh", "Quick match") : `${tr("Bàn", "Room")} ${lobby.code}`} · ${lobby.minutes}+${lobby.increment}`}
       top={label(opposite(orientation))}
       bottom={label(orientation)}
-      controls={
-        <>
-          <RecordNav
-            current={current}
-            total={total}
-            disabled={!!game.pendingPromotion}
-            goTo={goTo}
-            flip={() => setFlipped(!flipped)}
-            sound={sound}
-          >
-            {copyLink}
-          </RecordNav>
-          {controls}
-        </>
-      }
+      controls={controls}
       navigate={navigate}
+      back={gameAnalysis ? analysis.close : returnToLobby}
+      backLabel={gameAnalysis ? tr("Thoát xem lại", "Exit review") : undefined}
+      step={step}
+      headerActions={copyLink}
+      chatToggle={gameAnalysis ? undefined : chatButton}
       board={
         <Board
-          children={
-            <ResultCard
-              view={game}
-              live={review === null && !connection}
-              analyze={openAnalysis}
-              side={side ?? null}
-              rating={side ? snapshot.rating?.[side] : undefined}
-              newOpponent={side ? () => void findNewOpponent() : undefined}
-              newOpponentDisabled={snapshot.ratingPending}
-              again={() => send({ type: "rematch" })}
-            />
-          }
           prepareSound={sound.enable}
           queenImpact={sound.queenImpact}
           key={game.gameId}
@@ -1071,13 +1070,62 @@ export function Online({
           <AnalysisPanel
             analysis={gameAnalysis}
             history={game.history}
-            flip={() => setFlipped(!flipped)}
-            sound={sound}
+            footer={
+              game.result && (
+                <ReviewResult
+                  view={game}
+                  side={side ?? null}
+                  newOpponent={() => {
+                    analysis.close();
+                    void findNewOpponent();
+                  }}
+                  newOpponentDisabled={snapshot.ratingPending}
+                  again={() => {
+                    analysis.close();
+                    void send({ type: "rematch" });
+                  }}
+                  againDisabled={!canSend}
+                />
+              )
+            }
           />
         ),
       })}
     />
   ) : (
-    <div className="studio-room">{controls}</div>
+    <div className="studio-room">
+      <section className="panel">
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        {heading}
+        <p role="status">
+          {connection ||
+            status ||
+            (lobby.closed
+              ? tr("Bàn đã đóng.", "Room closed.")
+              : lobby.guest
+                ? tr("Đang mở ván…", "Starting game…")
+                : tr("Đang đợi đối thủ", "Waiting for opponent"))}
+        </p>
+        <div className="actions">
+          {openAnalysis && (
+            <button onClick={openAnalysis}>{tr("Xem lại", "Review")}</button>
+          )}
+          {lobby.quick && game?.result && (
+            <button
+              disabled={snapshot.ratingPending}
+              onClick={() => void findNewOpponent()}
+            >
+              {tr("Đối thủ mới", "New opponent")}
+            </button>
+          )}
+          {copyLink}
+          {leaveButton}
+        </div>
+      </section>
+    </div>
   );
 }

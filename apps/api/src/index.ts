@@ -174,10 +174,18 @@ async function me(env: Env, actor: Actor, request: Request) {
     `SELECT
        (SELECT COUNT(*) FROM seats JOIN games ON games.id = seats.game_id
         WHERE actor_ref = ? AND ended_at IS NOT NULL) AS history_count,
+       (SELECT COUNT(*) FROM seats JOIN games ON games.id = seats.game_id
+        WHERE actor_ref = ? AND ended_at IS NOT NULL AND games.outcome = seats.side) AS history_wins,
        (SELECT COUNT(*) FROM rating_events WHERE user_id = ?) AS ranked_games_count`,
   )
-    .bind(actor.ref, userId)
-    .first<{ history_count: number; ranked_games_count: number }>();
+    .bind(actor.ref, actor.ref, userId)
+    .first<{
+      history_count: number;
+      history_wins: number;
+      ranked_games_count: number;
+    }>();
+  const gamesCount = counts?.history_count ?? 0;
+  const historyWins = counts?.history_wins ?? 0;
   const owned = await env.DB.prepare(
     "SELECT skin_id FROM unlocks WHERE user_id=?",
   )
@@ -265,7 +273,10 @@ async function me(env: Env, actor: Actor, request: Request) {
     .first();
   return json({
     ...profile,
-    ...counts,
+    history_count: gamesCount,
+    ranked_games_count: counts?.ranked_games_count ?? 0,
+    games_count: gamesCount,
+    wins: historyWins,
     guest: false,
     unlocked: [...unlocked],
     rules: unlockRules,
@@ -486,7 +497,7 @@ export default {
     const game = path.match(/^\/api\/games\/([0-9a-f-]{36})$/);
     if (game && request.method === "GET") {
       const record = await env.DB.prepare(
-        "SELECT mode,ended_at,outcome,reason,ply,rating_status,public_replay,seats.side FROM games JOIN seats ON seats.game_id=games.id WHERE actor_ref=? AND games.id=?",
+        "SELECT mode,ended_at,outcome,reason,ply,rating_status,rules_version,public_replay,seats.side FROM games JOIN seats ON seats.game_id=games.id WHERE actor_ref=? AND games.id=?",
       )
         .bind(actor.ref, game[1])
         .first<{ side: Color; public_replay: string | null }>();

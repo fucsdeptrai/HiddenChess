@@ -32,7 +32,7 @@ pnpm test:load:local
 
 ## Staging Cloudflare
 
-Worker `hidden-chess-staging` phục vụ giao diện, API và WebSocket tại [workers.dev](https://hidden-chess-staging.nbkfucs.workers.dev/). Binding `DB` dùng D1 cùng tên tại APAC. `ROOMS` dùng Durable Objects SQLite. Staging bật online cho khách và tắt chat, xếp hạng, đăng nhập thử. Production chưa cấu hình D1 thật hoặc route. Push lên main kích hoạt GitHub Actions và Workers Builds cho Worker riêng [`maskchess`](https://maskchess.nbkfucs.workers.dev/). Giữ thư mục gốc của repo và lệnh `npx wrangler deploy`. File `wrangler.jsonc` ở gốc tự chạy `pnpm build` trước khi đóng gói. Kiểm tra bằng `npx wrangler deploy --dry-run`. Worker này dùng chung D1 và R2 với staging nhưng có Durable Objects riêng. Hãy dùng cùng một địa chỉ Worker cho hai người chơi. Cấu hình gốc cần được cập nhật cùng apps/api/wrangler.jsonc khi đổi binding. Không tự áp dụng migration D1 trong lúc build.
+Worker `hidden-chess-staging` phục vụ giao diện, API và WebSocket tại [workers.dev](https://hidden-chess-staging.nbkfucs.workers.dev/). Binding `DB` dùng D1 cùng tên tại APAC. `ROOMS` dùng Durable Objects SQLite. Staging bật online cho khách và tắt chat, xếp hạng, đăng nhập thử. Push lên main kích hoạt GitHub Actions và Workers Builds cho Worker production [`maskchess`](https://maskchess.online/). Giữ thư mục gốc của repo và lệnh `npx wrangler deploy`. File `wrangler.jsonc` ở gốc tự chạy `pnpm build` trước khi đóng gói. Kiểm tra bằng `npx wrangler deploy --dry-run`. Worker production dùng chung D1 và R2 với staging nhưng có Durable Objects riêng. Hãy dùng cùng một địa chỉ Worker cho hai người chơi. Cấu hình gốc cần được cập nhật cùng apps/api/wrangler.jsonc khi đổi binding.
 
 Triển khai thủ công từ thư mục gốc với tài khoản Cloudflare đã được cấp quyền. Kiểm tra đúng tài khoản và database trước khi áp dụng migration.
 
@@ -44,6 +44,16 @@ pnpm --filter @hidden-chess/api exec wrangler d1 migrations apply DB --env stagi
 pnpm --filter @hidden-chess/api exec wrangler deploy --env staging
 curl -fsS https://hidden-chess-staging.nbkfucs.workers.dev/api/health
 ```
+
+Với production, liệt kê migration đang chờ trước khi đẩy lên main. Khi đã được duyệt, áp dụng migration tương thích với Worker đang chạy rồi xác nhận danh sách trống. Ví dụ, bản nhiều ván cần `0009_active_games.sql` để ghép trận online.
+
+```sh
+pnpm --filter @hidden-chess/api exec wrangler d1 migrations list DB --config ../../wrangler.jsonc --remote
+pnpm --filter @hidden-chess/api exec wrangler d1 migrations apply DB --config ../../wrangler.jsonc --remote
+pnpm --filter @hidden-chess/api exec wrangler d1 migrations list DB --config ../../wrangler.jsonc --remote
+```
+
+Sau khi phát hành, thử ghép giao hữu và xếp hạng đến khi mở được bàn cờ. `/api/health` chỉ xác nhận Worker trả lời HTTP.
 
 Khi chuyển tài khoản, tạo D1 riêng và cập nhật ID, APP_ORIGIN cùng địa chỉ kiểm tra. Để bật đăng nhập Google và chuẩn bị phát hành, thực hiện các bước sau.
 

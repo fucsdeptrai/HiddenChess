@@ -12,9 +12,6 @@
   animation: queen-strike-land 680ms both;
   animation-delay: var(--queen-strike-offset, 0ms);
 }
-.board:has(.queen-strike) > .hc-result {
-  animation-delay: calc(400ms + var(--queen-strike-offset, 0ms));
-}
 .queen-strike {
   position: absolute;
   z-index: 5;

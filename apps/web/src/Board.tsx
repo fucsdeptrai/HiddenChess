@@ -1,6 +1,7 @@
 import { tr } from "./language";
 import { QueenStrikeEffect } from "./QueenStrikeEffect";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type {
   KeyboardEvent,
   PointerEvent as ReactPointerEvent,
@@ -80,7 +81,6 @@ type Props = {
   live: boolean;
   ply: number;
   preview?: Move;
-  children?: React.ReactNode;
   board: readonly (SeenPiece | null)[];
   moves: readonly Move[];
   premoves?: readonly Move[];
@@ -108,7 +108,6 @@ export function Board({
   gameId,
   live,
   ply,
-  children,
   moves,
   premoves,
   premove,
@@ -510,11 +509,19 @@ export function Board({
       doc.removeEventListener("pointercancel", reset);
     };
   }, []);
+  const [noteTarget, setNoteTarget] = useState<Element | null>(null);
+  useLayoutEffect(() => {
+    setNoteTarget(
+      boardRef.current?.ownerDocument.querySelector(
+        "#game-player .player-detail",
+      ) ?? null,
+    );
+  }, []);
   const note = selectedPiece?.hidden
     ? `${tr("Đang đi như", "Moves as")} ${names[selectedPiece.role]}`
     : premove
       ? `${tr("Nước đi trước:", "Premove:")} ${formatSquare(premove.from)} → ${formatSquare(premove.to)}`
-      : premoving
+      : premoving && !noteTarget
         ? tr(
             "Chưa tới lượt: chạm hoặc kéo quân để xếp nước đi trước",
             "Tap or drag a piece to queue a premove while you wait",
@@ -537,18 +544,17 @@ export function Board({
           setGrab(null);
         }}
       >
-        {children}
         {order.map((square, index) => {
           const piece = board[square];
           const coordinate = formatSquare(square);
           const target = targets.includes(square);
           const active = selected === square;
-          const marked =
-            last?.from === square ||
+          const lastFrom = last?.from === square || last?.rook?.from === square;
+          const lastTo =
             last?.to === square ||
-            last?.rook?.from === square ||
             last?.rook?.to === square ||
             last?.captureSquare === square;
+          const marked = lastFrom || lastTo;
           const queuedFrom = premove?.from === square;
           const queuedTo = premove?.to === square;
           const dark = ((square % 8) + Math.floor(square / 8)) % 2 === 0;
@@ -573,6 +579,8 @@ export function Board({
                 dark ? "dark" : "light",
                 active ? "selected" : "",
                 marked ? "last" : "",
+                lastFrom ? "last-from" : "",
+                lastTo ? "last-to" : "",
                 queuedFrom ? "premove-from" : "",
                 queuedTo ? "premove-to" : "",
                 grab?.from === square ? "dragging" : "",
@@ -704,9 +712,18 @@ export function Board({
             );
           })()}
       </div>
-      <p className="square-note" aria-live="polite">
-        {note}
-      </p>
+      {noteTarget ? (
+        createPortal(
+          <span className="player-note" aria-live="polite">
+            {note}
+          </span>,
+          noteTarget,
+        )
+      ) : (
+        <p className="square-note" aria-live="polite">
+          {note}
+        </p>
+      )}
     </>
   );
 }

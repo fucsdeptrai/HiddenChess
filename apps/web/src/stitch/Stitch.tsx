@@ -1,9 +1,11 @@
 import { tr, language, changeLanguage } from "../language";
 import { LoadingScreen } from "../LoadingScreen";
+import gameCSS from "../game.css?raw";
 import resultCSS from "../result.css?raw";
 import queenStrikeCSS from "../queen-strike.css?raw";
 import { ratingMode, timePresets, type TimeControl } from "@hidden-chess/match";
 import { profileRating, ratingNames } from "../ratings";
+import { ratingIcons } from "../ratingIcons";
 import { Navigation } from "../Navigation";
 import navigationCSS from "../navigation.css?raw";
 import { Avatar } from "../Avatar";
@@ -37,11 +39,14 @@ const templateText = {
   "Xếp hạng": "Ranked",
   "Thời gian": "Time control",
   "Tạo bàn": "Create room",
+  "Ghép trận nhanh": "Quick match",
+  "1+2 = 1 phút, cộng 2 giây mỗi nước": "1+2 = 1 min plus 2 sec per move",
   "Tham gia bàn có sẵn": "Join a room",
   "Mã gồm 6 ký tự": "6-character code",
   "Nhập mã bàn": "Room code",
   "Vào bàn": "Join room",
   "Đấu với máy": "Play a bot",
+  "Luyện tập với bot": "Practice against a bot",
   "Chơi chung máy": "Pass and play",
   "Đấu trực tiếp trên một màn hình": "Two players on one device",
   "Đổi ảnh đại diện": "Change avatar",
@@ -54,8 +59,14 @@ const templateText = {
   "Đóng xem trước": "Close preview",
   "Chưa mở khóa": "Locked",
   "Đã mở khóa": "Unlocked",
+  "Chơi thêm ván xếp hạng để mở khóa bộ quân mới.":
+    "Play more ranked games to unlock new piece sets.",
+  "đã mở": "unlocked",
+  "Trang bị lại Joker mặc định": "Equip the default Joker set",
+  "Đặt lại mặc định": "Reset to default",
   "Đang dùng": "Equipped",
   "Trang bị": "Equip",
+  "Dùng bộ này": "Use this set",
   "Xem trước trên bàn cờ 4×4": "4×4 board preview",
   "Chỉ thay đổi hình dáng quân úp":
     "Only changes the appearance of hidden pieces",
@@ -79,7 +90,7 @@ const templateText = {
 };
 
 const liveCSS = `
-[data-invitation]:not([hidden]) ~ [data-component-id="button-primary"],[data-invitation]:not([hidden]) ~ [data-quick-match]{display:none}
+[data-invitation]:not([hidden]) ~ [data-quick-match],[data-invitation]:not([hidden]) ~ [data-create-room]{display:none}
 body:has([data-invitation]:not([hidden])) [inert]{opacity:.48}
 .hc-invite{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#2d2439;border:1px solid #a97bdd;border-radius:12px;padding:10px 14px}
 .hc-invite strong{display:block;font:700 23px monospace;letter-spacing:.12em;user-select:all;color:#fff}
@@ -111,168 +122,38 @@ body:has([data-invitation]:not([hidden])) [inert]{opacity:.48}
 .google-login{min-height:44px;padding:0 16px;background:#f4effa;color:#241d2c;border-radius:24px;font:600 14px system-ui;cursor:pointer}
 .google-login:hover{background:#e7d4ff}
 .google-login:disabled{opacity:.7}
-.hc-language{display:flex;align-items:center;gap:6px;margin-left:auto;min-height:44px;color:#e3d3f8}
-.hc-language select{font:600 13px system-ui;color:inherit;background:#292631;border:1px solid #51465e;border-radius:8px;padding:0 8px;min-height:44px;cursor:pointer}
-header:has(.hc-language){flex-wrap:wrap;gap:8px}
-@media(max-width:600px) and (max-height:860px){[data-component-id="card-action"] .order-1:has(img){display:none}}
-@media(max-width:600px){header:has(.hc-language) h1{flex-basis:100%}header:has(.google-login) h1{flex-basis:auto;order:-2}header:has(.google-login) .hc-language{order:-1}header:has(.hc-language) a{padding:0;min-height:44px}.hc-language select{appearance:none;text-align:center}}
+.hc-language-slot{padding-top:12px;border-top:1px solid #34363e}
+.hc-language{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;color:#e6e7ef}
+.hc-language-label{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
+.hc-language select{font:600 13px system-ui;color:#f3f3f8;background:#23242b;border:1px solid #4e5261;border-radius:8px;padding:0 10px;min-height:44px;cursor:pointer}
+.hc-language select:focus-visible{outline:2px solid #cfabff;outline-offset:2px}
+.hc-config-summary{margin:0;padding:0 4px;border:0;background:transparent;color:#c2c4cf;font-size:12px;line-height:16px;font-weight:400;text-align:center;font-variant-numeric:tabular-nums}
+@media(min-width:1024px) and (pointer:fine){[data-component-id="card-action"]{padding-top:16px;padding-bottom:16px}.hc-play-controls,.hc-control-group{gap:6px}.hc-room-join{padding-top:16px}}
+.hc-time-hint{margin:8px 0;font-size:12px;line-height:16px;color:#d5d6e0}
+.hc-profile-stats{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+.hc-profile-meta{font-size:14px;line-height:20px;font-weight:600;color:#f0f0f6;font-variant-numeric:tabular-nums}
+.hc-profile-games{font-size:13px;line-height:18px;color:#d5d6e0}
+[data-mode-btn]{background:transparent;border-color:transparent;color:#d5d6e0;box-shadow:none}
+[data-mode-btn][aria-checked=true]{background:#352941;border-color:transparent;color:#f5eaff}
+[data-mode-btn][aria-checked=false]:hover{background:#ffffff0a;color:#f0f0f6}
+[data-mode-btn][aria-checked=true] .material-symbols-outlined{color:#c997ff}
+[data-mode-btn][aria-checked=false] .material-symbols-outlined{color:#c2c4d0}
+.text-on-surface-variant{color:#d5d6e0}
+[data-component-id="card-action"] input::placeholder{color:#c9cad5;opacity:1}
+@media(max-width:600px){body:has([data-config-summary]) header:has(.google-login){flex-wrap:wrap;gap:8px}body:has([data-config-summary]) header:has(.google-login) h1{flex-basis:auto;order:-2}body:has([data-config-summary]) header a{padding:0;min-height:44px}}
 
-${resultCSS}
-${queenStrikeCSS}
-@media(max-width:767px){[data-component-id="card-action"] img{height:48px}}
 .hc-time-title{grid-column:1/-1;display:flex;align-items:center;gap:5px;font-size:13px;line-height:18px;font-weight:700;color:#f3f3f6}
 .hc-time-title:not(:first-child){margin-top:5px}
 [data-time-btn]{min-height:44px;border-radius:6px;border:1px solid #494950;background:linear-gradient(#3b3c42,#303136);box-shadow:0 2px 3px #0003;color:#fafafc;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
-@media(min-width:1024px) and (pointer:fine){[data-time-btn]{min-height:36px}}
+@media(min-width:1024px) and (pointer:fine){[data-time-btn]{min-height:32px}}
 [data-time-btn]:hover{border-color:#c997ff}
-[data-time-btn][aria-checked=true]{border-color:#a8d86a;box-shadow:0 0 0 1px #a8d86a}
+[data-time-btn][aria-checked=true]{border-color:#c997ff;background:rgba(201,151,255,.18);color:#f5eaff;box-shadow:0 0 0 1px #c997ff}
 [data-time-btn]:focus-visible{outline:2px solid white;outline-offset:2px}
 
 .hc-avatar{display:grid;place-items:center;overflow:hidden;font-size:36px}
 .hc-avatar img{width:100%;height:100%;object-fit:cover}
 body:not([data-hc-ready]){visibility:hidden}
-html[data-game-screen]{overscroll-behavior:none}
-.game-shell{min-height:100dvh}
-.game-workspace{--board-size:min(704px,calc(100dvh - 32px),calc(100vw - 488px))}
 @media(min-width:1024px){#desktop-preview-panel{display:flex!important}}
-.hc-live .board{position:relative;display:grid;grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));aspect-ratio:1;width:100%;overflow:hidden;touch-action:none;border-radius:8px}
-.hc-live .square{position:relative;display:grid;place-items:center;padding:0;border:0;min-height:0;color:#172438}
-.hc-live .square.light{background:#f2edde}.hc-live .square.dark{background:#7892b2}
-.hc-live .square img{width:88%;height:88%;pointer-events:none}
-.hc-live .square.last{box-shadow:inset 0 0 0 100px #f5d55d82}.hc-live .square.selected,.hc-live .square:focus-visible{outline:3px solid #582481;outline-offset:-3px}.hc-live .square.in-check{box-shadow:inset 0 0 0 4px #ac243c}
-.hc-live .square.premove-from{outline:3px dashed #c997ff;outline-offset:-3px}.hc-live .square.premove-to{outline:4px solid #c997ff;outline-offset:-4px}.hc-live .square.dragging{outline:3px solid #f5d55d;outline-offset:-3px;box-shadow:inset 0 0 22px #ffdf70b3}
-.hc-live .promotion-menu{position:absolute;z-index:30;width:12.5%;height:50%;display:grid;grid-template-rows:repeat(4,minmax(0,1fr));background:#f2edde;border-radius:5px;overflow:hidden;box-shadow:0 4px 15px #0009}
-.hc-live .board .promotion-menu button{display:grid;place-items:center;min-height:0;padding:0;border:0;border-radius:0;background:transparent}
-.hc-live .board .promotion-menu button:is(:hover,:focus-visible){background:#ddcd9e;outline:2px solid #582481;outline-offset:-2px}
-.hc-live .promotion-menu img{width:94%;height:94%;min-height:0;object-fit:contain;pointer-events:none}
-.hc-live .drag-piece{position:fixed;transform:translate(-50%,-50%);pointer-events:none;z-index:60;filter:drop-shadow(0 6px 12px #0009)}
-.hc-live .hint{color:#656878;font-size:13px}
-.hc-live .file,.hc-live .rank{position:absolute;font-size:11px;font-weight:700;pointer-events:none}.hc-live .rank{top:2px;left:3px}.hc-live .file{bottom:2px;right:3px}
-.hc-live .target,.hc-live .capture{position:absolute;border-radius:50%;background:#23294175;width:24%;aspect-ratio:1;pointer-events:none}.hc-live .capture{width:88%;background:none;border:3px solid #3d235b}
-.hc-live .square-note{min-height:20px;font-size:13px;color:#c2c4cd}
-.hc-live .player,.hc-live .setup label,.hc-live .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.hc-live .player,.hc-live .setup label{justify-content:space-between;min-height:50px}
-.hc-live .player span,.hc-live .promotion button{display:inline-flex;align-items:center;gap:8px}
-.hc-live .clock{display:inline-block;min-width:120px;padding:4px 12px;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center;border-radius:6px;background:#25262c}.hc-live .clock.active{background:#c997ff;color:#19121f}
-.hc-live :is(button:not(.square),select,input){border:1px solid #46464b;background:#2d2e35;color:#fafafc;border-radius:6px;min-height:44px;padding:7px 10px;max-width:100%}
-.hc-live button.primary{background:#c997ff;color:#19121f;font-weight:700}.hc-live button:disabled{opacity:.45}
-aside.hc-live{gap:0;align-self:center;color:#505054;background:white;border-radius:9px;box-shadow:0 2px 9px #0003;font-size:16px}
-.hc-live .panel{display:flex;flex-direction:column;text-align:center}
-.hc-live .panel p{margin:5px;font-size:14px}
-.hc-live .panel .actions{justify-content:center;padding:6px}
-.hc-live .panel button,.hc-live .record-nav button{background:#f5f5f5;color:#505054;border:none}
-.hc-live .record-nav{display:grid;grid-template-columns:repeat(5,1fr);background:#f6f6f6;border-block:1px solid #ddd}
-.hc-live .record-nav button{border-radius:0;line-height:1}
-.hc-live .record-nav > button{display:grid;place-items:center}
-.record-nav details{position:relative}
-.record-nav summary{display:grid;place-items:center;height:44px;cursor:pointer}
-.record-nav summary::-webkit-details-marker{display:none}
-.record-nav .actions{position:absolute;right:4px;top:100%;width:150px;z-index:5;background:white;box-shadow:0 3px 14px #0003;padding:6px;border-radius:8px}
-.record-nav .actions button{width:100%;font:inherit}
-.record-nav .record-nav-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}
-.record-nav .record-nav-tools button{display:grid;place-items:center;padding:6px}
-.record-nav .record-nav-tools svg{display:block;width:20px;height:20px}
-@media(max-width:1023px){.record-nav .actions{top:auto;bottom:100%}}
-.hc-live .history{margin:0;padding:0;max-height:180px;overflow:auto;list-style:none}
-.hc-live .move-row{display:grid;grid-template-columns:16% repeat(2,minmax(0,1fr));align-items:center;font-variant-numeric:tabular-nums}
-.hc-live .move-number{background:#f7f7f7;line-height:36px}
-.hc-live .history .move-entry{display:flex;align-items:center;gap:2px;padding:4px 10px;min-height:36px;border-radius:0;background:white;white-space:nowrap}
-.hc-live .move-symbol{font:19px "DejaVu Sans","Segoe UI Symbol",serif}
-.hc-live .history [aria-current]{background:#d3e6fa;color:#202329;font-weight:700}
-.hc-live .panel .move-empty{padding:30px 0;color:#777}
-.hc-live .move-actions{display:flex;justify-content:center;border-top:1px solid #eee}
-.hc-live .move-actions button{display:grid;place-items:center;width:19%;background:white;font-size:30px;line-height:1}
-.hc-live .move-actions svg{width:23px;height:23px}
-aside.hc-live button:not(:disabled):hover,.record-nav summary:hover{background:#e5ecf3}
-.hc-live .finished .move-record{order:-1;border-bottom:1px solid #ddd}
-.hc-live .finished .history{max-height:72px}
-.hc-live .finished strong{display:block;font-size:20px;margin:8px}
-.hc-live .finished .actions button{flex:1;min-height:54px}
-.hc-live .finished .actions button:last-child{flex-basis:100%;background:white}
-.hc-live .finished .actions .analysis-open{flex-basis:100%;background:#ede0fc;color:#492271;font-weight:700}
-.hc-live .analysis-panel{border-block:1px solid #e6d9f5;text-align:left}
-.hc-live .analysis-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;background:#f5effc;color:#492271}
-.hc-live .analysis-panel h2{font-size:16px;font-weight:700}
-.hc-live .analysis-panel header button{background:transparent}
-.hc-live .analysis-panel :is(button,summary,h2):focus-visible{outline:2px solid #582481;outline-offset:-2px}
-.hc-live .analysis-panel .history{max-height:clamp(180px,36vh,360px)}
-.hc-live .analysis-panel .move-number{text-align:center}
-.hc-live .analysis-panel footer{border-top:1px solid #e6d9f5;padding:6px 12px 10px}
-.hc-live .analysis-panel footer p{margin:5px 0}
-.hc-live .analysis-panel footer [role=status]{font-weight:700}
-.hc-live .analysis-panel footer button{color:#492271;background:#f5effc}
-.hc-live .room-tools{order:1;display:flex;align-items:center;gap:4px;padding:0 8px;border-top:1px solid #eee;font-size:14px}
-.hc-live .room-tools h2{flex:1;text-align:left;font-weight:500;margin:0 4px;overflow-wrap:anywhere}
-.hc-live .room-tools button{background:white;padding:6px}
-.hc-live .room-tools .new-opponent{width:100%;min-height:44px;font-weight:700}
-.hc-live .room-chat-toggle{min-height:44px;border-top:1px solid #ddd;font-weight:700;color:#492271}
-.hc-live .room-chat{padding:8px;border-top:1px solid #ddd;overflow-wrap:anywhere;text-align:left}
-.hc-live .room-chat header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.hc-live .room-chat header h3{font-weight:700;margin:0}
-@media(max-width:1023px){
-.hc-live .room-chat{position:fixed;z-index:80;inset:auto 0 var(--chat-keyboard,0px);max-height:min(60dvh,calc(100dvh - var(--chat-keyboard,0px)));overflow:auto;overscroll-behavior:contain;box-shadow:0 -6px 24px #0004;border-radius:16px 16px 0 0;background:white;padding:8px 12px max(8px,env(safe-area-inset-bottom))}
-.hc-live .room-chat input{font-size:16px}
-}
-.hc-live .room-chat input{min-width:0;flex:1;background:#fff;color:#22232b;border-color:#aaa7b1}
-.hc-live .room-chat .history{text-align:left;padding:0 8px;max-height:120px}
-.hc-live .room-chat .actions{gap:2px;padding:2px}
-.hc-live .room-chat .actions button{min-height:44px;padding:5px}
-.hc-live .player-identity{flex:1;min-width:0}
-.hc-live .player .player-avatar{display:inline-grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:50%;background:#e9e1f4;overflow:hidden}
-.hc-live .player-avatar img{width:100%;height:100%;object-fit:cover}
-.hc-live .player-rating{flex-shrink:0;margin-inline-start:auto;font-variant-numeric:tabular-nums;font-weight:700}
-.hc-live .player-turn{font-size:11px}
-.hc-live .player-name{display:grid;min-width:0}
-.hc-live .player strong{overflow-wrap:anywhere}
-.hc-live .player .captured-pieces{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
-.hc-live .captured-pieces [role="img"]{position:relative}
-.hc-live .captured-pieces img{display:block;width:24px;height:24px}
-.hc-live .captured-pieces small{position:absolute;inset:auto -2px -1px auto;font-size:10px;line-height:1;font-weight:700;color:#fff;text-shadow:0 1px 2px #14151a,0 0 3px #14151a;font-variant-numeric:tabular-nums}
-.hc-live .error{color:#b12232}
-@media(max-width:1023px){
-.hc-live .player,.hc-live .player>.actions{flex-wrap:nowrap}
-.hc-live .player>.actions{flex-shrink:0}
-.hc-live .player strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hc-live .player-turn{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.hc-live .player .clock{min-width:76px;padding-inline:5px;font-size:22px}
-.hc-live .player button{font-size:0;padding:0;width:44px}
-.hc-live .player button:after{content:"+";font-size:24px}
-}
-@media(min-width:1024px){
-html[data-game-screen],html[data-game-screen] body{height:100%;overflow:hidden}
-.game-shell,#game-main{height:100dvh}
-#game-main .game-workspace{
-  --capture-rail:60px;
-  --capture-piece:clamp(24px,calc(var(--board-size) / 14),42px);
-  --board-size:min(704px,calc(100dvh - 32px),calc(100vw - 488px - var(--capture-rail)));
-  position:relative;width:max-content;max-width:100%;padding-inline-start:var(--capture-rail);
-}
-aside.hc-live .player .captured-pieces{
-  position:absolute;inset-inline-start:0;width:52px;max-height:calc(var(--board-size) / 2 - 4px);
-  flex-direction:column;flex-wrap:nowrap;gap:4px;padding:5px 0;overflow:auto;
-  background:#222328;border-radius:6px;
-}
-aside.hc-live .player:first-child .captured-pieces{top:calc(50% - var(--board-size) / 2)}
-aside.hc-live .player:last-child .captured-pieces{bottom:calc(50% - var(--board-size) / 2)}
-aside.hc-live .captured-pieces img{width:var(--capture-piece);height:var(--capture-piece)}
-aside.hc-live .captured-pieces small{font-size:12px}
-.hc-seat{display:none}
-aside.hc-live{background:transparent;box-shadow:none;max-height:calc(100dvh - 32px)}
-aside.hc-live>:is(.player,.record-nav){flex-shrink:0}
-aside.hc-live>.panel{min-height:0;overflow-y:auto;overscroll-behavior:contain}
-.hc-live .room-back{display:none}
-aside.hc-live>:is(.player,.panel,.error){background:white}
-aside.hc-live .player{align-items:stretch;flex-direction:column;gap:0;background:transparent}
-aside.hc-live .player:first-child{flex-direction:column-reverse}
-aside.hc-live .player>span{background:white linear-gradient(#66a234,#66a234) left bottom no-repeat;padding:9px 12px;border-radius:0 0 8px 8px}
-aside.hc-live .player:first-child>span{background-position:left top;border-radius:8px 8px 0 0}
-aside.hc-live .player>.actions{color:white;font-size:12px;gap:5px}
-aside.hc-live .clock{order:-1;font-size:36px;line-height:1.3;letter-spacing:2px;background:white;color:#505054;font-weight:500;border-radius:0 0 7px 7px}
-aside.hc-live .player:first-child .clock{border-radius:7px 7px 0 0}
-aside.hc-live .clock.active{background:#d2e6c4;color:#121912}
-aside.hc-live .player button{font-size:0;padding:0;width:44px;margin-left:auto;order:2}
-aside.hc-live .player button:after{content:"+";font-size:24px}
-}
 `;
 
 const documents = {
@@ -281,33 +162,23 @@ const documents = {
   collection: () => import("./templates/collection.html?raw"),
 };
 function timeButtons() {
-  const rocket =
-    "M9 15 5 14l-3 1 4-6 4-1Q15 2 22 2q0 7-6 12l-1 4-6 4 1-4Zm-3 2-3 4 4-2M16 7a1 1 0 1 0 0 2 1 1 0 1 0 0-2";
-  const bolt = "M14 2 4 14h7l-1 8 10-13h-7Z";
-  const timer =
-    "M9 2h6m-3 0v3m6 2 2-2m-8 4v5l3 2m5-2a8 8 0 1 1-16 0 8 8 0 1 1 16 0Z";
   return timePresets
     .map(({ minutes, increment }, index) => {
       const category = ratingMode(minutes);
       const name = ratingNames[category];
-      const [icon, color] = {
-        bullet: [rocket, "#ffbd45"],
-        blitz: [bolt, "#f5d55d"],
-        rapid: [timer, "#a8d86a"],
-      }[category];
+      const { path: icon, color } = ratingIcons[category];
       const title =
         index % 3 === 0
           ? `<strong class="hc-time-title"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${icon}"/></svg>${name}</strong>`
           : "";
-      const label = increment
-        ? `${minutes} + ${increment}`
-        : `${minutes} ${tr("phút", "min")}`;
+      const label = `${minutes}+${increment}`;
       return `${title}<button type="button" role="radio" data-time-btn="${index}" aria-checked="${minutes === 5 && increment === 0}" aria-label="${label}, ${name}" title="${name} · ${minutes} ${tr("phút", "min")} + ${increment} ${tr("giây mỗi nước", "sec per move")}">${label}</button>`;
     })
     .join("");
 }
 
 function prepare(kind: keyof typeof documents, source: string) {
+  const matchCSS = kind === "game" ? gameCSS + resultCSS + queenStrikeCSS : "";
   let html = source
     .replaceAll("<img ", '<img loading="lazy" ')
     .replaceAll('href="../game/Game.html"', 'href="#stitch-game"')
@@ -324,7 +195,7 @@ function prepare(kind: keyof typeof documents, source: string) {
     )
     .replace(
       "</head>",
-      `<style>${framework}\n${liveCSS}\n${navigationCSS}</style></head>`,
+      `<style>${framework}\n${liveCSS}\n${navigationCSS}\n${matchCSS}</style></head>`,
     )
     .replace(
       "</body>",
@@ -344,23 +215,7 @@ function prepare(kind: keyof typeof documents, source: string) {
       /(<!-- Player Profile Card -->[^]*?)<img[^>]*>/,
       '$1<a href="#ho-so" class="hc-avatar w-16 h-16 rounded-full border-2 border-primary shrink-0" aria-label="Đổi ảnh đại diện" title="Đổi ảnh đại diện"></a>',
     );
-    html = html.replace(
-      /(<!-- Large Flat Chess Illustration[^]*?<img[^>]*?src=")[^"]+/,
-      "$1/pieces/w-A.svg",
-    );
   }
-  if (kind === "game")
-    html = html
-      .replace(
-        /<aside id="game-sidebar"[^]*?<\/aside>/,
-        '<aside class="hidden md:flex fixed top-0 left-0 w-[72px]"><a href="#stitch-home" aria-label="Quay lại sảnh" style="display:grid;justify-items:center;padding:16px 12px;color:#efdbff"><span aria-hidden="true" style="font-size:24px">←</span>Sảnh</a></aside>',
-      )
-      .replace(/<button type="button" aria-label="Cài đặt"[^]*?<\/button>/, "")
-      .replace(/<img\b[^>]*>/g, "")
-      .replace(
-        /<script>\s*\(function \(\) \{\s*var boardEl[\s\S]*?<\/script>/,
-        "",
-      );
   if (kind === "collection") {
     html = html.replace(
       /function drawSkinSvg[\s\S]*?(?=function renderGallery)/,
@@ -370,7 +225,7 @@ function prepare(kind: keyof typeof documents, source: string) {
       }
       function drawSkinSvg(id, isWhite, sizeClass) {
         var index = skins.findIndex(function (skin) { return skin.id === id; });
-        return pieceImage('ABCDEF'[index], isWhite, sizeClass || 'w-16 h-16');
+        return pieceImage('ABCDEF'[index], isWhite, sizeClass || 'hc-piece');
       }
       function drawRegularPieceSvg(type, isWhite, sizeClass) {
         return pieceImage(type === 'king' ? 'K' : 'P', isWhite, sizeClass);
@@ -390,16 +245,15 @@ function prepare(kind: keyof typeof documents, source: string) {
           var target = targets[index];
           skin.unlocked = index === 0 || (profile.unlocked || []).includes(ids[index]);
           skin.equipped = (profile.skin_id || 'A') === ids[index];
+          var remaining = Math.max(0, target - games);
           skin.progressPct = skin.unlocked ? 100 : Math.min(100,100*games/target);
           skin.progressText = skin.unlocked ? '' : games + ' / ' + target + ' ${tr("ván", "games")}';
+          skin.remainingText = skin.unlocked ? '' : '${tr("Còn {n} ván", "{n} games left")}'.replace('{n}', remaining).replace('1 games left', '1 game left');
           skin.stat = '${tr("Ván xếp hạng", "Ranked games")}';
           skin.requirement = skin.unlocked ? '${tr("Đã mở khóa", "Unlocked")}' : '${tr("Hoàn tất", "Complete")} ' + target + ' ${tr("ván xếp hạng", "ranked games")}';
         });
         var count = skins.filter(function (skin) { return skin.unlocked; }).length;
-        var heading = document.querySelector('main header');
-        heading.querySelector('h1 + span').textContent = count + ' / 6';
-        heading.querySelector('[style*="width:"]').style.width = (count/6*100) + '%';
-        heading.querySelector('div.w-full > span').textContent = Math.round(count/6*100) + '%';
+        document.querySelector('[data-collection-count]').textContent = count + '/6 ${tr("đã mở", "unlocked")}';
         renderGallery();
         renderPreview();
       });`,
@@ -545,13 +399,22 @@ export function StitchHome({
     const name = profileCard?.querySelector("h2");
     if (name) name.textContent = profile?.display_name ?? tr("Khách", "Guest");
     const stats = profileCard?.querySelector("h2 + div");
+    const owner = profileCard?.ownerDocument;
     function showRating() {
-      if (!stats) return;
+      if (!stats || !owner) return;
       const category = ratingMode(pickedTime()?.minutes ?? 5);
-      stats.textContent =
-        profile && !profile.guest
-          ? `${ratingNames[category]} · Elo ${profileRating(profile, category).score} · ${profile.history_count ?? 0} ${tr("ván", "games")}`
-          : tr("Chơi với tư cách khách", "Playing as guest");
+      if (profile && !profile.guest) {
+        const meta = owner.createElement("span");
+        meta.className = "hc-profile-meta";
+        meta.textContent = `${ratingNames[category]} · Elo ${profileRating(profile, category).score}`;
+        const games = owner.createElement("span");
+        games.className = "hc-profile-games";
+        const count = profile.history_count ?? 0;
+        games.textContent = tr(`${count} ván đã chơi`, `${count} games played`);
+        stats.replaceChildren(meta, games);
+        return;
+      }
+      stats.textContent = tr("Chơi với tư cách khách", "Playing as guest");
     }
     showRating();
     const modes = doc.querySelectorAll(
@@ -559,36 +422,38 @@ export function StitchHome({
     );
     modes[0]
       ?.querySelector('[data-design-text-token="body-md"]')
-      ?.replaceChildren(
-        tr("Luyện tập với bot một cấp", "Practice against a bot"),
-      );
+      ?.replaceChildren(tr("Luyện tập với bot", "Practice against a bot"));
     const code = doc.querySelector<HTMLInputElement>("#room-code-input");
-    const create = doc.querySelector('[data-component-id="button-primary"]');
-    if (create && !doc.querySelector("[data-quick-match]")) {
-      const quick = doc.createElement("button");
-      quick.type = "button";
-      quick.setAttribute("data-quick-match", "");
-      quick.className =
-        "min-h-[48px] w-full rounded border border-primary text-primary font-semibold";
-      quick.textContent = tr("Ghép trận nhanh", "Quick match");
-      create.after(quick);
-    }
+    const summary = doc.querySelector("[data-config-summary]");
     function pickedTime() {
       const selected = doc?.querySelector(
         '[data-time-btn][aria-checked="true"]',
       );
       return timePresets[Number(selected?.getAttribute("data-time-btn"))];
     }
-    function intent(kind: RoomIntent["kind"]) {
-      const mode =
+    function pickedMode() {
+      const ranked =
         doc
           ?.querySelector('[data-mode-btn="xep-hang"]')
-          ?.getAttribute("aria-checked") === "true"
-          ? "ranked"
-          : "friendly";
+          ?.getAttribute("aria-checked") === "true";
+      return ranked ? ("ranked" as const) : ("friendly" as const);
+    }
+    function showSummary() {
+      const preset = pickedTime();
+      if (!summary || !preset) return;
+      const category = ratingMode(preset.minutes);
+      const modeLabel =
+        pickedMode() === "ranked"
+          ? tr("Xếp hạng", "Ranked")
+          : tr("Giao hữu", "Casual");
+      const timeLabel = `${ratingNames[category]} ${preset.minutes}+${preset.increment}`;
+      summary.textContent = `${modeLabel} · ${timeLabel} · ${tr("~5 giây tìm trận", "~5s queue")}`;
+    }
+    showSummary();
+    function intent(kind: RoomIntent["kind"]) {
       room({
         kind,
-        mode,
+        mode: pickedMode(),
         ...pickedTime(),
         code: code?.value ?? "",
       });
@@ -596,9 +461,12 @@ export function StitchHome({
     function click(event: MouseEvent) {
       if (destinations(event, navigate)) return;
       const target = (event.target as Element).closest("a,button");
-      if (target?.matches("[data-time-btn]")) showRating();
+      if (target?.matches("[data-time-btn]")) {
+        showRating();
+        showSummary();
+      } else if (target?.matches("[data-mode-btn]")) showSummary();
       else if (target?.matches("[data-quick-match]")) intent("quick");
-      else if (target?.matches('[data-component-id="button-primary"]')) {
+      else if (target?.matches("[data-create-room]")) {
         event.preventDefault();
         intent("create");
       } else if (target?.matches('[data-component-id="button-secondary"]')) {
@@ -640,6 +508,7 @@ export function StitchHome({
   }, [doc, slot, waiting]);
   const avatar = doc?.querySelector(".hc-avatar");
   const onlineResume = doc?.querySelector("[data-online-resume]");
+  const languageSlot = doc?.querySelector("[data-language-slot]");
   const header = doc?.querySelector("main h1")?.parentElement;
   return (
     <>
@@ -796,22 +665,25 @@ export function StitchHome({
         options?.google &&
         (!profile || profile.guest) &&
         createPortal(<GoogleLogin returnTo="/" />, header)}
-      {header &&
+      {languageSlot &&
         createPortal(
           <label className="hc-language">
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              fill="none"
-              strokeWidth="1.6"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <ellipse cx="12" cy="12" rx="4" ry="10" />
-              <path d="M2 12h20" />
-            </svg>
+            <span className="hc-language-label">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                fill="none"
+                strokeWidth="1.6"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <ellipse cx="12" cy="12" rx="4" ry="10" />
+                <path d="M2 12h20" />
+              </svg>
+              {tr("Ngôn ngữ", "Language")}
+            </span>
             <select
               aria-label={tr("Ngôn ngữ", "Language")}
               value={language}
@@ -827,7 +699,7 @@ export function StitchHome({
               </option>
             </select>
           </label>,
-          header,
+          languageSlot,
         )}
       {avatar &&
         createPortal(
@@ -883,38 +755,76 @@ export function StitchCollection({
 
 export function StitchGame({
   navigate,
+  back,
+  backLabel,
+  step,
   top,
   board,
   bottom,
   controls,
+  headerActions,
+  chatToggle,
   label = tr("Chơi cờ", "Play chess"),
 }: {
   navigate: (page: Destination) => void;
+  back?: () => void;
+  backLabel?: string;
+  step?: (delta: -1 | 1) => void;
   top?: ReactNode;
   board?: ReactNode;
   bottom?: ReactNode;
-  controls: ReactNode;
+  controls: ReactNode | ((chatTab: ReactNode) => ReactNode);
+  headerActions?: ReactNode;
+  chatToggle?: (wide: boolean) => ReactNode;
   label?: string;
 }) {
-  const [slots, setSlots] = useState<{
-    top: Element;
-    board: Element;
-    bottom: Element;
-    controls: Element;
-  } | null>(null);
   const [doc, setDoc] = useState<Document | null>(null);
+  const [wide, setWide] = useState(false);
+  const stepRef = useRef(step);
+  useLayoutEffect(() => {
+    stepRef.current = step;
+  }, [step]);
   useLayoutEffect(() => {
     if (!doc) return;
     const click = (event: MouseEvent) => {
-      destinations(event, navigate);
+      if (back && (event.target as Element).closest('a[href="#stitch-home"]')) {
+        event.preventDefault();
+        back();
+      } else destinations(event, navigate);
     };
-    const meta = doc.querySelector("body > div > header > div");
-    if (meta) meta.textContent = label;
     doc.addEventListener("click", click);
     doc.body.setAttribute("data-hc-ready", "");
     return () => doc.removeEventListener("click", click);
-  }, [doc, navigate, label]);
-  const [wide, setWide] = useState(false);
+  }, [doc, navigate, back]);
+  useLayoutEffect(() => {
+    const link = doc?.querySelector<HTMLAnchorElement>(".game-header > a");
+    if (!link || !back) return;
+    const original = link.dataset.hcLabel ?? link.getAttribute("aria-label");
+    if (original) link.dataset.hcLabel = original;
+    const text = backLabel ?? original ?? tr("Quay lại", "Back");
+    link.setAttribute("aria-label", text);
+    link.title = text;
+  }, [doc, back, backLabel]);
+  useLayoutEffect(() => {
+    if (!doc) return;
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+        return;
+      const target = event.target as Element | null;
+      if (
+        target?.closest?.("input, textarea, select, [contenteditable='true']")
+      )
+        return;
+      if (event.defaultPrevented || doc.querySelector("dialog[open]")) return;
+      const handler = stepRef.current;
+      if (!handler) return;
+      event.preventDefault();
+      handler(event.key === "ArrowLeft" ? -1 : 1);
+    };
+    doc.addEventListener("keydown", keydown);
+    return () => doc.removeEventListener("keydown", keydown);
+  }, [doc]);
   useLayoutEffect(() => {
     const media = doc?.defaultView?.matchMedia("(min-width:1024px)");
     if (!media) return;
@@ -923,58 +833,30 @@ export function StitchGame({
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, [doc]);
+  const portal = (id: string, content: ReactNode) => {
+    const target = doc?.getElementById(id);
+    return target && createPortal(content, target);
+  };
   return (
     <>
-      <Frame
-        kind="game"
-        loaded={(next) => {
-          const board = next.getElementById("chessboard");
-          const boardWrap = board?.parentElement;
-          const table = board?.closest("section");
-          const [top, bottom] = [
-            boardWrap?.previousElementSibling,
-            boardWrap?.nextElementSibling,
-          ];
-          const aside = next.querySelector("main aside[aria-label]");
-          if (!table || !aside || !board || !top || !bottom) return;
-          bottom.nextElementSibling?.remove();
-          next.getElementById("mobile-chat-sheet")?.remove();
-          [top, board, bottom, aside].forEach((slot) => {
-            slot.replaceChildren();
-            slot.classList.add("hc-live");
-          });
-          [top, bottom].forEach((slot) =>
-            slot.classList.replace("flex", "hc-seat"),
-          );
-          board.classList.remove(
-            "grid",
-            "grid-cols-8",
-            "grid-rows-8",
-            "overflow-hidden",
-          );
-          aside.classList.remove(
-            "hidden",
-            "lg:h-[calc(var(--board-size)+132px)]",
-          );
-          aside.classList.add("flex");
-          if (!boardWrap?.getAttribute("style"))
-            boardWrap?.setAttribute("style", "height:auto");
-          setDoc(next);
-          setSlots({ top, board, bottom, controls: aside });
-        }}
-      />
-      {slots && !wide && createPortal(top, slots.top)}
-      {slots && createPortal(board, slots.board)}
-      {slots && !wide && createPortal(bottom, slots.bottom)}
-      {slots &&
-        createPortal(
-          <>
-            {wide && top}
-            {controls}
-            {wide && bottom}
-          </>,
-          slots.controls,
-        )}
+      <Frame kind="game" loaded={setDoc} />
+      {portal("game-title", label)}
+      {portal(
+        "game-header-actions",
+        <>
+          {headerActions}
+          {!wide && chatToggle?.(false)}
+        </>,
+      )}
+      {portal("game-opponent", top)}
+      {portal("chessboard", board)}
+      {portal("game-player", bottom)}
+      {portal(
+        "game-controls",
+        typeof controls === "function"
+          ? controls(wide && chatToggle?.(true))
+          : controls,
+      )}
     </>
   );
 }

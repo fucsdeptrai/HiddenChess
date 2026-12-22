@@ -1,5 +1,5 @@
 import { tr } from "./language";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Color, Kind } from "@hidden-chess/engine";
 import { clockAt, openingDeadline } from "@hidden-chess/match";
@@ -64,7 +64,7 @@ export function Player({
   const clock = view && clockAt(view.clock, now);
   const remaining = clock?.remaining[color] ?? initialMs;
   const openingDue = view && openingDeadline(view.clock);
-  const active = clock?.active === color;
+  const active = view ? clock?.active === color : color === "w";
   const label =
     name ??
     (view?.mode === "bot"
@@ -92,48 +92,11 @@ export function Player({
   }
   return (
     <div className="player" data-color={color}>
-      <span
-        className="player-identity"
-        style={{
-          backgroundSize:
-            Math.min(100, (100 * remaining) / initialMs) + "% 3px",
-        }}
-      >
+      <span className="player-identity">
         {avatar ?? <PieceImage color={color} kind="K" size={30} />}
         <span className="player-name">
           <strong>{label ?? colorName(color)}</strong>
-          {captures.size > 0 && (
-            <span
-              className="captured-pieces"
-              role="group"
-              aria-label={tr("Quân đã ăn", "Captured pieces")}
-            >
-              {Array.from(captures, ([kind, { color, count }]) => {
-                const name = kind ? names[kind] : tr("Quân úp", "Hidden piece");
-                const label = count > 1 ? `${name} ×${count}` : name;
-                return (
-                  <span
-                    key={kind ?? "A"}
-                    role="img"
-                    aria-label={label}
-                    title={label}
-                  >
-                    <PieceImage
-                      color={color}
-                      kind={kind ?? skin}
-                      covered={kind === null}
-                      size={24}
-                    />
-                    {count > 1 && <small aria-hidden="true">{count}</small>}
-                  </span>
-                );
-              })}
-            </span>
-          )}
         </span>
-        {active && (
-          <small className="player-turn">{tr("Đến lượt", "To move")}</small>
-        )}
         {rating != null && (
           <small className="player-rating" aria-label={`Elo ${rating}`}>
             {rating}
@@ -153,121 +116,94 @@ export function Player({
             }
             title={tr("+15 giây", "+15 seconds")}
           >
-            {tr("+15 giây", "+15 seconds")}
+            +15s
           </button>
         )}
-        {openingDue && active ? (
-          <span>
-            {tr("Nước đầu ·", "First move ·")}{" "}
-            {Math.max(0, Math.ceil((openingDue - now) / 1000))}{" "}
-            {tr("giây", "seconds")}
-          </span>
-        ) : null}
-        <time className={active ? "clock active" : "clock"}>
-          {clockLabel(remaining)}
-        </time>
+        <div className="player-timer">
+          <time
+            className={active ? "clock active" : "clock"}
+            aria-label={
+              active ? tr("Đồng hồ đang chạy", "Running clock") : undefined
+            }
+          >
+            {clockLabel(remaining)}
+          </time>
+          {openingDue && active ? (
+            <span className="opening-clock">
+              {tr("Nước đầu ·", "First move ·")}{" "}
+              {Math.max(0, Math.ceil((openingDue - now) / 1000))}{" "}
+              {tr("giây", "seconds")}
+            </span>
+          ) : null}
+        </div>
       </div>
+      <span className="player-detail">
+        {captures.size > 0 && (
+          <span
+            className="captured-pieces"
+            role="group"
+            aria-label={tr("Quân đã ăn", "Captured pieces")}
+          >
+            {Array.from(captures, ([kind, { color, count }]) => {
+              const name = kind ? names[kind] : tr("Quân úp", "Hidden piece");
+              const label = count > 1 ? `${name} ×${count}` : name;
+              return (
+                <span
+                  key={kind ?? "A"}
+                  role="img"
+                  aria-label={label}
+                  title={label}
+                >
+                  <PieceImage
+                    color={color}
+                    kind={kind ?? skin}
+                    covered={kind === null}
+                    size={26}
+                  />
+                  {count > 1 && <small aria-hidden="true">×{count}</small>}
+                </span>
+              );
+            })}
+          </span>
+        )}
+      </span>
     </div>
   );
 }
 
 export function GameStatus({ view }: { view: View }) {
-  return (
-    <p className="status" role="status">
-      {view.result && view.result.reason !== "opening-timeout" && (
-        <strong>
-          {view.result.winner === "w"
-            ? "1–0"
-            : view.result.winner === "b"
-              ? "0–1"
-              : "½–½"}
-        </strong>
-      )}
-      {view.result
-        ? view.result.reason === "opening-timeout"
-          ? resultText[view.result.reason]
-          : `${view.result.winner ? colorName(view.result.winner) + " " + tr("thắng", "wins") : tr("Hòa", "Draw")} · ${resultText[view.result.reason]}`
-        : view.pendingPromotion
-          ? `${colorName(view.sideToMove)} ${tr("chọn phong cấp", "to promote")}`
-          : `${tr("Lượt " + colorName(view.sideToMove), colorName(view.sideToMove) + " to move")}${view.check ? " " + tr("· Đang bị chiếu", "· In check") : ""}`}
+  if (view.result) return null;
+  const message = view.pendingPromotion
+    ? tr(
+        `${colorName(view.sideToMove)} chọn phong cấp`,
+        `${colorName(view.sideToMove)} to promote`,
+      )
+    : view.check
+      ? tr("Đang bị chiếu", "In check")
+      : null;
+  return message ? (
+    <p className="status game-feedback" role="status">
+      {message}
     </p>
-  );
+  ) : null;
 }
 
 export type GameAudio = {
-  muted: boolean;
-  toggle: () => void;
   enable: () => void;
   play: (previous: View | null, next: View) => void;
   queenImpact: () => void;
 };
-
-function RotateBoardIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3 12a9 9 0 0 1 15.5-6.3L21 8" />
-      <path d="M21 3v5h-5" />
-      <path d="M21 12a9 9 0 0 1-15.5 6.3L3 16" />
-      <path d="M3 21v-5h5" />
-    </svg>
-  );
-}
-
-function SoundIcon({ muted }: { muted: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4 9h3l4-4v14l-4-4H4z" />
-      {muted ? (
-        <>
-          <path d="M15 9l5 6" />
-          <path d="M20 9l-5 6" />
-        </>
-      ) : (
-        <>
-          <path d="M15.5 9.2a4 4 0 0 1 0 5.6" />
-          <path d="M18.5 6.5a8 8 0 0 1 0 11" />
-        </>
-      )}
-    </svg>
-  );
-}
 
 export function RecordNav({
   current,
   total,
   disabled,
   goTo,
-  flip,
-  sound,
-  children,
 }: {
   current: number;
   total: number;
   disabled: boolean;
   goTo: (ply: number) => void;
-  flip: () => void;
-  sound: GameAudio;
-  children?: ReactNode;
 }) {
   return (
     <nav
@@ -308,224 +244,219 @@ export function RecordNav({
           </svg>
         </button>
       ))}
-      <details>
-        <summary
-          aria-label={tr("Tùy chọn ván cờ", "Game options")}
-          title={tr("Tùy chọn ván cờ", "Game options")}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-          >
-            <path d="M5 6h14M5 12h14M5 18h14" />
-          </svg>
-        </summary>
-        <div className="actions">
-          <div className="record-nav-tools">
-            <button
-              type="button"
-              aria-label={tr("Xoay bàn", "Flip board")}
-              title={tr("Xoay bàn", "Flip board")}
-              onClick={(event) => {
-                event.currentTarget.closest("details")?.removeAttribute("open");
-                flip();
-              }}
-            >
-              <RotateBoardIcon />
-            </button>
-            <button
-              type="button"
-              aria-label={
-                sound.muted
-                  ? tr("Bật âm", "Enable sound")
-                  : tr("Tắt âm", "Mute sound")
-              }
-              title={
-                sound.muted
-                  ? tr("Bật âm", "Enable sound")
-                  : tr("Tắt âm", "Mute sound")
-              }
-              onClick={(event) => {
-                event.currentTarget.closest("details")?.removeAttribute("open");
-                sound.toggle();
-              }}
-            >
-              <SoundIcon muted={sound.muted} />
-            </button>
-          </div>
-          {children}
-        </div>
-      </details>
     </nav>
+  );
+}
+
+function resultSummary(view: View, side: Color | null) {
+  const result = view.result;
+  if (!result) return null;
+  const cancelled = result.reason === "opening-timeout";
+  const outcome = cancelled
+    ? "cancelled"
+    : !result.winner
+      ? "draw"
+      : !side
+        ? "neutral"
+        : side === result.winner
+          ? "victory"
+          : "defeat";
+  const score =
+    result.winner === "w" ? "1–0" : result.winner === "b" ? "0–1" : "½–½";
+  const title = cancelled
+    ? tr("Ván đã hủy", "Game cancelled")
+    : !result.winner
+      ? tr("Hòa", "Draw")
+      : !side
+        ? tr(
+            `${colorName(result.winner)} thắng`,
+            `${colorName(result.winner)} wins`,
+          )
+        : outcome === "victory"
+          ? tr("Bạn thắng!", "You win!")
+          : tr("Bạn thua", "You lose");
+  return { result, cancelled, outcome, score, title };
+}
+
+export function ReviewResult({
+  view,
+  side,
+  newOpponent,
+  newOpponentDisabled,
+  again,
+  againDisabled,
+}: {
+  view: View;
+  side: Color | null;
+  newOpponent: () => void;
+  newOpponentDisabled?: boolean;
+  again: () => void;
+  againDisabled?: boolean;
+}) {
+  const summary = resultSummary(view, side);
+  if (!summary) return null;
+  const { result, cancelled, score, title } = summary;
+  return (
+    <section
+      className="review-result"
+      aria-label={tr("Kết quả ván đấu", "Game result")}
+    >
+      <p>
+        <strong>{title}</strong>
+        {!cancelled && ` · ${score}`} · {resultText[result.reason]}
+      </p>
+      <div className="review-result-actions">
+        <button
+          className="result-primary"
+          type="button"
+          disabled={newOpponentDisabled}
+          onClick={newOpponent}
+        >
+          {tr("Đối thủ mới", "New opponent")}
+        </button>
+        <button
+          type="button"
+          disabled={againDisabled || (!!side && view.rematch.includes(side))}
+          onClick={again}
+        >
+          {tr("Tái đấu", "Rematch")}
+        </button>
+      </div>
+    </section>
   );
 }
 
 export function ResultCard({
   view,
   side,
+  popup,
+  dismiss,
   rating,
-  live,
   newOpponent,
   newOpponentDisabled,
+  newGameLabel = tr("Đối thủ mới", "New opponent"),
   analyze,
   again,
+  againDisabled,
 }: {
   view: View;
   side: Color | null;
+  popup: boolean;
+  dismiss: () => void;
   rating?: { before: number; after: number };
-  live: boolean;
   newOpponent?: () => void;
   newOpponentDisabled?: boolean;
+  newGameLabel?: string;
   analyze?: () => void;
   again: () => void;
+  againDisabled?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const [previous, setPrevious] = useState(view);
-  if (previous !== view) {
-    setPrevious(view);
-    if (!view.result || view.gameId !== previous.gameId) setOpen(false);
-    else if (!previous.result && live) setOpen(true);
-  }
-  useEffect(() => {
-    if (!live) setOpen(false);
-  }, [live]);
-  const result = view.result;
-  if (!open || !live || !result) return null;
-  const cancelled = result.reason === "opening-timeout";
-  const outcome = cancelled
-    ? "cancelled"
-    : !result.winner
-      ? "draw"
-      : !side || side === result.winner
-        ? "victory"
-        : "defeat";
-  const badge =
-    outcome === "victory"
-      ? tr("Chiến thắng", "Victory")
-      : tr("Thất bại", "Defeat");
-  const seconds =
-    view.durationMs === undefined ? null : Math.floor(view.durationMs / 1000);
-  const duration =
-    seconds === null
-      ? "—"
-      : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  const title = cancelled
-    ? tr("Ván đã hủy", "Game cancelled")
-    : result.winner
-      ? tr(
-          `${colorName(result.winner)} thắng`,
-          `${colorName(result.winner)} wins`,
-        )
-      : tr("Hòa cờ", "Draw");
-  const delta = rating ? rating.after - rating.before : 0;
-  const score = cancelled
-    ? ""
-    : result.winner === "w"
-      ? "1–0"
-      : result.winner === "b"
-        ? "0–1"
-        : "½–½";
-  return (
-    <section
-      className="hc-result"
-      aria-label={tr("Kết quả ván đấu", "Game result")}
-      data-outcome={outcome}
-    >
-      <button
-        className="result-close"
-        type="button"
-        aria-label={tr("Đóng kết quả", "Close result")}
-        onClick={() => setOpen(false)}
-      >
-        ×
-      </button>
-      {result.winner ? (
-        <div className="result-emblem">
-          <img src={`/result/${outcome}.webp`} alt="" />
-          <span>{badge}</span>
-        </div>
-      ) : (
-        <span className="result-neutral" aria-hidden="true">
-          {cancelled ? "◷" : "½"}
-        </span>
-      )}
-      <h2>{title}</h2>
-      <p className="result-score">
-        {score && score + " · "}
-        {resultText[result.reason]}
-      </p>
-      {!cancelled && (
-        <dl className="result-stats">
-          <div>
-            <dt>{tr("Thời gian", "Time")}</dt>
-            <dd>{duration}</dd>
-          </div>
-          <div>
-            <dt>{tr("Nước đi", "Moves")}</dt>
-            <dd>{view.history.length}</dd>
-          </div>
-          <div className="result-rating">
-            <dt>Elo</dt>
-            <dd>
-              {rating ? (
-                <>
-                  {rating.after}{" "}
-                  <span
-                    data-change={
-                      delta < 0 ? "loss" : delta > 0 ? "gain" : "none"
-                    }
-                  >
-                    {delta < 0 ? "−" : delta > 0 ? "+" : ""}
-                    {Math.abs(delta)}
-                  </span>
-                </>
-              ) : (
-                "—"
-              )}
-            </dd>
-          </div>
-        </dl>
-      )}
-      <footer>
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (!popup || !node || node.open) return;
+    node.showModal();
+    node.focus();
+  }, [popup]);
+  const summary = resultSummary(view, side);
+  if (!summary) return null;
+  const { result, cancelled, outcome, score, title } = summary;
+  const delta =
+    view.mode === "ranked" && rating ? rating.after - rating.before : undefined;
+  const label = tr("Kết quả ván đấu", "Game result");
+  const finish = (action: () => void) => {
+    if (popup) dismiss();
+    action();
+  };
+  const card = (
+    <section className="hc-result" aria-label={label} data-outcome={outcome}>
+      {popup && (
         <button
-          disabled={!!side && view.rematch.includes(side)}
-          onClick={() => {
-            again();
-            setOpen(false);
-          }}
-          aria-label={tr("Yêu cầu chơi lại", "Request rematch")}
+          className="result-close"
+          type="button"
+          aria-label={tr("Đóng kết quả", "Close result")}
+          onClick={dismiss}
         >
-          {!side && view.rematch.length === 0
-            ? tr("Đề nghị tái đấu", "Offer rematch")
-            : tr("Tái đấu", "Rematch")}
+          ×
         </button>
+      )}
+      <div className="result-status" role="status">
+        {result.winner ? (
+          <img
+            className="result-emblem"
+            src={
+              outcome === "defeat"
+                ? "/result/defeat.webp"
+                : "/result/victory.webp"
+            }
+            alt=""
+          />
+        ) : (
+          <span className="result-emblem result-neutral" aria-hidden="true">
+            {cancelled ? "◷" : "½"}
+          </span>
+        )}
+        <div>
+          <h2>{title}</h2>
+          <p className="result-score">
+            {!cancelled && `${score} · `}
+            {resultText[result.reason]}
+            {!cancelled && delta !== undefined && (
+              <span
+                className="result-elo-line"
+                data-change={
+                  delta > 0 ? "gain" : delta < 0 ? "loss" : undefined
+                }
+              >
+                {" · "}Elo {delta < 0 ? "−" : delta > 0 ? "+" : ""}
+                {Math.abs(delta)}
+              </span>
+            )}
+          </p>
+        </div>
+      </div>
+      <footer>
         {newOpponent && (
           <button
+            className="result-primary"
             type="button"
             disabled={newOpponentDisabled}
-            onClick={newOpponent}
+            onClick={() => finish(newOpponent)}
           >
-            {tr("Đối thủ mới", "New opponent")}
+            {newGameLabel}
           </button>
         )}
+        <div className="result-secondary">
+          <button
+            type="button"
+            disabled={againDisabled || (!!side && view.rematch.includes(side))}
+            onClick={() => finish(again)}
+          >
+            {tr("Tái đấu", "Rematch")}
+          </button>
+          {analyze && !cancelled && (
+            <button type="button" onClick={() => finish(analyze)}>
+              {tr("Xem lại", "Review")}
+            </button>
+          )}
+        </div>
       </footer>
-      {analyze && !cancelled && (
-        <button
-          className="result-analysis"
-          type="button"
-          onClick={() => {
-            setOpen(false);
-            analyze();
-          }}
-        >
-          {tr("Phân tích ván đấu", "Analyze game")}
-        </button>
-      )}
     </section>
+  );
+  return popup ? (
+    <dialog
+      ref={dialog}
+      className="result-dialog"
+      aria-label={label}
+      tabIndex={-1}
+      onCancel={(event) => {
+        event.preventDefault();
+        dismiss();
+      }}
+    >
+      {card}
+    </dialog>
+  ) : (
+    card
   );
 }

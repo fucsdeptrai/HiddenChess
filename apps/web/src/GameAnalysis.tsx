@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { Color, Move, Position, Promotion } from "@hidden-chess/engine";
 import { legalMoves, projectBoard } from "@hidden-chess/engine";
 import { cryptoRandomInt } from "@hidden-chess/engine/crypto-random";
@@ -6,7 +7,6 @@ import { applyMove, promote } from "@hidden-chess/engine/game";
 import type { Game } from "@hidden-chess/engine/game";
 import { Board, colorName } from "./Board";
 import { RecordNav } from "./GamePanel";
-import type { GameAudio } from "./GamePanel";
 import { MoveHistory } from "./MoveHistory";
 import { analysisFrames } from "./analysisGame";
 import { tr } from "./language";
@@ -117,15 +117,13 @@ export function AnalysisBoard({
 export function AnalysisPanel({
   analysis,
   history,
-  sound,
-  flip,
+  footer,
 }: {
   analysis: Analysis;
   history: View["history"];
-  sound: GameAudio;
-  flip: () => void;
+  footer?: ReactNode;
 }) {
-  const { active, goTo, close } = analysis;
+  const { active, goTo } = analysis;
   const { ply, variation } = active;
   const game = variation ?? active.frames[ply];
   const notice = game.pendingPromotion
@@ -138,43 +136,40 @@ export function AnalysisPanel({
       : game.result?.reason === "stalemate"
         ? tr("Hết nước hợp lệ", "Stalemate")
         : null;
-  const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current?.focus(), []);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => panel.current?.focus(), []);
 
   return (
-    <section className="panel analysis-panel" aria-labelledby="analysis-title">
-      <header>
-        <h2 id="analysis-title" ref={title} tabIndex={-1}>
-          {tr("Xem lại", "Review")}
-        </h2>
-        <button type="button" onClick={close}>
-          {tr("Đóng", "Close")}
-        </button>
-      </header>
-      <RecordNav
-        current={ply}
-        total={history.length}
-        disabled={!!variation}
-        goTo={goTo}
-        flip={flip}
-        sound={sound}
-      />
-      <MoveHistory
-        history={history}
-        current={variation ? undefined : ply}
-        replay={(index) => goTo(index + 1)}
-        finished
-      />
+    <section
+      className="game-panel analysis-panel"
+      aria-label={tr("Xem lại", "Review")}
+      ref={panel}
+      tabIndex={-1}
+    >
+      <div className="record-strip">
+        <RecordNav
+          current={ply}
+          total={history.length}
+          disabled={!!variation}
+          goTo={goTo}
+        />
+        <MoveHistory
+          history={history}
+          current={variation ? undefined : ply}
+          replay={(index) => goTo(index + 1)}
+        />
+      </div>
       {(notice || variation) && (
-        <footer>
-          {notice && <p role="status">{notice}</p>}
+        <p className="game-feedback" role="status">
+          {notice && <span>{notice}</span>}
           {variation && (
             <button type="button" onClick={() => goTo(ply)}>
               {tr("Bỏ nước thử, về thế trong ván", "Discard trial moves")}
             </button>
           )}
-        </footer>
+        </p>
       )}
+      {footer}
     </section>
   );
 }

@@ -98,6 +98,43 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       vertical-align: middle;
     }
     [hidden] { display: none !important; }
+    .hc-equip-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: #75d6a1;
+      color: #0d2418;
+      font-weight: 700;
+      box-shadow: 0 2px 10px rgba(117, 214, 161, 0.18);
+    }
+    .hc-equip-badge .material-symbols-outlined { font-size: 15px; }
+    .hc-reset-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      width: 100%;
+      padding: 8px 16px;
+      border-radius: 12px;
+      border: 1px solid #46464b;
+      background: transparent;
+      color: #d5d6e0;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 180ms ease-out, border-color 180ms ease-out, color 180ms ease-out;
+    }
+    .hc-reset-btn:hover:not(:disabled) { background: #2d2e35; border-color: #6b6d79; color: #fafafc; }
+    .hc-reset-btn:focus-visible { outline: 2px solid #c997ff; outline-offset: 2px; }
+    .hc-piece { width: 88%; height: 88%; object-fit: contain; display: block; }
+    .collection-wrap { width: 100%; max-width: 1400px; margin-inline: auto; }
+    .collection-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: start; }
+    @media (min-width: 1024px) { .collection-layout { grid-template-columns: minmax(0, 1fr) 336px; } }
+    @media (max-width: 1023px) {
+      #skin-gallery { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+    }
   </style>
 </head>
 <body class="bg-surface text-on-surface font-body antialiased overflow-x-hidden">
@@ -179,28 +216,23 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     <!-- Main Content Wrapper -->
     <main class="flex-1 min-w-0 md:pl-[72px] xl:pl-[216px] pb-24 md:pb-lg">
-      <div class="px-md md:px-2xl py-lg xl:py-lg max-w-[1224px] mx-auto">
+      <div class="collection-wrap px-md md:px-2xl py-lg xl:py-lg">
 
-        <!-- Page Title & Collection Completion Progress -->
-        <header class="mb-lg flex flex-wrap items-center justify-between gap-md">
-          <div class="flex items-center gap-md">
+        <!-- Page Title & Collection Summary -->
+        <header class="mb-lg flex flex-col gap-xs">
+          <div class="flex flex-wrap items-center gap-md">
             <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Bộ sưu tập</h1>
-            <span data-design-text-token="label-md" class="font-label text-label-md text-primary bg-primary-container border border-primary/25 rounded-full px-md py-xs tabular-nums">3/6 đã mở</span>
+            <span data-collection-count data-design-text-token="label-md" class="font-label text-label-md text-primary bg-primary-container border border-primary/25 rounded-full px-md py-xs tabular-nums">3/6 đã mở</span>
           </div>
-          <div class="flex items-center gap-sm w-full sm:w-56">
-            <div class="flex-1 h-2 rounded-full bg-surface-container overflow-hidden border border-outline-variant">
-              <div class="h-full rounded-full bg-primary" style="width: 50%;"></div>
-            </div>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">50%</span>
-          </div>
+          <p data-unlock-hint data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Chơi thêm ván xếp hạng để mở khóa bộ quân mới.</p>
         </header>
 
-        <!-- Desktop 2-Column Layout (776px gallery + 32px gap + 336px preview) -->
-        <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_336px] xl:grid-cols-[minmax(0,776px)_336px] gap-xl items-start">
+        <!-- Desktop 2-Column Layout (fluid gallery + 32px gap + preview) -->
+        <div class="collection-layout items-start">
 
           <!-- Skin Gallery (3x2 on xl, 2 cols on lg/sm/md, 1 col at 320px) -->
           <section aria-label="Danh sách bộ quân úp" class="min-w-0">
-            <div id="skin-gallery" class="grid grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-3 gap-[12px] md:gap-md"></div>
+            <div id="skin-gallery" class="grid grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-3 items-start gap-[12px] md:gap-md"></div>
           </section>
 
           <!-- Desktop Right Preview Panel (336px, >= 1024px) -->
@@ -261,7 +293,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           requirement: 'Mở khóa mặc định',
           stat: 'Trang bị mặc định của MaskChess',
           progressText: '',
-          progressPct: 100
+          progressPct: 100,
+          remainingText: ''
         },
         {
           id: 'shadow',
@@ -272,7 +305,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           requirement: 'Đạt 1.500 Elo để mở khóa',
           stat: 'Elo cao nhất 1.350',
           progressText: '1.350 / 1.500 Elo',
-          progressPct: 90
+          progressPct: 90,
+          remainingText: ''
         },
         {
           id: 'phantom',
@@ -283,7 +317,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           requirement: 'Đạt 50 trận thắng để mở khóa',
           stat: 'Đã thắng 10 trận',
           progressText: '10 / 50 trận thắng',
-          progressPct: 20
+          progressPct: 20,
+          remainingText: ''
         },
         {
           id: 'hybrid',
@@ -294,7 +329,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           requirement: 'Đạt 2.000 Elo để mở khóa',
           stat: 'Elo cao nhất 1.350',
           progressText: '1.350 / 2.000 Elo',
-          progressPct: 67.5
+          progressPct: 67.5,
+          remainingText: ''
         },
         {
           id: 'masquerade',
@@ -305,7 +341,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           requirement: 'Đã mở khóa',
           stat: 'Hoàn thành mốc mùa giải',
           progressText: '',
-          progressPct: 100
+          progressPct: 100,
+          remainingText: ''
         },
         {
           id: 'mystery',
@@ -316,7 +353,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           requirement: 'Đã mở khóa',
           stat: 'Hoàn thành mốc mùa giải',
           progressText: '',
-          progressPct: 100
+          progressPct: 100,
+          remainingText: ''
         }
       ];
 
@@ -438,43 +476,44 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         var html = '';
 
         skins.forEach(function (skin) {
-          var isSelected = skin.id === selectedId;
-          var borderCls = isSelected
-            ? 'border-2 border-primary bg-surface-container-high'
-            : 'border border-outline-variant bg-surface-container hover:border-outline hover:bg-surface-container-high/50';
+          var borderCls = skin.equipped
+            ? 'border-primary'
+            : 'border-outline-variant';
 
           var footerHtml = '';
+          var pct = Math.max(0, Math.min(100, Math.round(Number(skin.progressPct) || 0)));
+          var progressTitle = skin.progressText + ' · ' + skin.remainingText;
           if (skin.equipped) {
             footerHtml =
-              '<div class="flex items-center justify-between gap-xs min-h-[26px]">' +
-                '<span data-design-text-token="label-sm" class="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success/15 text-success font-label text-label-sm">' +
-                  '<span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>' +
-                  '<span>Đang dùng</span>' +
-                '</span>' +
+              '<div class="flex items-center gap-xs">' +
+                '<span data-equipped-badge data-design-text-token="label-md" class="font-label text-label-md text-primary">Đang dùng</span>' +
               '</div>';
           } else if (skin.unlocked) {
             footerHtml =
-              '<div class="flex items-center justify-between gap-xs min-h-[26px]">' +
+              '<div class="flex items-center gap-xs">' +
                 '<span data-design-text-token="label-md" class="font-label text-label-md text-primary">Trang bị</span>' +
               '</div>';
           } else {
             footerHtml =
               '<div class="flex flex-col gap-xs">' +
-                '<div class="flex items-center gap-xs text-on-surface-variant">' +
-                  '<span class="material-symbols-outlined text-[14px] shrink-0" aria-hidden="true">lock</span>' +
-                  '<span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums break-words">' + skin.progressText + '</span>' +
+                '<div class="flex flex-wrap items-center justify-between gap-sm text-on-surface-variant">' +
+                  '<span class="flex items-center gap-xs min-w-0 whitespace-nowrap">' +
+                    '<span class="material-symbols-outlined text-[14px] shrink-0" aria-hidden="true">lock</span>' +
+                    '<span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">' + skin.progressText + '</span>' +
+                  '</span>' +
+                  '<span data-progress-remaining data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums whitespace-nowrap">' + skin.remainingText + '</span>' +
                 '</div>' +
-                '<div class="w-full h-1.5 rounded-full bg-surface overflow-hidden">' +
-                  '<div class="h-full rounded-full bg-primary" style="width: ' + skin.progressPct + '%;"></div>' +
+                '<div class="w-full h-1.5 rounded-full bg-surface overflow-hidden" role="progressbar" aria-label="' + skin.name + ': ' + progressTitle + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" title="' + progressTitle + '">' +
+                  '<div class="h-full rounded-full bg-primary" style="width: ' + pct + '%;"></div>' +
                 '</div>' +
               '</div>';
           }
 
           html +=
-            '<button type="button" data-skin-card="' + skin.id + '" aria-pressed="' + (isSelected ? 'true' : 'false') + '" class="min-h-[256px] text-left rounded-lg p-lg flex flex-col justify-between gap-md transition-all duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ' + borderCls + '">' +
+            '<button type="button" data-skin-card="' + skin.id + '" aria-pressed="' + (skin.equipped ? 'true' : 'false') + '" class="text-left rounded-lg p-lg flex flex-col justify-start gap-[12px] border-2 bg-surface-container transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ' + borderCls + '">' +
               '<div class="w-full grid grid-cols-2 rounded-sm overflow-hidden border border-outline-variant">' +
-                '<div class="bg-slate-blue aspect-[4/5] sm:aspect-square flex items-center justify-center p-sm">' + drawSkinSvg(skin.id, true, 'w-16 h-16 sm:w-20 sm:h-20') + '</div>' +
-                '<div class="bg-ivory aspect-[4/5] sm:aspect-square flex items-center justify-center p-sm">' + drawSkinSvg(skin.id, false, 'w-16 h-16 sm:w-20 sm:h-20') + '</div>' +
+                '<div class="bg-slate-blue aspect-[4/5] sm:aspect-square flex items-center justify-center">' + drawSkinSvg(skin.id, true, 'hc-piece') + '</div>' +
+                '<div class="bg-ivory aspect-[4/5] sm:aspect-square flex items-center justify-center">' + drawSkinSvg(skin.id, false, 'hc-piece') + '</div>' +
               '</div>' +
               '<div class="flex flex-col gap-xs w-full">' +
                 '<span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">' + skin.name + '</span>' +
@@ -488,7 +527,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         document.querySelectorAll('[data-skin-card]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             selectedId = btn.getAttribute('data-skin-card');
-            renderGallery();
             renderPreview();
             if (window.innerWidth < 1024) {
               document.getElementById('preview-sheet-backdrop').hidden = false;
@@ -504,10 +542,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         // Row 2 (rank 2): d2=w-skin, e2=empty, f2=w-skin, g2=w-pawn
         // Row 3 (rank 1): d1=w-skin, e1=w-king, f1=w-skin, g1=empty
         var cells = [
-          drawSkinSvg(skinId, false, 'w-8 h-8'), drawRegularPieceSvg('king', false, 'w-8 h-8'), drawSkinSvg(skinId, false, 'w-8 h-8'), '',
-          drawSkinSvg(skinId, false, 'w-8 h-8'), '', drawSkinSvg(skinId, false, 'w-8 h-8'), drawRegularPieceSvg('pawn', false, 'w-8 h-8'),
-          drawSkinSvg(skinId, true, 'w-8 h-8'), '', drawSkinSvg(skinId, true, 'w-8 h-8'), drawRegularPieceSvg('pawn', true, 'w-8 h-8'),
-          drawSkinSvg(skinId, true, 'w-8 h-8'), drawRegularPieceSvg('king', true, 'w-8 h-8'), drawSkinSvg(skinId, true, 'w-8 h-8'), ''
+          drawSkinSvg(skinId, false, 'hc-piece'), drawRegularPieceSvg('king', false, 'hc-piece'), drawSkinSvg(skinId, false, 'hc-piece'), '',
+          drawSkinSvg(skinId, false, 'hc-piece'), '', drawSkinSvg(skinId, false, 'hc-piece'), drawRegularPieceSvg('pawn', false, 'hc-piece'),
+          drawSkinSvg(skinId, true, 'hc-piece'), '', drawSkinSvg(skinId, true, 'hc-piece'), drawRegularPieceSvg('pawn', true, 'hc-piece'),
+          drawSkinSvg(skinId, true, 'hc-piece'), drawRegularPieceSvg('king', true, 'hc-piece'), drawSkinSvg(skinId, true, 'hc-piece'), ''
         ];
         var html = '<div class="grid grid-cols-4 grid-rows-4 w-full aspect-square rounded-sm overflow-hidden border border-outline-variant">';
         for (var i = 0; i < 16; i++) {
@@ -522,36 +560,41 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       }
 
       function buildPreviewInner(skin) {
+        var pct = Math.max(0, Math.min(100, Math.round(Number(skin.progressPct) || 0)));
+        var progressTitle = skin.progressText + ' · ' + skin.remainingText;
+        var equippedSkin = skins.find(function (s) { return s.equipped; });
+        var showReset = !!(equippedSkin && equippedSkin.id !== 'joker' && skin.equipped);
         var actionHtml = '';
         if (!skin.unlocked) {
           actionHtml =
             '<button type="button" disabled class="min-h-[48px] w-full px-lg py-sm rounded bg-surface-container-high text-on-surface-variant border border-outline-variant opacity-50 cursor-not-allowed font-label text-label-lg flex items-center justify-center gap-xs">' +
               '<span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock</span>' +
-              '<span data-design-text-token="label-lg">Chưa mở khóa</span>' +
+              '<span data-design-text-token="label-lg">Dùng bộ này</span>' +
             '</button>';
-        } else if (skin.equipped) {
-          actionHtml =
-            '<div class="min-h-[48px] w-full px-lg py-sm rounded bg-success/15 text-success border border-success/40 font-label text-label-lg flex items-center justify-center gap-xs">' +
-              '<span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>' +
-              '<span data-design-text-token="label-lg">Đang dùng</span>' +
-            '</div>';
-        } else {
+        } else if (!skin.equipped) {
           actionHtml =
             '<button type="button" data-equip-btn="' + skin.id + '" class="min-h-[48px] w-full px-lg py-sm rounded bg-primary text-on-primary font-label text-label-lg flex items-center justify-center hover:opacity-95 transition-colors duration-state-change">' +
-              '<span data-design-text-token="label-lg">Trang bị</span>' +
+              '<span data-design-text-token="label-lg">Dùng bộ này</span>' +
             '</button>';
         }
+
+        var resetHtml = showReset
+          ? '<button type="button" data-reset-default class="hc-reset-btn font-label text-label-md" title="Trang bị lại Joker mặc định">' +
+              '<span class="material-symbols-outlined text-[18px]" aria-hidden="true">restart_alt</span>' +
+              '<span data-design-text-token="label-md">Đặt lại mặc định</span>' +
+            '</button>'
+          : '';
 
         var progressBarHtml = '';
         if (!skin.unlocked) {
           progressBarHtml =
             '<div class="flex flex-col gap-xs pt-xs">' +
-              '<div class="flex items-center justify-between gap-xs">' +
+              '<div class="flex items-center justify-between gap-sm">' +
                 '<span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">' + skin.stat + '</span>' +
-                '<span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums">' + skin.progressText + '</span>' +
+                '<span data-preview-progress data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums">' + skin.progressText + ' · ' + skin.remainingText + '</span>' +
               '</div>' +
-              '<div class="w-full h-1.5 rounded-full bg-surface overflow-hidden">' +
-                '<div class="h-full rounded-full bg-primary" style="width: ' + skin.progressPct + '%;"></div>' +
+              '<div class="w-full h-1.5 rounded-full bg-surface overflow-hidden" role="progressbar" aria-label="' + skin.name + ': ' + progressTitle + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" title="' + progressTitle + '">' +
+                '<div class="h-full rounded-full bg-primary" style="width: ' + pct + '%;"></div>' +
               '</div>' +
             '</div>';
         }
@@ -559,15 +602,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         return (
           '<!-- Large Black & White Pair -->' +
           '<div class="w-full grid grid-cols-2 rounded overflow-hidden border border-outline-variant">' +
-            '<div class="bg-slate-blue aspect-square flex items-center justify-center p-md">' + drawSkinSvg(skin.id, true, 'w-20 h-20') + '</div>' +
-            '<div class="bg-ivory aspect-square flex items-center justify-center p-md">' + drawSkinSvg(skin.id, false, 'w-20 h-20') + '</div>' +
+            '<div class="bg-slate-blue aspect-square flex items-center justify-center">' + drawSkinSvg(skin.id, true, 'hc-piece') + '</div>' +
+            '<div class="bg-ivory aspect-square flex items-center justify-center">' + drawSkinSvg(skin.id, false, 'hc-piece') + '</div>' +
           '</div>' +
 
           '<!-- Skin Info -->' +
           '<div class="flex flex-col gap-xs">' +
             '<h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">' + skin.name + '</h2>' +
             '<p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">' + skin.description + '</p>' +
-            '<p data-design-text-token="label-md" class="font-label text-label-md text-on-surface pt-xs">' + skin.requirement + '</p>' +
+            (skin.unlocked ? '' : '<p data-design-text-token="label-md" class="font-label text-label-md text-on-surface pt-xs">' + skin.requirement + '</p>') +
             progressBarHtml +
           '</div>' +
 
@@ -577,7 +620,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             buildBoard4x4(skin.id) +
           '</div>' +
 
-          actionHtml +
+          (actionHtml || resetHtml
+            ? '<div class="flex flex-col gap-sm w-full">' + actionHtml + resetHtml + '</div>'
+            : '') +
 
           '<p data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant text-center">Chỉ thay đổi hình dáng quân úp</p>'
         );
@@ -597,6 +642,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             });
             renderGallery();
             renderPreview();
+          });
+        });
+
+        document.querySelectorAll('[data-reset-default]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            selectedId = 'joker';
+            if (window.parent !== window) {
+              window.dispatchEvent(new CustomEvent('hc-equip', { detail: 'A' }));
+            } else {
+              skins.forEach(function (s) { s.equipped = (s.id === 'joker'); });
+              renderGallery();
+              renderPreview();
+            }
           });
         });
       }

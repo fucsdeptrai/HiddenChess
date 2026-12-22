@@ -1,16 +1,17 @@
 import { tr } from "./language";
 import { Navigation } from "./Navigation";
-import { Player, GameStatus, RecordNav, ResultCard } from "./GamePanel";
+import {
+  Player,
+  GameStatus,
+  RecordNav,
+  ResultCard,
+  ReviewResult,
+} from "./GamePanel";
 import { AnalysisBoard, AnalysisPanel, useGameAnalysis } from "./GameAnalysis";
 import { StitchCollection, StitchGame, StitchHome } from "./stitch/Stitch";
 import type { RoomIntent } from "./stitch/Stitch";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  createGame,
-  formatSquare,
-  premoveMoves,
-  projectBoard,
-} from "@hidden-chess/engine";
+import { createGame, premoveMoves, projectBoard } from "@hidden-chess/engine";
 import type { Color, Move } from "@hidden-chess/engine";
 import { opposite } from "@hidden-chess/engine/game";
 import {
@@ -33,7 +34,7 @@ import { Account } from "./Account";
 import type { Profile } from "./Account";
 import { Leaderboard } from "./Leaderboard";
 import { LoadingScreen } from "./LoadingScreen";
-import { MoveHistory } from "./MoveHistory";
+import { MoveActions, MoveHistory } from "./MoveHistory";
 import { Online } from "./Online";
 import { activeRoomKey, api } from "./remote";
 import type { ActiveRoomPreview } from "./remote";
@@ -361,6 +362,7 @@ export function App() {
   const [botRating, setBotRating] = useState(2000);
   const [mode, setMode] = useState<"local" | "bot">("local");
   const [human, setHuman] = useState<Color | "random">("w");
+  const [dismissedResult, setDismissedResult] = useState<string>();
   const [review, setReview] = useState<
     ReturnType<LocalSession["replay"]>[number] | null
   >(null);
@@ -369,7 +371,7 @@ export function App() {
   const [locked, setLocked] = useState(true);
   const [restoring, setRestoring] = useState(true);
 
-  const [muted, setMuted] = useState(
+  const [muted] = useState(
     () =>
       typeof window !== "undefined" &&
       localStorage.getItem("hidden-chess-muted") === "true",
@@ -730,18 +732,9 @@ export function App() {
   }
 
   const sound = {
-    muted,
     enable: enableAudio,
     play: playSound,
     queenImpact: playQueenImpact,
-    toggle: () => {
-      localStorage.setItem("hidden-chess-muted", String(!muted));
-      setMuted(!muted);
-      if (!muted) {
-        void audio.current?.close();
-        audio.current = null;
-      }
-    },
   };
   const display = view ?? initialView;
   const analysis = useGameAnalysis(view);
@@ -772,6 +765,28 @@ export function App() {
     view?.result && view.result.reason !== "opening-timeout"
       ? () => analysis.open(current)
       : undefined;
+  function step(delta: -1 | 1) {
+    if (gameAnalysis) {
+      const ply = gameAnalysis.active.ply + delta;
+      if (ply >= 0 && ply <= total) analysis.goTo(ply);
+      return;
+    }
+    if (!view || display.pendingPromotion) return;
+    const ply = current + delta;
+    if (ply < 0 || ply > total) return;
+    goTo(ply);
+  }
+  function newOpponent() {
+    setReview(null);
+    setView(null);
+    setPremove(null);
+    latest.current = null;
+  }
+  function rematch() {
+    if (!view) return;
+    const color = yourSide ?? (view.rematch.includes("w") ? "b" : "w");
+    send({ type: "rematch" }, color);
+  }
   useEffect(() => {
     setPremove(null);
   }, [view?.gameId]);
@@ -1285,25 +1300,13 @@ export function App() {
         {page === "play" && (
           <StitchGame
             navigate={setPage}
+            back={gameAnalysis ? analysis.close : undefined}
+            backLabel={tr("Thoát xem lại", "Exit review")}
+            step={step}
             top={player(opposite(orientation))}
             board={
               <Board
                 queenImpact={sound.queenImpact}
-                children={
-                  <ResultCard
-                    view={display}
-                    live={!review}
-                    analyze={openAnalysis}
-                    side={yourSide}
-                    again={() => {
-                      if (yourSide) send({ type: "rematch" }, yourSide);
-                      else {
-                        const first = display.rematch.includes("w") ? "b" : "w";
-                        send({ type: "rematch" }, first);
-                      }
-                    }}
-                  />
-                }
                 gameId={display.gameId}
                 live={!review}
                 ply={shown.history.length}
@@ -1338,154 +1341,91 @@ export function App() {
             }
             bottom={player(orientation)}
             controls={
-              <>
-                <RecordNav
-                  current={current}
-                  total={total}
-                  disabled={!!display.pendingPromotion}
-                  goTo={goTo}
-                  flip={() => setOrientation(opposite(orientation))}
-                  sound={sound}
-                />
-                {!view && (
-                  <section className="panel">
-                    {!locked && (
-                      <p role="status">{tr("Lượt Trắng", "White to move")}</p>
-                    )}
-                    <MoveHistory history={[]} />
-                  </section>
+              <section className="game-panel">
+                <div className="record-strip">
+                  <RecordNav
+                    current={current}
+                    total={total}
+                    disabled={!!display.pendingPromotion}
+                    goTo={goTo}
+                  />
+                  <MoveHistory
+                    history={display.history}
+                    current={current}
+                    replay={
+                      display.pendingPromotion
+                        ? undefined
+                        : (index) => goTo(index + 1)
+                    }
+                  />
+                </div>
+                {error && (
+                  <p role="alert" className="error game-feedback">
+                    {error}
+                  </p>
                 )}
-                {view && (
-                  <section className={view.result ? "panel finished" : "panel"}>
-                    {isBotTurn && !view.result && (
-                      <p role="status">
-                        {tr("Máy đang suy nghĩ…", "Bot thinking…")}
-                      </p>
-                    )}
-                    <GameStatus view={view} />
-                    {premove ? (
-                      <div className="actions">
-                        <p>
-                          {tr("Nước đi trước:", "Premove:")}{" "}
-                          {formatSquare(premove.from)} →{" "}
-                          {formatSquare(premove.to)}
-                        </p>
+                {view?.result ? (
+                  <ResultCard
+                    view={view}
+                    side={yourSide}
+                    popup={dismissedResult !== view.gameId}
+                    dismiss={() => setDismissedResult(view.gameId)}
+                    analyze={openAnalysis}
+                    newGameLabel={tr("Bàn mới", "New board")}
+                    newOpponent={newOpponent}
+                    again={rematch}
+                  />
+                ) : (
+                  <>
+                    <GameStatus view={display} />
+                    {premove && (
+                      <div className="game-feedback actions">
                         <button onClick={() => setPremove(null)}>
                           {tr("Bỏ nước đi trước", "Cancel premove")}
                         </button>
                       </div>
-                    ) : (
-                      waitingForBot && (
-                        <p className="hint">
-                          {tr(
-                            "Chưa tới lượt: chạm hoặc kéo quân để xếp nước đi trước.",
-                            "Tap or drag a piece to queue a premove while you wait.",
-                          )}
-                        </p>
-                      )
                     )}
-                    {view.result ? (
-                      <div className="actions">
-                        {openAnalysis && (
-                          <button
-                            className="analysis-open"
-                            onClick={openAnalysis}
-                          >
-                            {tr("Xem lại", "Review")}
-                          </button>
-                        )}
-                        {(["w", "b"] as const).map((color) => (
-                          <button
-                            key={color}
-                            disabled={
-                              view.rematch.includes(color) ||
-                              (view.mode === "bot" &&
-                                view.players[color] === "Máy")
-                            }
-                            onClick={() => send({ type: "rematch" }, color)}
-                          >
-                            {colorName(color)}{" "}
-                            {view.rematch.includes(color)
-                              ? tr("đã đồng ý", "accepted")
-                              : tr("tái đấu", "rematch")}
-                          </button>
-                        ))}
-                        <button
-                          onClick={() => {
-                            setReview(null);
-                            setView(null);
-                            setPremove(null);
-                            latest.current = null;
-                          }}
-                        >
-                          {tr("Về bàn mới", "New board")}
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        {view.offer && (
-                          <div className="actions">
-                            <p>
-                              {colorName(view.offer.by)} {tr("xin", "requests")}{" "}
-                              {view.offer.kind === "draw"
-                                ? tr("hòa", "a draw")
-                                : tr("hoàn nước", "a takeback")}
-                              .
-                            </p>
-                            {view.mode !== "bot" &&
-                              [true, false].map((accept) => {
-                                const offer = view.offer!;
-                                return (
-                                  <button
-                                    key={String(accept)}
-                                    onClick={() =>
-                                      send(
-                                        {
-                                          type: "reply",
-                                          offerId: offer.id,
-                                          accept,
-                                        },
-                                        opposite(offer.by),
-                                      )
-                                    }
-                                  >
-                                    {accept
-                                      ? tr("Đồng ý", "Accept")
-                                      : tr("Từ chối", "Decline")}
-                                  </button>
-                                );
-                              })}
+                    {view?.offer && (
+                      <div className="game-feedback actions">
+                        <p>
+                          {colorName(view.offer.by)} {tr("xin", "requests")}{" "}
+                          {view.offer.kind === "draw"
+                            ? tr("hòa", "a draw")
+                            : tr("hoàn nước", "a takeback")}
+                        </p>
+                        {view.mode !== "bot" &&
+                          [true, false].map((accept) => (
                             <button
+                              key={String(accept)}
                               onClick={() => {
                                 const offer = view.offer!;
                                 send(
-                                  { type: "withdraw", offerId: offer.id },
-                                  offer.by,
+                                  { type: "reply", offerId: offer.id, accept },
+                                  opposite(offer.by),
                                 );
                               }}
                             >
-                              {tr("Rút đề nghị", "Withdraw offer")}
+                              {accept
+                                ? tr("Đồng ý", "Accept")
+                                : tr("Từ chối", "Decline")}
                             </button>
-                          </div>
-                        )}
-                      </>
+                          ))}
+                        <button
+                          onClick={() => {
+                            const offer = view.offer!;
+                            send(
+                              { type: "withdraw", offerId: offer.id },
+                              offer.by,
+                            );
+                          }}
+                        >
+                          {tr("Rút đề nghị", "Withdraw offer")}
+                        </button>
+                      </div>
                     )}
-                    {review && (
-                      <button onClick={() => setReview(null)}>
-                        {tr("Về thế cuối", "Latest position")}
-                      </button>
-                    )}
-                    <MoveHistory
-                      history={view.history}
-                      current={shown.history.length}
-                      replay={
-                        view.pendingPromotion
-                          ? undefined
-                          : (index) => goTo(index + 1)
-                      }
-                      finished={!!view.result}
+                    <MoveActions
                       draw={
-                        canPlay && !view.offer && !review
+                        view && canPlay && !view.offer && !review
                           ? () =>
                               send(
                                 { type: "offer", kind: "draw" },
@@ -1496,6 +1436,7 @@ export function App() {
                           : undefined
                       }
                       undo={
+                        view &&
                         canPlay &&
                         !review &&
                         !view.offer &&
@@ -1511,29 +1452,19 @@ export function App() {
                           : undefined
                       }
                       resign={
-                        !view.result && !locked && !review
+                        view && !locked && !review
                           ? () => {
                               const side = isBotTurn
                                 ? opposite(view.sideToMove)
                                 : view.sideToMove;
-                              if (
-                                window.confirm(
-                                  `${colorName(side)} ${tr("đầu hàng?", "resigns?")}`,
-                                )
-                              )
-                                send({ type: "resign" }, side);
+                              send({ type: "resign" }, side);
                             }
                           : undefined
                       }
                     />
-                  </section>
+                  </>
                 )}
-                {error && (
-                  <p role="status" className="error">
-                    {error}
-                  </p>
-                )}
-              </>
+              </section>
             }
             {...(gameAnalysis && {
               board: (
@@ -1547,8 +1478,19 @@ export function App() {
                 <AnalysisPanel
                   analysis={gameAnalysis}
                   history={display.history}
-                  flip={() => setOrientation(opposite(orientation))}
-                  sound={sound}
+                  footer={
+                    view?.result && (
+                      <ReviewResult
+                        view={view}
+                        side={yourSide}
+                        newOpponent={newOpponent}
+                        again={() => {
+                          analysis.close();
+                          rematch();
+                        }}
+                      />
+                    )
+                  }
                 />
               ),
             })}

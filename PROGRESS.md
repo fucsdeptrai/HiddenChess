@@ -632,3 +632,153 @@ IndexedDB lưu riêng từng ván offline theo ID và vẫn đọc được bả
 Kiểm tra tay bằng cách bắt đầu một ván chơi chung và một ván đấu máy, đi nước đầu hai bên rồi về sảnh. Kéo qua các thẻ, mở lại từng ván và tải lại trang để kiểm tra đúng thế cờ. Với giao hữu, vào hai phòng khác nhau rồi về sảnh để kiểm tra cả hai phòng có mặt. Ảnh [desktop](docs/evidence/active-games-desktop.png) và [iPhone mô phỏng](docs/evidence/active-games-mobile.png).
 
 Đạt build, typecheck, lint, format, 85 ca Vitest (1 ca arena tùy chọn được bỏ qua) và 27 ca Playwright trên Chrome, WebKit desktop và iPhone mô phỏng. Đã kiểm tra 20 ván offline, ván hết giờ giải phóng suất và hai phòng tranh suất online thứ 20. Chưa thử trên điện thoại thật hoặc triển khai production. Bước phát hành kế tiếp là áp dụng migration D1 trước khi cập nhật Worker.
+
+### Ghép xếp hạng bị kẹt khi D1 thiếu migration 0009
+
+D1 của `maskchess.online` báo còn chờ `0009_active_games.sql`. Tái hiện trên D1 local riêng chỉ có schema đến 0008. Đăng nhập tài khoản thử, chọn Xếp hạng → Ghép trận nhanh, đợi bot rồi bấm Hủy ghép trận. Hộp chờ hiện “Ván đã bắt đầu” vì phòng đã giữ khóa xếp hạng và đang thử lại bước ghi vào bảng `active_games` còn thiếu. Sau khi áp dụng riêng 0009 trên cùng D1 local, Chrome mở lại được ván đó và iPhone mô phỏng ghép được ván mới. [Sổ tay phát hành](docs/release-runbook.md#staging-cloudflare) ghi cách đối chiếu migration production và kiểm tra ghép trận sau khi phát hành.
+
+Đạt build và 6 ca Playwright trên Chrome desktop và iPhone mô phỏng cho ghép người, hủy rồi tìm lại, và ghép xếp hạng với bot có cập nhật Elo. Đã áp dụng migration 0009 trên D1 production sau khi được duyệt. Wrangler xác nhận hết migration đang chờ, truy vấn D1 thấy bảng `active_games` và chỉ mục `active_games_room`, và `https://maskchess.online/api/health` trả HTTP 200. Chưa xác nhận một lượt ghép bằng tài khoản thật trên production.
+
+### 22/12/2026 · Giảm tương phản và thu nhỏ quân đã ăn
+
+Rail quân đã ăn trên desktop trong `liveCSS` của Stitch.tsx giảm từ 52 px xuống 40 px, cỡ quân từ tối đa 42 px xuống tối đa 30 px, khoảng cách và chữ số đếm nhỏ lại. Ảnh quân dùng `opacity: .66` để dịu tương phản trên nền tối; chữ số đếm đổi sang `#e2e2e8`. Quân đã ăn trên điện thoại giữ cỡ 24 px nhưng cũng giảm tương phản. Ca Playwright "Hủy nước đi trước và xem quân đã ăn theo từng bên" kiểm tra thêm kích thước quân và độ mờ.
+
+Kiểm tra tay bằng ván online có bắt quân: mở bàn trên desktop, xem rail bên trái bàn. Đạt `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (85 đạt, 1 bỏ qua) và Playwright ca trên Chromium lẫn iPhone 13 mô phỏng. Chưa thử thiết bị thật.
+
+### 22/12/2026 · Bố cục ván đấu trên điện thoại
+
+Hai dải thông tin người chơi và đồng hồ nằm sát mép trên và dưới bàn. Hàng nút hoàn nước, cầu hòa, đầu hàng và tùy chọn nằm ngay dưới bàn. Dải nước đi vuốt ngang ở hàng kế tiếp, giữa các nút tua. Khi đi quân hoặc tua, chỉ dải lịch sử cuộn để đưa nước được chọn vào khung. Các tác vụ và lịch sử dạng bảng trên desktop giữ bố cục hiện tại.
+
+Kiểm tra tay với ván chơi chung hoặc bàn mời. Đi vài nước rồi vuốt dải lịch sử, chạm một nước để xem lại, bấm về đầu hoặc cuối ván và mở menu xoay bàn. Ảnh [iPhone mô phỏng](docs/evidence/mobile-game-layout.png) và [Chrome desktop](docs/evidence/mobile-game-layout-desktop.png).
+
+Đạt build, typecheck, lint, định dạng các file sửa và 85 ca Vitest (1 ca arena tùy chọn được bỏ qua). Các ca Playwright đạt trên Chrome desktop, WebKit desktop, WebKit mô phỏng iPhone và Chrome mô phỏng Pixel 7. Kiểm tra thêm ở chiều rộng 320 px, khi chọn Joker, lúc gửi đề nghị hòa, khi tua và khi hủy nước đi trước. Đã chạy với Node 26, pnpm báo dự án yêu cầu Node 24. Chưa thử điện thoại thật hoặc phát hành giao diện.
+
+### 22/12/2026 · Gỡ menu tùy chọn trong ván
+
+Bỏ menu Tùy chọn và nút tắt âm, xoay bàn khỏi thanh tua của ván chơi và màn xem lại. Bàn online tự hiển thị theo màu ghế. Quyền xem quân úp đã ăn và thiết lập âm thanh đã lưu vẫn được áp dụng. Nút Sao chép link nằm cạnh mã bàn mời. Thông báo sao chép được dọn khi phòng đóng.
+
+Kiểm tra tay bằng cách mở một ván, tua bốn nút, mở màn xem lại và kiểm tra chỉ còn nút tua. Với bàn mời, bấm Sao chép link cạnh mã bàn rồi để đối thủ rời bàn. Tham khảo ảnh đã cập nhật trên [iPhone mô phỏng](docs/evidence/mobile-game-layout.png) và [Chrome desktop](docs/evidence/mobile-game-layout-desktop.png).
+
+Đạt build, typecheck, lint, định dạng các file sửa, 85 ca Vitest (1 ca arena tùy chọn được bỏ qua) và Playwright trên Chrome desktop, WebKit desktop và iPhone mô phỏng. Ca bàn mời trên iPhone và bộ Vitest đạt khi chạy riêng sau lần chạm giới hạn thời gian lúc chạy song song.
+
+### 22/12/2026 · Sắp xếp lại hành động chính ở sảnh
+
+Ghép trận nhanh trở thành nút tím đặc chính; Tạo bàn là nút phụ nền tối có viền. Khối minh họa thu nhỏ và thêm dòng tóm tắt cấu hình cập nhật theo chế độ, thời gian đang chọn (ví dụ `Giao hữu · Chớp 5+0 · ~5 giây tìm trận`; 5 giây là mốc hệ thống ghép bot). Nút đổi ngôn ngữ chuyển từ header cạnh Cách chơi xuống thẻ hồ sơ; chữ phụ ở sảnh và thanh điều hướng được làm sáng hơn. Ảnh [Chrome desktop](docs/evidence/lobby-actions-chromium.png), [WebKit desktop](docs/evidence/lobby-actions-webkit.png) và [iPhone 13 mô phỏng](docs/evidence/lobby-actions-mobile.png).
+
+Kiểm tra tay tại sảnh: đổi chế độ và mốc thời gian để xem dòng tóm tắt đổi theo, chọn ngôn ngữ trong thẻ hồ sơ, rồi thử Ghép trận nhanh và Tạo bàn. Ca Playwright mới kiểm tra màu, chiều cao, viền hai nút, ảnh minh họa, nội dung tóm tắt, vị trí nút ngôn ngữ ngoài header và độ sáng chữ phụ; đạt trên Chrome, WebKit desktop và iPhone mô phỏng. Các ca sảnh liên quan về ngôn ngữ, Cách chơi, mã bàn và ghép nhanh cũng đạt. `pnpm --filter @hidden-chess/web build` và `pnpm test` (85 đạt, 1 bỏ qua) đạt. `pnpm format:check`, `pnpm lint` và `pnpm typecheck` đang báo lỗi ở `apps/web/src/Leaderboard.tsx` do thay đổi song song ngoài phạm vi này; các tệp đã sửa của phần sảnh qua ESLint, Prettier và build. Chưa thử trên thiết bị thật.
+
+### 22/12/2026 · Bảng xếp hạng tương tác, tìm kiếm và bố cục rộng hơn
+
+Bảng xếp hạng dùng gần hết chiều cao khung (trừ mép trên/dưới, tối đa 1560 px ngang) thay vì hộp 68vh. Thanh cuộn dọc dày 16 px trên desktop và 12 px trên điện thoại, rãnh tối có viền và nút kéo sáng, hover tím. Nút **Hạng của bạn** giờ là nút bấm: cuộn mượt tới dòng của mình, tô nền tím và làm nổi viền vàng khoảng 2,4 giây (tôn trọng giảm chuyển động), kể cả khi bộ lọc đang che mất thì tự xoá lọc. Dòng của bạn có nhãn BẠN; người ngoài 500 hạng đầu được ghim ở chân bảng bằng tên, ảnh, hạng và Elo của hồ sơ.
+
+Thêm ô tìm theo tên (không phân biệt hoa thường và dấu tiếng Việt), bộ lọc khoảng Elo, dòng đếm kết quả, nút xoá tìm kiếm và trạng thái không có kết quả kèm nút xoá bộ lọc. API chưa có dữ liệu khu vực hay mùa giải nên chưa dựng bộ lọc đó để tránh hiển thị thông tin giả; chế độ thời gian vẫn lọc theo ba cột Elo.
+
+Kiểm tra tay tại `/leaderboard`: đăng nhập tài khoản thử, bấm **Hạng của bạn** để tới dòng của mình, tìm “nguyen” hoặc “SILENT”, đổi khoảng Elo và xoá lọc, kéo thanh cuộn bên phải. Đạt `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (85 đạt, 1 bỏ qua), 6 ca `tests/e2e/leaderboard.spec.ts` trên Chrome desktop và WebKit iPhone 13 mô phỏng, cùng ca “Ba Elo độc lập trên ván đấu, hồ sơ và bảng xếp hạng” trên Chrome. Ảnh [desktop](docs/evidence/leaderboard-jump-chromium.png) và [iPhone mô phỏng](docs/evidence/leaderboard-jump-mobile.png). Chưa thử thiết bị thật.
+
+### 22/12/2026 · Đồng bộ trạng thái chọn và nhãn ở sảnh
+
+Trạng thái chọn của tab Giao hữu/Xếp hạng và các mốc thời gian đổi sang viền tím kèm nền tím nhạt, bỏ viền xanh lá. Các nút thời gian ghi thống nhất dạng `1+0`, `1+2`, …, có chú thích ngay dưới nhóm: “1 + 2 = 1 phút, cộng 2 giây mỗi nước”. Thẻ đấu máy đổi thành “Luyện tập với bot” (bản tiếng Anh “Practice against a bot”). Dòng thông tin hồ sơ tách hai dòng chủ đích: thể loại · Elo và số ván đã chơi, không còn để “ván” rơi riêng dòng.
+
+Kiểm tra tay tại sảnh: đổi tab và mốc thời gian để xem viền/nền tím, bấm Đấu với máy để xem nhãn mới, đăng nhập tài khoản thử để xem hai dòng hồ sơ. Ca Playwright “Sảnh ưu tiên Ghép trận nhanh…” kiểm tra thêm màu viền/nền mục đang chọn và nhãn thời gian; đạt trên Chrome, WebKit desktop và iPhone 13 mô phỏng, kèm các ca sảnh về ngôn ngữ, Cách chơi và chuyển màn. Đạt `pnpm --filter @hidden-chess/web build`, `pnpm test` (85 đạt, 1 bỏ qua), ESLint và Prettier trên các tệp đã sửa. Ảnh bằng chứng cập nhật tại `docs/evidence/lobby-actions-{chromium,webkit,mobile}.png`.
+
+### 22/12/2026 · Gọn lại thẻ chơi ở sảnh
+
+Bỏ minh họa bên phải thẻ chính để nút và cấu hình dùng trọn chiều ngang; dòng tóm tắt cấu hình chuyển xuống ngay dưới nút Ghép trận nhanh. Chú thích thời gian đổi thành `1+2 = 1 phút, cộng 2 giây mỗi nước` khớp nhãn nút, có khoảng 8 px trên dưới. Tab chế độ đang chọn chỉ còn nền tím không viền, còn mốc thời gian đang chọn giữ viền tím kèm nền tím nhạt để phân cấp hai lớp. Họa tiết bàn cờ góc trên phải mờ dần bằng mặt nạ gradient thay vì bị cắt ngang. Trên desktop thu gọn nhẹ khoảng cách và chiều cao nút thời gian để sảnh vẫn vừa khung 900 px không cuộn dọc.
+
+Kiểm tra tay: đổi tab/mốc thời gian, đọc dòng tóm tắt ngay dưới Ghép trận nhanh, xem chú thích thời gian và góc bàn cờ mờ dần. Ca Playwright sảnh đạt trên Chrome, WebKit desktop và iPhone 13 mô phỏng (có lần chạy chung bị ngắt kết nối server do tiến trình Playwright khác dùng cổng 8788, chạy riêng đạt); các ca sảnh, `pnpm test` (85 đạt, 1 bỏ qua), build, ESLint và Prettier các tệp sửa đều đạt. Ảnh bằng chứng đã cập nhật.
+
+### 22/12/2026 · Bỏ họa tiết góc và làm phẳng dòng tóm tắt
+
+Bỏ hẳn họa tiết bàn cờ ở góc thẻ chính để không còn chồng lên tab Xếp hạng. Dòng tóm tắt cấu hình bỏ viền, nền và bo góc; đổi thành chữ xám nhỏ 12 px ngay dưới Ghép trận nhanh, không còn giống nút bị vô hiệu. Xác nhận Elo trong thẻ hồ sơ đổi theo mốc thời gian đang chọn: 1+0/1+2/2+1 hiện Siêu chớp, 3+0/3+2/5+0 hiện Chớp, 10+0/10+15/30+0 hiện Nhanh (ca “Ba Elo độc lập trên ván đấu, hồ sơ và bảng xếp hạng” kiểm tra trực tiếp); thêm `aria-live="polite"` cho cụm thông tin hồ sơ.
+
+Kiểm tra tay: chọn lần lượt 1+2, 5+0, 10+15 khi đăng nhập để thấy nhãn Elo đổi giữa Siêu chớp/Chớp/Nhanh; xem dòng tóm tắt chữ xám không viền dưới Ghép trận nhanh và góc thẻ không còn họa tiết. Ca Playwright sảnh kiểm tra thêm dòng tóm tắt không nền/viền; các ca sảnh đạt trên Chrome, WebKit desktop, iPhone 13 mô phỏng; build, ESLint, Prettier và `pnpm test` (85 đạt, 1 bỏ qua) đạt. Ảnh bằng chứng cập nhật tại `docs/evidence/lobby-actions-{chromium,webkit,mobile}.png`.
+
+### 22/12/2026 · Tinh chỉnh màn Bộ sưu tập
+
+Thẻ Joker đang dùng đổi sang pill xanh lá đặc chữ tối để nổi bật hơn. Bỏ thanh tiến độ phần trăm ở góc phải đầu trang (trùng với badge `1/6 đã mở`); ngay dưới tiêu đề thêm dòng **Chơi thêm ván xếp hạng để mở khóa bộ quân mới.** để nói rõ chỉ ván xếp hạng được tính. Bảng xem trước bỏ dòng **Đang dùng** trùng với badge trên thẻ và ẩn dòng **Đã mở khóa** với bộ đã mở. Nút **Đặt lại mặc định** chỉ hiện khi bộ đang dùng không phải Joker (và đang xem chính bộ đó), gọi `PATCH /api/me` để trang bị lại Joker `A`; không còn trạng thái mờ vô hiệu. Thanh tiến độ trên thẻ khóa vẫn hiện phần trăm cạnh số ván, thuộc tính `role="progressbar"`, `aria-valuenow` và `title` dạng `4 / 5 ván (80%)`; bảng xem trước hiện `4 / 5 ván · 80%`. Bố cục rộng dùng khung tối đa 1400 px, cột thư viện co giãn và cột xem trước 336 px nên hai bên cân đối ở 1600–1920 px.
+
+Kiểm tra tay: mở Bộ sưu tập với tài khoản có 4 ván xếp hạng, xem dòng hướng dẫn ván xếp hạng, badge đã mở và % của Shadow/Mystery; chọn Joker để thấy không còn lặp Đang dùng/Đã mở khóa và không có nút đặt lại; trang bị Shadow rồi chọn lại Shadow để bấm Đặt lại mặc định và thấy Joker được trang bị lại; thử ở chiều rộng 1280, 1440 và 1920 px cùng bản tiếng Anh. Ảnh [desktop rộng](docs/evidence/collection-polish-desktop.png), [desktop đang dùng Shadow](docs/evidence/collection-polish-equipped-desktop.png) và [iPhone mô phỏng](docs/evidence/collection-polish-mobile.png).
+
+Đạt `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (85 đạt, 1 ca arena tùy chọn được bỏ qua), ca Playwright “Bộ sưu tập hiện % tiến độ, nhãn Đang dùng rõ và cân bố cục rộng” cùng ca ngôn ngữ sảnh và ca “Đặt lại mặc định trả bộ quân về Joker” / R06 trên Chrome, WebKit desktop và iPhone mô phỏng. Chưa thử điện thoại thật.
+
+### 22/12/2026 · Bảng xếp hạng cuộn theo trang, có cột thống kê và ghim hàng của bạn
+
+Thay bố cục cuộn lồng trong thẻ bằng cuộn cả trang: bảng rộng tối đa khoảng 980 px, tiêu đề cột dính trên đầu khi cuộn, thanh cuộn trang dày 16 px trên desktop và 12 px trên điện thoại. Thêm cột **Số ván** và **Tỉ lệ thắng**, hiệu ứng hover từng hàng; tăng dòng mô tả dưới tiêu đề lên 14 px (13 px trên điện thoại) và tiêu đề cột lên 13 px. Hàng của bạn luôn được ghim ở đáy bảng (trên thanh điều hướng ở điện thoại, kể cả khi bộ lọc che mất), nút **Hạng của bạn** vẫn nhảy tới dòng của mình và làm nổi dòng đó; người ngoài top 500 vẫn ghim bằng tên, ảnh, hạng và Elo. Trên điện thoại ẩn hai cột phụ để tên không bị gãy dòng.
+
+Nút **Hạng của bạn** đổi sang icon crosshair. Ô chọn Elo bỏ nhãn hiển thị “Khoảng Elo” (vẫn giữ nhãn cho trình đọc màn hình) và số kỳ thủ chuyển lên ngay dưới tiêu đề. Ba nút thời gian dùng lại bộ icon tên lửa/tia chớp/đồng hồ của trang chủ qua `apps/web/src/ratingIcons.ts`. API chưa có dữ liệu khu vực, mùa giải hay thay đổi hạng nên chưa thêm bộ lọc/cột đó.
+
+Kiểm tra tay tại `/leaderboard`: đăng nhập tài khoản thử, xem hàng **BẠN** ghim ở đáy, bấm **Hạng của bạn** để cuộn tới dòng mình, cuộn trang xem tiêu đề cột dính, rê chuột qua hàng, tìm “nguyen”/“SILENT” và đổi khoảng Elo. Đạt `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (85 đạt, 1 bỏ qua), 6 ca `tests/e2e/leaderboard.spec.ts` trên Chrome desktop và 6 ca trên WebKit iPhone 13 mô phỏng (kiểm tra thêm hover, tiêu đề cột dính, cuộn trang, độ rộng bảng và hàng ghim), cùng ca “Ba Elo độc lập trên ván đấu, hồ sơ và bảng xếp hạng” trên Chrome. Ảnh [desktop đầu bảng](docs/evidence/leaderboard-top-chromium.png), [desktop nhảy tới hạng](docs/evidence/leaderboard-jump-chromium.png), [iPhone đầu bảng](docs/evidence/leaderboard-top-mobile.png) và [iPhone nhảy tới hạng](docs/evidence/leaderboard-jump-mobile.png). Chưa thử thiết bị thật.
+
+### 22/12/2026 · Dữ liệu mô phỏng trên bảng xếp hạng
+
+Migration `0010_virtual_leaderboard_ratings.sql` cập nhật Elo của 200 hồ sơ bot theo từng nhóm thời gian. Elo tập trung hơn quanh nhóm trung bình và có khoảng cách khác nhau giữa các hạng. Ghép trận và bảng xếp hạng đọc chung các mức Elo này. API bảng xếp hạng tạo số ván và số trận thắng mô phỏng ổn định theo bot và nhóm thời gian. Dữ liệu mô phỏng không tạo lịch sử ván, rating event hoặc sửa thống kê người chơi thật. Giao diện ghi rõ các hàng có nhãn Bot dùng thống kê mô phỏng.
+
+Mở bảng xếp hạng rồi đổi qua Siêu chớp, Chớp và Nhanh để đối chiếu Elo, số ván và tỉ lệ thắng. Kiểm tra tiếp bằng ghép xếp hạng với bot, so Elo trên bàn với cột Elo của cùng hồ sơ. Ảnh [Chrome desktop](docs/evidence/leaderboard-simulated-chromium.png) và [iPhone mô phỏng](docs/evidence/leaderboard-simulated-mobile.png). Chưa áp dụng migration hoặc phát hành Worker lên production.
+
+Đạt build, lint, typecheck, định dạng các file sửa, 86 ca Vitest (1 ca arena tùy chọn được bỏ qua) và 11 ca Playwright tập trung trên Chrome, WebKit desktop và iPhone mô phỏng. Hai lượt khởi động Playwright trên cổng 8788 gặp lỗi kết nối hoặc trùng cổng. Các lượt kiểm tra trên cổng local riêng đạt.
+
+### 22/12/2026 · Hoàn thiện màn Hồ sơ
+
+Thẻ tên thêm tổng số ván và tỉ lệ thắng (cùng cách tính với bảng xếp hạng), xếp hai cột trên desktop và xuống dòng trên điện thoại. Lịch sử ván hiển thị rõ **Thắng**, **Thua**, **Hòa** bằng chữ kèm màu tương ứng; ván không đổi Elo bỏ dòng gạch, còn ván có Elo hiện mức thay đổi màu xám. Cột thông tin ván được nới rộng để “Giao hữu · Ghép nhanh” không gãy dòng, thời gian ghi thống nhất dạng `3+0` thay vì `3 phút`. Ô vuông màu quân có tooltip “Trắng”/“Đen”.
+
+Biểu đồ Elo đổi trục ngang sang thứ tự ván nên nhiều ván cùng thời điểm không còn tạo đoạn thẳng đứng ở đầu đường. Mỗi ván có chấm tròn kèm tooltip chế độ, thời gian, Elo trước → sau và mức thay đổi; mốc trục dọc làm tròn theo bậc 20 (ví dụ 1180 / 1200 / 1220). Hai nút **30 ngày** và **Tất cả** nằm chung một khung chọn; màu tím của Chớp giữ nguyên theo ghi nhận là điểm nhỏ.
+
+Kiểm tra tay: đăng nhập tài khoản thử, mở Hồ sơ xem thống kê thẻ tên, cuộn lịch sử ván có ván giao hữu và xếp hạng, rê chuột các chấm biểu đồ để đọc tooltip, đổi 30 ngày/Tất cả và rê chuột ô màu quân. Ảnh [Chrome desktop](docs/evidence/profile-details-chromium.png) và [iPhone 13 mô phỏng](docs/evidence/profile-details-mobile.png).
+
+Đạt `pnpm typecheck`, `pnpm lint`, `pnpm build` và các ca Playwright `N02–N03`, `Ghép nhanh xếp hạng với bot cập nhật D1`, `Ba Elo độc lập trên ván đấu, hồ sơ và bảng xếp hạng`, `Biểu đồ Elo vẽ theo thứ tự ván, có chấm tooltip và mốc tròn`, `Hồ sơ có thống kê, kết quả màu rõ và điều khiển biểu đồ chung khung` trên Chrome desktop và iPhone 13 mô phỏng. `pnpm test` có 85 ca đạt, 1 ca arena bỏ qua và 1 ca thất bại sẵn có ở `apps/api/src/leaderboard.test.ts` (“chỉ hồ sơ ảo có thống kê mô phỏng ổn định theo từng chế độ”) do phần sửa bảng xếp hạng song song ngoài phạm vi hồ sơ. Chưa thử trên điện thoại thật.
+
+### 22/12/2026 · Bỏ nhãn Bot cạnh tên trên bảng xếp hạng
+
+Bỏ nhãn trên từng hàng. Dòng giới thiệu ghi tổng số hồ sơ dùng thống kê mô phỏng. Mở bảng và đổi thể loại để kiểm tra dữ liệu vẫn hiển thị. Đã cập nhật ảnh [Chrome desktop](docs/evidence/leaderboard-simulated-chromium.png) và [iPhone mô phỏng](docs/evidence/leaderboard-simulated-mobile.png). Build, typecheck, lint và 3 ca Playwright trên Chrome, WebKit desktop và iPhone mô phỏng đều đạt.
+
+### 22/12/2026 · Tối ưu bảng xếp hạng trên mobile
+
+Đầu trang còn một dòng mô tả kèm số kỳ thủ; chú thích về 200 hồ sơ mô phỏng được đưa vào nút icon ⓘ mở bằng chạm hoặc bấm. Bỏ nút **Hạng của bạn**; hàng ghim ở đáy bảng giờ bấm được (và nhận Enter/Space) để cuộn tới vị trí của mình, tự bỏ lọc nếu đang lọc. Ô tìm kiếm và nút **Lọc Elo** nằm chung một hàng; nút mở danh sách khoảng Elo và đổi màu tím khi đang lọc. Tiêu đề cột đầu đổi thành `#`. Trên điện thoại bỏ khung thẻ ngoài, lề ngang 12 px, thu gọn khoảng cách và thêm padding đáy cho danh sách để hàng ghim không che dòng cuối; màn 390×844 hiển thị 11 kỳ thủ đầy đủ.
+
+Kiểm tra tay tại `/leaderboard`: mở bảng ở chiều rộng 390×844, xem dòng mô tả và bấm ⓘ, chạm hàng **BẠN** ghim ở đáy để cuộn tới dòng của mình, mở **Lọc Elo** chọn một khoảng rồi xem nút đổi màu, cuộn xuống cuối để bảng không bị hàng ghim che. Ảnh [iPhone mô phỏng](docs/evidence/leaderboard-mobile-compact-mobile.png) và [Chrome desktop](docs/evidence/leaderboard-top-chromium.png).
+
+Đạt `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm --filter @hidden-chess/web build`, 7 ca `tests/e2e/leaderboard.spec.ts` trên Chrome desktop, WebKit desktop và iPhone 13 mô phỏng (21 lượt đạt) cùng ca “Ba Elo độc lập trên ván đấu, hồ sơ và bảng xếp hạng” trên Chrome và iPhone mô phỏng. Trong lúc chạy xác nhận có sẵn máy chủ cũ giữ cổng 8788 nên Playwright dùng cổng local 8790. Chưa thử trên điện thoại thật.
+
+### 22/12/2026 · Tinh chỉnh giao diện Bộ sưu tập trên điện thoại
+
+Thẻ bộ quân trên điện thoại cao theo nội dung, bỏ chiều cao tối thiểu cố định và cách hình với tên 12 px. Mọi thẻ dùng viền 2 px; thẻ đang dùng chỉ đổi màu viền sang tím, cùng nền với các thẻ khác và không còn pill xanh lá. Phần trăm tiến độ trên thẻ và trong bảng xem trước được thay bằng số ván còn lại, ví dụ **Còn 1 ván** cho Shadow khi hồ sơ có 4/5 ván xếp hạng; thuộc tính `title` của thanh tiến độ cũng bỏ ký hiệu phần trăm. Chạm vào thẻ, kể cả thẻ khóa, mở bottom sheet hiện có với tên, mô tả, bàn cờ xem trước, ghi chú **Chỉ thay đổi hình dáng quân úp** và nút **Dùng bộ này** (vô hiệu nếu chưa mở khóa; bộ đã trang bị giữ nguyên hành vi cũ). Danh sách thẻ có padding đáy trên màn hình nhỏ để hàng cuối không bị thanh điều hướng che.
+
+Kiểm tra tay: mở Bộ sưu tập trên iPhone mô phỏng, xem thẻ Joker viền tím và các thẻ khác viền 2 px, cuộn xuống hàng cuối, chạm thẻ Shadow đang khóa để mở bottom sheet và thấy nút **Dùng bộ này** bị vô hiệu. Ảnh [danh sách trên iPhone mô phỏng](docs/evidence/collection-mobile-list.png) và [bottom sheet Shadow](docs/evidence/collection-mobile-sheet.png).
+
+Đạt `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (86 đạt, 1 ca arena tùy chọn được bỏ qua) và 6 ca Playwright tập trung của Bộ sưu tập/đổi ngôn ngữ trên Chrome, WebKit desktop và iPhone 13 mô phỏng. Chưa thử trên điện thoại thật.
+
+### 22/12/2026 · Bố cục ván đấu mobile 375×667
+
+Trong `Stitch.tsx`, `GamePanel.tsx`, `Online.tsx` và `result.css`, nút **Đối thủ mới** chiếm hàng tím riêng. **Tái đấu** và **Xem lại** chia hàng bên dưới, nền tối và cách 8 px. Kết quả hiển thị tiêu đề thắng, thua hoặc hòa, kèm tỉ số, lý do và chênh lệch Elo của ván xếp hạng. Tọa độ 10 px lấy màu ô cờ còn lại và nằm ngoài hình quân. Quân đã ăn dùng icon 16 px và số đếm 10 px, xếp chồng ngang nếu thiếu chỗ để tên vẫn có thể xuống dòng tự nhiên. `MoveHistory.tsx` giữ nước được chọn ra khỏi hai vùng mờ khi cuộn ngang hoặc đổi kích thước. Dùng lại các thao tác của ván và bảng màu hiện có.
+
+Kiểm tra tay ở 375×667 bằng một ván giao hữu có bắt quân hoặc ván chung máy. Đi vài nước, vuốt dải lịch sử, tua về đầu và cuối. Với ván ghép xếp hạng đã xong, kiểm tra kết quả và đóng bảng nổi để xem cụm nút dưới bàn. [Đang chơi](docs/evidence/match-mobile-375x667.png), [kết quả xếp hạng](docs/evidence/match-result-mobile-375x667.png), [các nút sau khi đóng bảng](docs/evidence/match-actions-mobile-375x667.png).
+
+Đạt build, lint, typecheck, 87 ca Vitest (1 ca arena tùy chọn được bỏ qua), định dạng các file sửa và các lượt Playwright riêng trên Chrome, WebKit desktop và iPhone mô phỏng. Đã kiểm tra tên dài, không cuộn dọc ở 375×667 và vùng bấm 44 px. `pnpm format:check` toàn repo vẫn báo hai file ngoài phạm vi là `profile-stats.test.ts` và `ProfileHistory.tsx`. Chưa thử trên điện thoại thật hoặc phát hành.
+
+### 22/12/2026 · Bàn cờ là trung tâm ở cả mobile lẫn desktop
+
+`StitchGame` dùng một khung chung với CSS ở `apps/web/src/game.css`. Mobile đặt header 48 px, hai hàng người chơi, bàn co theo chiều cao, dải lịch sử ngang và thanh thao tác 56 px. Desktop đưa đồng hồ, hai tab Nước đi và Chat cùng thao tác vào cột tối 360 px cao bằng bàn. Nút về sảnh và thông tin ván nằm trên header; thanh chân phòng trùng thông tin đã được gỡ. Gợi ý quân úp nằm dưới tên người chơi, nút tặng giờ ghi +15s và xác nhận gửi hòa hoặc đầu hàng ở ngay thanh thao tác. `ResultCard` thay thanh thao tác khi ván kết thúc, giữ cúp thắng, vua bạc và hiệu ứng vào trong khối kết quả, cách bàn cờ.
+
+Kiểm tra tay bằng hai phiên giao hữu. Bắt quân để xem hàng quân đã ăn, mở Chat từ icon hoặc tab, gửi tin để kiểm tra chấm báo, tua lịch sử, rồi thử hủy xác nhận cầu hòa trước khi đầu hàng và mở Xem lại. Ảnh [375×667](docs/evidence/game-screen-375x667.png), [390×844](docs/evidence/game-screen-390x844.png), [1440×900](docs/evidence/game-screen-1440x900.png) và [màn kết quả](docs/evidence/game-screen-result-375x667.png).
+
+Đạt build, lint, typecheck, 87 ca Vitest (1 ca arena tùy chọn bỏ qua) và 18 ca Playwright tập trung trên Chrome desktop và WebKit cảm ứng. Đã so kích thước PNG với ba viewport yêu cầu. Ca G14–G15 dùng bàn cờ khởi tạo tùy chỉnh vẫn lỗi khi chế độ xem lại dựng từ bàn chuẩn; phần luật và dữ liệu phát lại nằm ngoài thay đổi giao diện này. Chưa thử trên điện thoại thật hoặc phát hành.
+
+### 22/12/2026 · Khôi phục cửa sổ kết quả và dải quân đã ăn
+
+Cửa sổ kết quả tự bật khi ván kết thúc. Cúp thắng, vua bạc, hiệu ứng và ba nút thao tác nằm trong cửa sổ. Sau khi đóng bằng nút × hoặc Escape, các nút vẫn ở khối kết quả dưới lịch sử. Mở Xem lại rồi quay về ván không bật lại cửa sổ đã đóng. Hai dải quân đã ăn trên desktop nằm dọc mép trái bàn như trước, còn mobile dùng dòng phụ cạnh thông tin người chơi. Dải quân tiếp tục lấy đúng dữ liệu được phép xem theo bên và mốc tua.
+
+Tái hiện bằng hai phiên giao hữu. Bắt quân để xem dải bên trái trên desktop, tua một nước để kiểm tra dải quân cập nhật, sau đó đầu hàng ở một phiên. Cửa sổ tự bật ở cả hai phiên và vẫn có thể xem lại ván sau khi đóng. [Dải quân trên desktop](docs/evidence/game-screen-1440x900.png) và [cửa sổ kết quả mobile](docs/evidence/game-screen-result-375x667.png).
+
+Đạt build, lint, typecheck, định dạng các file sửa và 11 ca Playwright trên Chrome desktop và iPhone mô phỏng. Đã kiểm tra tự mở và đóng cửa sổ ở 375×667, 390×844 và 1440×900. Chưa phát hành.
+
+### 22/12/2026 · Căn giữa quân cờ trên bàn
+
+Bỏ các quy tắc dịch và co quân ở hàng có tọa độ ngang/dọc trong `apps/web/src/game.css`. Quân cờ giờ căn giữa trong mọi ô, kể cả hàng 1, hàng 8, cột a và cột h; nhãn tọa độ vẫn giữ ở góc ô.
+
+Đạt `pnpm test` (87 ca đạt, 1 ca arena tùy chọn bỏ qua) và `pnpm build`. Kiểm tra tay bằng cách mở một ván và xem các quân ở bốn cạnh bàn.
+
+### 22/12/2026 · Đồng bộ tỷ lệ quân ở Bộ sưu tập
+
+Trong `apps/web/src/stitch/templates/collection.html`, quân ở thẻ bộ quân, cặp quân lớn và bàn xem trước 4×4 dùng chung lớp `.hc-piece` rộng/cao 88% ô, `object-fit: contain`, căn giữa như bàn cờ chính thay cho kích thước cố định (`w-8`, `w-16`, `w-20`). Bỏ padding thừa trong các ô xem trước để tỷ lệ quân đồng đều ở mọi kích thước màn hình; `Stitch.tsx` đổi lớp mặc định của ảnh quân sang `hc-piece`.
+
+Đạt `pnpm test` (87 ca đạt, 1 ca arena tùy chọn bỏ qua), `pnpm build` và `pnpm typecheck`. Kiểm tra tay bằng cách mở Bộ sưu tập trên desktop và mobile, xem thẻ Joker/Shadow, cặp quân lớn và bàn 4×4.

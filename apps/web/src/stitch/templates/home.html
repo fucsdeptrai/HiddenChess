@@ -194,27 +194,17 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
             <!-- Primary Play Surface -->
             <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="relative bg-surface-container border border-outline-variant rounded-lg p-md md:p-lg flex flex-col gap-lg overflow-hidden">
-              <!-- Subtle Chessboard Watermark Detail -->
-              <div aria-hidden="true" class="pointer-events-none absolute -top-4 -right-4 grid grid-cols-4 grid-rows-4 w-36 h-36 opacity-[0.04] rotate-12">
-                <div class="bg-on-surface"></div><div></div><div class="bg-on-surface"></div><div></div>
-                <div></div><div class="bg-on-surface"></div><div></div><div class="bg-on-surface"></div>
-                <div class="bg-on-surface"></div><div></div><div class="bg-on-surface"></div><div></div>
-                <div></div><div class="bg-on-surface"></div><div></div><div class="bg-on-surface"></div>
-              </div>
-
-              <!-- Controls + Prominent Flat Chess Illustration -->
-              <div class="relative z-10 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_310px] gap-lg items-center">
-                <!-- Controls -->
-                <div class="flex flex-col gap-md order-2 md:order-1">
+              <!-- Play Controls -->
+              <div class="hc-play-controls relative z-10 flex flex-col gap-sm">
                   <!-- Match Type Toggle -->
-                  <div class="flex flex-col gap-sm">
+                  <div class="hc-control-group flex flex-col gap-sm">
                     <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Chế độ chơi</span>
                     <div role="radiogroup" aria-label="Chế độ chơi" class="grid grid-cols-2 gap-xs bg-surface p-xs rounded border border-outline-variant">
-                      <button type="button" role="radio" aria-checked="true" data-mode-btn="giao-huu" class="min-h-[48px] px-md py-sm rounded-sm bg-surface-container-high text-on-surface font-label text-label-lg flex items-center justify-center gap-xs border border-outline transition-all duration-state-change ease-state-change">
-                        <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">handshake</span>
+                      <button type="button" role="radio" aria-checked="true" data-mode-btn="giao-huu" class="min-h-[48px] px-md py-sm rounded-sm font-label text-label-lg flex items-center justify-center gap-xs border border-transparent transition-all duration-state-change ease-state-change">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">handshake</span>
                         <span data-design-text-token="label-lg">Giao hữu</span>
                       </button>
-                      <button type="button" role="radio" aria-checked="false" data-mode-btn="xep-hang" class="min-h-[48px] px-md py-sm rounded-sm bg-transparent text-on-surface-variant hover:text-on-surface font-label text-label-md flex items-center justify-center gap-xs border border-transparent transition-all duration-state-change ease-state-change">
+                      <button type="button" role="radio" aria-checked="false" data-mode-btn="xep-hang" class="min-h-[48px] px-md py-sm rounded-sm font-label text-label-md flex items-center justify-center gap-xs border border-transparent transition-all duration-state-change ease-state-change">
                         <span class="material-symbols-outlined text-[18px]" aria-hidden="true">trophy</span>
                         <span data-design-text-token="label-md">Xếp hạng</span>
                       </button>
@@ -222,7 +212,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   </div>
 
                   <!-- Time Control Selector -->
-                  <div class="flex flex-col gap-sm">
+                  <div class="hc-control-group flex flex-col gap-sm">
                     <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Thời gian</span>
                     <div role="radiogroup" aria-label="Thời gian" class="grid grid-cols-3 gap-sm">
                       <button type="button" role="radio" aria-checked="false" data-time-btn="3" aria-label="3 phút, Siêu chớp" title="3 phút · Siêu chớp" class="min-h-[64px] px-xs py-sm rounded bg-surface text-on-surface-variant border border-outline-variant hover:border-outline hover:bg-surface-container-high hover:text-on-surface font-label text-label-md tabular-nums flex flex-col items-center justify-center gap-xs transition-colors duration-state-change ease-state-change">
@@ -238,24 +228,27 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                         <span class="material-symbols-outlined text-[20px] text-success" aria-hidden="true">timer</span>
                       </button>
                     </div>
+                    <p data-time-hint class="hc-time-hint">1+2 = 1 phút, cộng 2 giây mỗi nước</p>
                   </div>
 
                   <div data-invitation hidden></div>
-                  <!-- Primary Action: Tạo bàn -->
-                  <a href="../game/Game.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="min-h-[56px] w-full px-lg py-sm rounded bg-primary text-on-primary font-label text-body-lg font-semibold inline-flex items-center justify-center gap-sm hover:opacity-95 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-all duration-state-change ease-state-change shadow-sm">
-                    <span class="material-symbols-outlined text-[24px]" aria-hidden="true">play_arrow</span>
+                  <!-- Primary Action: Ghép trận nhanh -->
+                  <div class="flex flex-col gap-xs">
+                    <button type="button" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" data-quick-match class="min-h-[56px] w-full px-lg py-sm rounded bg-primary text-on-primary font-label text-body-lg font-semibold inline-flex items-center justify-center gap-sm hover:opacity-95 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-all duration-state-change ease-state-change shadow-sm">
+                      <span class="material-symbols-outlined text-[24px]" aria-hidden="true">bolt</span>
+                      <span data-design-text-token="body-lg">Ghép trận nhanh</span>
+                    </button>
+                    <p data-config-summary class="hc-config-summary" aria-live="polite"></p>
+                  </div>
+                  <!-- Secondary Action: Tạo bàn -->
+                  <a href="../game/Game.html" data-create-room data-component-type="button" data-component-variant="secondary" class="min-h-[48px] w-full px-lg py-sm rounded bg-surface-container-high text-on-surface border border-outline font-label text-body-lg font-semibold inline-flex items-center justify-center gap-xs hover:border-outline hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change">
+                    <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">add</span>
                     <span data-design-text-token="body-lg">Tạo bàn</span>
                   </a>
-                </div>
-
-                <!-- Large Flat Chess Illustration (shrinks first on mobile) -->
-                <div class="order-1 md:order-2 flex items-center justify-center">
-                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrDWeu9AuQeb2n7dXcWZcOis86krPiJIA_LrFiFEIvlUjtfYMQXA3KLEJcDMHlKX47hPjTJthQHv7_wb6DOJsutRHjME0YjEeidhg0FsFVakhax2hw4OeghWA0VbLv_LGmEUAL27d4w1ouLH52XxvFd0KpV8Ck1iME1c0gC7eCpWJq3VRST1s2ubqkuqCbOnpXXQRW7Nf34fEUIbaJZZ8HWMht3aauLXmsNnrL0xfOJN2I0M-clXdLas_Q" alt="Minh họa quân Joker trắng đối đầu quân Mã đen trên ô cờ ngà và xanh xám" class="w-52 h-40 sm:w-60 sm:h-44 md:w-full md:h-64 object-contain rounded">
-                </div>
               </div>
 
               <!-- Thin Divider & Separated Join Room Section -->
-              <div class="relative z-10 pt-lg border-t border-outline-variant flex flex-col gap-sm">
+              <div class="hc-room-join relative z-10 pt-lg border-t border-outline-variant flex flex-col gap-sm">
                 <div class="flex items-center justify-between gap-sm">
                   <label for="room-code-input" data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Tham gia bàn có sẵn</label>
                   <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Mã gồm 6 ký tự</span>
@@ -278,7 +271,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 </div>
                 <div class="flex flex-col gap-xs min-w-0">
                   <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Đấu với máy</span>
-                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Luyện tập theo 4 cấp độ AI</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Luyện tập với bot</span>
                 </div>
               </button>
 
@@ -297,15 +290,18 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <!-- Right Column (336px on desktop, stacks below play controls < 1024px) -->
           <aside class="flex flex-col gap-lg min-w-0">
             <!-- Player Profile Card -->
-            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-container border border-outline-variant rounded-lg p-lg flex items-center gap-md">
-              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAbvNQ0ZyQNwBXa7v4WPYS-1oEBBvxv1ny8BXQFXTDMBctYRuGc84gLgVRsSUTYzg57x81FxUfCGj7OQ5eTql9Y0VVKyrYG8yUYqu7nHZgW0SZGoN3wAjN9EV-T2AZEF5UWd2-LrH7ctkI0eMia1juhPyxu0m-E0-K0PA7MGKUTZ27v2MNsWq2cePhGmjNUNmHT6pbcPNinBJx8O0yDSqUckZXnHm76F6UJ3mnBpfJCONHTySIYUO80NpI" alt="Ảnh đại diện mèo cam của Tuấn Uy" class="w-16 h-16 rounded-full object-cover border-2 border-primary shrink-0">
-              <div class="flex flex-col gap-xs min-w-0">
-                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface truncate">Tuấn Uy</h2>
-                <div class="flex items-center gap-sm">
-                  <span data-design-text-token="body-lg" class="font-body text-body-lg text-primary font-semibold tabular-nums">1.265 Elo</span>
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">· 128 ván</span>
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-container border border-outline-variant rounded-lg p-lg flex flex-col gap-md">
+              <div class="flex items-center gap-md">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAbvNQ0ZyQNwBXa7v4WPYS-1oEBBvxv1ny8BXQFXTDMBctYRuGc84gLgVRsSUTYzg57x81FxUfCGj7OQ5eTql9Y0VVKyrYG8yUYqu7nHZgW0SZGoN3wAjN9EV-T2AZEF5UWd2-LrH7ctkI0eMia1juhPyxu0m-E0-K0PA7MGKUTZ27v2MNsWq2cePhGmjNUNmHT6pbcPNinBJx8O0yDSqUckZXnHm76F6UJ3mnBpfJCONHTySIYUO80NpI" alt="Ảnh đại diện mèo cam của Tuấn Uy" class="w-16 h-16 rounded-full object-cover border-2 border-primary shrink-0">
+                <div class="flex flex-col gap-xs min-w-0">
+                  <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface truncate">Tuấn Uy</h2>
+                  <div class="hc-profile-stats" aria-live="polite">
+                    <span class="hc-profile-meta">1.265 Elo</span>
+                    <span class="hc-profile-games">128 ván đã chơi</span>
+                  </div>
                 </div>
               </div>
+              <div data-language-slot class="hc-language-slot"></div>
             </article>
             <div data-online-resume></div>
           </aside>
@@ -348,13 +344,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           modeButtons.forEach(function (item) {
             var isSelected = item === btn;
             item.setAttribute('aria-checked', isSelected ? 'true' : 'false');
-            item.classList.toggle('bg-surface-container-high', isSelected);
-            item.classList.toggle('text-on-surface', isSelected);
-            item.classList.toggle('border-outline', isSelected);
             item.classList.toggle('text-label-lg', isSelected);
-            item.classList.toggle('bg-transparent', !isSelected);
-            item.classList.toggle('text-on-surface-variant', !isSelected);
-            item.classList.toggle('border-transparent', !isSelected);
             item.classList.toggle('text-label-md', !isSelected);
           });
         });
@@ -364,16 +354,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       timeButtons.forEach(function (btn) {
         btn.addEventListener('click', function () {
           timeButtons.forEach(function (item) {
-            var isSelected = item === btn;
-            item.setAttribute('aria-checked', isSelected ? 'true' : 'false');
-            item.classList.toggle('bg-primary-container', isSelected);
-            item.classList.toggle('text-primary', isSelected);
-            item.classList.toggle('border-2', isSelected);
-            item.classList.toggle('border-primary', isSelected);
-            item.classList.toggle('bg-surface', !isSelected);
-            item.classList.toggle('text-on-surface-variant', !isSelected);
-            item.classList.toggle('border', !isSelected);
-            item.classList.toggle('border-outline-variant', !isSelected);
+            item.setAttribute('aria-checked', item === btn ? 'true' : 'false');
           });
         });
       });

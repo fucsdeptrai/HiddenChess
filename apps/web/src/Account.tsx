@@ -196,6 +196,10 @@ export function Account({
       </section>
     );
   const custom = isProfileImage(backgroundId);
+  const winRate =
+    profile && profile.games_count > 0
+      ? `${Math.round((profile.wins / profile.games_count) * 100)}%`
+      : "—";
   const upload = (kind: "avatar" | "background") => (
     <label className="avatar-upload">
       {kind === "avatar"
@@ -248,7 +252,7 @@ export function Account({
             }
           >
             <Avatar id={avatarId} />
-            <div>
+            <div className="profile-name-body">
               <strong>{editing ? displayName : profile.display_name}</strong>
               {!editing && (
                 <a href="/?view=edit-profile">
@@ -256,6 +260,21 @@ export function Account({
                 </a>
               )}
             </div>
+            {!editing && (
+              <dl
+                className="profile-stats"
+                aria-label={tr("Thống kê hồ sơ", "Profile stats")}
+              >
+                <div>
+                  <dt>{tr("Tổng số ván", "Total games")}</dt>
+                  <dd>{profile.games_count}</dd>
+                </div>
+                <div>
+                  <dt>{tr("Tỉ lệ thắng", "Win rate")}</dt>
+                  <dd>{winRate}</dd>
+                </div>
+              </dl>
+            )}
           </div>
           {!editing ? (
             <>

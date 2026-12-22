@@ -1,5 +1,5 @@
 import { tr } from "./language";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatSquare } from "@hidden-chess/engine";
 import type { Color, Kind } from "@hidden-chess/engine";
 import type { PlayedMove } from "@hidden-chess/engine/game";
@@ -9,33 +9,72 @@ const symbols = { K: "♔", Q: "♛", R: "♜", B: "♝", N: "♞", P: "" };
 
 type Entry = { index: number; label: string; notation: string; icon: string };
 type Round = Partial<Record<Color, Entry>>;
+const fadeWidth = 18;
+
+function syncScrollFade(list: HTMLElement | null) {
+  if (!list) return;
+  const max = list.scrollWidth - list.clientWidth;
+  const scrollable = max > 1;
+  list.toggleAttribute("data-fade-start", scrollable && list.scrollLeft > 1);
+  list.toggleAttribute(
+    "data-fade-end",
+    scrollable && list.scrollLeft < max - 1,
+  );
+}
 
 export function MoveHistory({
   history,
   replay,
-  draw,
-  finished,
   current,
-  resign,
-  undo,
 }: {
   history: readonly PlayedMove<Kind | null>[];
   replay?: (index: number) => void;
-  draw?: () => void;
-  finished?: boolean;
   current?: number;
-  resign?: () => void;
-  undo?: () => void;
 }) {
   const record = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    if (current !== undefined) {
-      record.current?.querySelector('[aria-current="step"]')?.scrollIntoView({
-        block: "nearest",
-        container: "nearest",
-      } as ScrollIntoViewOptions);
-    } else if (record.current && !replay)
-      record.current.scrollTop = record.current.scrollHeight;
+    const list = record.current;
+    if (!list) return;
+    const showCurrent = () => {
+      if (current === 0) {
+        list.scrollLeft = 0;
+        list.scrollTop = 0;
+      } else if (selected) {
+        const tray = list.getBoundingClientRect();
+        const move = selected.getBoundingClientRect();
+        const max = list.scrollWidth - list.clientWidth;
+        const inset =
+          max > 1
+            ? Math.min(
+                fadeWidth,
+                Math.max(0, (list.clientWidth - move.width) / 2),
+              )
+            : 0;
+        const left = list.scrollLeft + move.left - tray.left;
+        const start = Math.max(0, left - inset);
+        const end = Math.min(max, left + move.width + inset - list.clientWidth);
+        list.scrollLeft = Math.max(end, Math.min(start, list.scrollLeft));
+        list.scrollTop +=
+          Math.min(0, move.top - tray.top) +
+          Math.max(0, move.bottom - tray.top - list.clientHeight);
+      } else if (!replay) {
+        list.scrollLeft = list.scrollWidth;
+        list.scrollTop = list.scrollHeight;
+      }
+      syncScrollFade(list);
+    };
+    const selected = list.querySelector('[aria-current="step"]');
+    showCurrent();
+    const frame = requestAnimationFrame(showCurrent);
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(showCurrent);
+    observer?.observe(list);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
   }, [history.length, current, !!replay]);
   const rounds: Round[] = [];
   const pieces = new Map<number, Kind>([
@@ -121,6 +160,7 @@ export function MoveHistory({
           role="list"
           className="history"
           aria-label={tr("Lịch sử nước đi", "Move history")}
+          onScroll={(event) => syncScrollFade(event.currentTarget)}
         >
           {rounds.map((round, index) => (
             <li className="move-row" key={index}>
@@ -135,49 +175,75 @@ export function MoveHistory({
       ) : (
         <p className="move-empty">{tr("Chưa có nước đi", "No moves yet")}</p>
       )}
-      {!finished && (
-        <div className="move-actions">
-          <button
-            type="button"
-            aria-label={tr("Hoàn 1 nước", "Take back")}
-            title={tr("Hoàn 1 nước", "Take back")}
-            onClick={undo}
-            disabled={!undo}
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path
-                fill="currentColor"
-                d="m10 4-8 7 8 7v-5c5.8 0 9.2 2.4 11 6-.5-7.1-4.2-10-11-10V4Z"
-              />
-            </svg>
-          </button>
-          {finished !== undefined && (
-            <button
-              type="button"
-              aria-label={tr("Cầu hòa", "Offer draw")}
-              title={tr("Cầu hòa", "Offer draw")}
-              disabled={!draw}
-              onClick={draw}
-            >
-              ½
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label={tr("Đầu hàng", "Resign")}
-            title={tr("Đầu hàng", "Resign")}
-            onClick={resign}
-            disabled={!resign}
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path
-                fill="currentColor"
-                d="M4 3a1 1 0 0 0-1 1v17a1 1 0 1 0 2 0v-6c2-1 4-.8 6.3.3 3 1.4 6.4 1.8 9.2-.1.3-.2.5-.5.5-.8V5a1 1 0 0 0-1.5-.9c-2.1 1.2-4.4.9-7.3-.5C9.5 2.3 6.7 2.2 4 3Z"
-              />
-            </svg>
-          </button>
-        </div>
-      )}
+    </div>
+  );
+}
+
+export function MoveActions({
+  undo,
+  draw,
+  resign,
+}: {
+  undo?: () => void;
+  draw?: () => void;
+  resign?: () => void;
+}) {
+  const [confirm, setConfirm] = useState<"draw" | "resign" | null>(null);
+  const action = confirm === "draw" ? draw : resign;
+  if (confirm && !action) setConfirm(null);
+  if (confirm && action) {
+    return (
+      <div className="move-actions move-confirm">
+        <p role="status">
+          {confirm === "draw"
+            ? tr("Gửi đề nghị hòa?", "Offer a draw?")
+            : tr("Đầu hàng ván này?", "Resign this game?")}
+        </p>
+        <button type="button" autoFocus onClick={() => setConfirm(null)}>
+          {tr("Hủy", "Cancel")}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setConfirm(null);
+            action();
+          }}
+        >
+          {tr("Xác nhận", "Confirm")}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="move-actions">
+      <button type="button" onClick={undo} disabled={!undo}>
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path
+            fill="currentColor"
+            d="m10 4-8 7 8 7v-5c5.8 0 9.2 2.4 11 6-.5-7.1-4.2-10-11-10V4Z"
+          />
+        </svg>
+        {tr("Xin đi lại", "Request takeback")}
+      </button>
+      <button type="button" onClick={() => setConfirm("draw")} disabled={!draw}>
+        <span className="draw-icon" aria-hidden="true">
+          ½
+        </span>
+        {tr("Cầu hòa", "Offer draw")}
+      </button>
+      <button
+        type="button"
+        onClick={() => setConfirm("resign")}
+        disabled={!resign}
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path
+            fill="currentColor"
+            d="M4 3a1 1 0 0 0-1 1v17a1 1 0 1 0 2 0v-6c2-1 4-.8 6.3.3 3 1.4 6.4.9 9.2-.1.3-.2.5-.5.5-.8V5a1 1 0 0 0-1.5-.9c-2.1 1.2-4.4.9-7.3-.5C9.5 2.3 6.7 2.2 4 3Z"
+          />
+        </svg>
+        {tr("Đầu hàng", "Resign")}
+      </button>
     </div>
   );
 }

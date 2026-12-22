@@ -32,7 +32,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`pnpm dev` áp dụng migration D1 local rồi chạy Vite và API Wrangler (cổng 8787). Mở [sảnh dev](http://localhost:5173/), chọn thời lượng và bấm **Ghép trận nhanh**. Mục **Bảng xếp hạng** ở sảnh hoặc địa chỉ [/?view=leaderboard](http://localhost:5173/?view=leaderboard) hiển thị 200 hồ sơ ảo Elo 200–2000 do migration `0005_virtual_leaderboard.sql` nạp và `0007_english_nicknames.sql` đổi sang biệt danh tiếng Anh hư cấu. Để thử với hai người, dùng một cửa sổ thường và một cửa sổ ẩn danh, chọn cùng thời lượng trong vòng 5 giây. Nếu chưa có đối thủ, hệ thống ghép bot. Khi dev đang chạy, dùng `pnpm exec playwright test -c playwright.dev.config.ts` để kiểm tra ghép trận qua Vite.
+`pnpm dev` áp dụng migration D1 local rồi chạy Vite và API Wrangler (cổng 8787). Mở [sảnh dev](http://localhost:5173/), chọn thời lượng và bấm **Ghép trận nhanh**. Mục **Bảng xếp hạng** ở sảnh hoặc địa chỉ [/?view=leaderboard](http://localhost:5173/?view=leaderboard) hiển thị 200 hồ sơ bot có biệt danh hư cấu, với tổng số hồ sơ mô phỏng ghi ở đầu bảng. Migration `0010_virtual_leaderboard_ratings.sql` đặt Elo riêng theo thể loại cho các hồ sơ này. Bảng hiển thị số ván và tỉ lệ thắng mô phỏng cho bot. Để thử với hai người, dùng một cửa sổ thường và một cửa sổ ẩn danh, chọn cùng thời lượng trong vòng 5 giây. Nếu chưa có đối thủ, hệ thống ghép bot. Khi dev đang chạy, dùng `pnpm exec playwright test -c playwright.dev.config.ts` để kiểm tra ghép trận qua Vite.
 
 Để chỉ chơi chung thiết bị hoặc đấu máy mà không chạy API, dùng `pnpm --filter @hidden-chess/web dev`. Ván local lưu trong trình duyệt và không cần biến môi trường.
 
