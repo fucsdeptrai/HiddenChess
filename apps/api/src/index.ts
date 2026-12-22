@@ -1,5 +1,7 @@
+import { captureView } from "@hidden-chess/engine/game";
+import type { Color } from "@hidden-chess/engine";
 import { z } from "zod";
-import { ratingModes } from "@hidden-chess/match";
+import { activeGameLimit, ratingModes } from "@hidden-chess/match";
 import { actorFor, authRoute, issueSession } from "./auth";
 import { leaderboard } from "./leaderboard";
 import { roomCall, roomConfig, timeConfig } from "./room";
@@ -342,6 +344,19 @@ export default {
       return issueSession(env, request, `guest:${crypto.randomUUID()}`);
     }
     if (!actor) return fail("Cần phiên hợp lệ.", 401);
+    if (path === "/api/rooms/active" && request.method === "GET") {
+      const { results } = await env.DB.prepare(
+        "SELECT room_id FROM active_games WHERE scope=? AND actor_ref=? AND deadline_ms>? ORDER BY deadline_ms DESC LIMIT ?",
+      )
+        .bind(
+          env.ACTIVE_GAMES_SCOPE ?? "maskchess",
+          actor.ref,
+          Date.now(),
+          activeGameLimit,
+        )
+        .all<{ room_id: string }>();
+      return json(results.map(({ room_id }) => room_id));
+    }
     const activeRoom = path.match(/^\/api\/rooms\/([0-9a-f-]{36})\/active$/);
     if (activeRoom && request.method === "GET")
       return roomCall(env, activeRoom[1], "/active", actor);
@@ -471,11 +486,24 @@ export default {
     const game = path.match(/^\/api\/games\/([0-9a-f-]{36})$/);
     if (game && request.method === "GET") {
       const record = await env.DB.prepare(
-        "SELECT mode,ended_at,outcome,reason,ply,rating_status,public_replay FROM games JOIN seats ON seats.game_id=games.id WHERE actor_ref=? AND games.id=?",
+        "SELECT mode,ended_at,outcome,reason,ply,rating_status,public_replay,seats.side FROM games JOIN seats ON seats.game_id=games.id WHERE actor_ref=? AND games.id=?",
       )
         .bind(actor.ref, game[1])
-        .first();
-      return record ? json(record) : fail("Không tìm thấy ván.", 404);
+        .first<{ side: Color; public_replay: string | null }>();
+      if (!record) return fail("Không tìm thấy ván.", 404);
+      const { side, public_replay, ...summary } = record;
+      if (!public_replay) return json({ ...summary, public_replay });
+      const replay = JSON.parse(public_replay);
+      const captures = captureView(
+        replay.history,
+        replay.pendingPromotion ?? null,
+        side,
+        replay.initialBoard,
+      );
+      return json({
+        ...summary,
+        public_replay: JSON.stringify({ ...replay, ...captures }),
+      });
     }
     return fail("Không tìm thấy trang.", 404);
   },

@@ -88,6 +88,18 @@ body:has([data-invitation]:not([hidden])) [inert]{opacity:.48}
 .hc-resume-online:hover{background:#40314f}
 .hc-resume-online:focus-visible{outline:2px solid #efdbff;outline-offset:2px}
 [data-online-resume]:empty{display:none}
+.hc-resume-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-weight:700}
+.hc-resume-scroll{display:grid;grid-auto-flow:column;grid-auto-columns:100%;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding-bottom:4px}
+.hc-resume-scroll.multiple{grid-auto-columns:84%}
+.hc-resume-scroll.multiple .hc-resume-board{cursor:grab;user-select:none}
+.hc-resume-scroll[data-dragging]{scroll-snap-type:none;cursor:grabbing}
+.hc-resume-scroll[data-dragging] .hc-resume-board{cursor:grabbing}
+.hc-resume-scroll:focus-visible{outline:2px solid #efdbff;outline-offset:2px}
+.hc-resume-scroll .hc-resume-card{scroll-snap-align:start;min-width:0}
+.hc-resume-nav{display:flex;gap:6px}
+.hc-resume-nav button{width:44px;height:44px;border:1px solid #8160a4;border-radius:8px;color:#efdbff;background:#2d2439;cursor:pointer}
+.hc-resume-title{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:700}
+.hc-resume-error{color:#ffadad;margin-top:6px}
 .hc-resume-card{display:grid;gap:10px;background:#24252a;border:1px solid #373841;border-radius:14px;padding:12px}
 .hc-resume-board{display:grid;grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));aspect-ratio:1;overflow:hidden;border-radius:7px}
 .hc-resume-board>span{display:grid;place-items:center;background:#f2edde;min-width:0;min-height:0}
@@ -150,9 +162,10 @@ aside.hc-live{gap:0;align-self:center;color:#505054;background:white;border-radi
 .hc-live .panel .actions{justify-content:center;padding:6px}
 .hc-live .panel button,.hc-live .record-nav button{background:#f5f5f5;color:#505054;border:none}
 .hc-live .record-nav{display:grid;grid-template-columns:repeat(5,1fr);background:#f6f6f6;border-block:1px solid #ddd}
-.hc-live .record-nav button{font-family:"DejaVu Sans",sans-serif;font-size:17px;border-radius:0;line-height:1}
+.hc-live .record-nav button{border-radius:0;line-height:1}
+.hc-live .record-nav > button{display:grid;place-items:center}
 .record-nav details{position:relative}
-.record-nav summary{display:grid;place-items:center;height:44px;cursor:pointer;font-size:20px}
+.record-nav summary{display:grid;place-items:center;height:44px;cursor:pointer}
 .record-nav summary::-webkit-details-marker{display:none}
 .record-nav .actions{position:absolute;right:4px;top:100%;width:150px;z-index:5;background:white;box-shadow:0 3px 14px #0003;padding:6px;border-radius:8px}
 .record-nav .actions button{width:100%;font:inherit}
@@ -209,7 +222,12 @@ aside.hc-live button:not(:disabled):hover,.record-nav summary:hover{background:#
 .hc-live .player-avatar img{width:100%;height:100%;object-fit:cover}
 .hc-live .player-rating{flex-shrink:0;margin-inline-start:auto;font-variant-numeric:tabular-nums;font-weight:700}
 .hc-live .player-turn{font-size:11px}
+.hc-live .player-name{display:grid;min-width:0}
 .hc-live .player strong{overflow-wrap:anywhere}
+.hc-live .player .captured-pieces{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.hc-live .captured-pieces [role="img"]{position:relative}
+.hc-live .captured-pieces img{display:block;width:24px;height:24px}
+.hc-live .captured-pieces small{position:absolute;inset:auto -2px -1px auto;font-size:10px;line-height:1;font-weight:700;color:#fff;text-shadow:0 1px 2px #14151a,0 0 3px #14151a;font-variant-numeric:tabular-nums}
 .hc-live .error{color:#b12232}
 @media(max-width:1023px){
 .hc-live .player,.hc-live .player>.actions{flex-wrap:nowrap}
@@ -223,6 +241,21 @@ aside.hc-live button:not(:disabled):hover,.record-nav summary:hover{background:#
 @media(min-width:1024px){
 html[data-game-screen],html[data-game-screen] body{height:100%;overflow:hidden}
 .game-shell,#game-main{height:100dvh}
+#game-main .game-workspace{
+  --capture-rail:60px;
+  --capture-piece:clamp(24px,calc(var(--board-size) / 14),42px);
+  --board-size:min(704px,calc(100dvh - 32px),calc(100vw - 488px - var(--capture-rail)));
+  position:relative;width:max-content;max-width:100%;padding-inline-start:var(--capture-rail);
+}
+aside.hc-live .player .captured-pieces{
+  position:absolute;inset-inline-start:0;width:52px;max-height:calc(var(--board-size) / 2 - 4px);
+  flex-direction:column;flex-wrap:nowrap;gap:4px;padding:5px 0;overflow:auto;
+  background:#222328;border-radius:6px;
+}
+aside.hc-live .player:first-child .captured-pieces{top:calc(50% - var(--board-size) / 2)}
+aside.hc-live .player:last-child .captured-pieces{bottom:calc(50% - var(--board-size) / 2)}
+aside.hc-live .captured-pieces img{width:var(--capture-piece);height:var(--capture-piece)}
+aside.hc-live .captured-pieces small{font-size:12px}
 .hc-seat{display:none}
 aside.hc-live{background:transparent;box-shadow:none;max-height:calc(100dvh - 32px)}
 aside.hc-live>:is(.player,.record-nav){flex-shrink:0}
@@ -486,20 +519,22 @@ export function StitchHome({
   local,
   room,
   invitation,
-  resume,
-  resumeOnline,
-  onlinePreview,
+  activeGames,
+  error,
 }: {
   profile: Profile | null;
   navigate: (page: Destination) => void;
   local: (mode: "local" | "bot", time: TimeControl) => void;
   invitation: ReactNode;
   room: (intent: RoomIntent) => void;
-  resume: boolean;
-  resumeOnline?: () => void;
-  onlinePreview?: ActiveRoomPreview;
+  activeGames: { id: string; preview: ActiveRoomPreview; open: () => void }[];
+  error: string;
 }) {
   const options = useAuthOptions();
+  const scroll = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ start: number; scrollLeft: number } | undefined>(
+    undefined,
+  );
   const [doc, setDoc] = useState<Document | null>(null);
   useLayoutEffect(() => {
     if (!doc) return;
@@ -519,11 +554,6 @@ export function StitchHome({
           : tr("Chơi với tư cách khách", "Playing as guest");
     }
     showRating();
-    const resumeButton = doc.querySelector<HTMLButtonElement>("[data-resume]");
-    if (resumeButton) {
-      resumeButton.textContent = tr("Tiếp tục ván", "Resume game");
-      resumeButton.hidden = !resume;
-    }
     const modes = doc.querySelectorAll(
       '[data-component-id="card-interactive-2"]',
     );
@@ -566,8 +596,7 @@ export function StitchHome({
     function click(event: MouseEvent) {
       if (destinations(event, navigate)) return;
       const target = (event.target as Element).closest("a,button");
-      if (target?.matches("[data-resume]")) navigate("play");
-      else if (target?.matches("[data-time-btn]")) showRating();
+      if (target?.matches("[data-time-btn]")) showRating();
       else if (target?.matches("[data-quick-match]")) intent("quick");
       else if (target?.matches('[data-component-id="button-primary"]')) {
         event.preventDefault();
@@ -589,7 +618,7 @@ export function StitchHome({
       doc.removeEventListener("click", click);
       code?.removeEventListener("keydown", enter);
     };
-  }, [doc, profile, navigate, local, room, resume]);
+  }, [doc, profile, navigate, local, room]);
   const slot = doc?.querySelector<HTMLElement>("[data-invitation]");
   const waiting = !!invitation;
   useLayoutEffect(() => {
@@ -616,59 +645,148 @@ export function StitchHome({
     <>
       <Frame kind="home" loaded={setDoc} />
       {onlineResume &&
-        resumeOnline &&
+        (activeGames.length > 0 || error) &&
         createPortal(
-          <div className="hc-resume-card">
-            {onlinePreview && (
-              <div
-                className="hc-resume-board"
-                role="img"
-                aria-label={tr("Thế cờ hiện tại", "Current chess position")}
-              >
-                {Array.from({ length: 64 }, (_, index) => {
-                  const row = Math.floor(index / 8);
-                  const file = index % 8;
-                  const square =
-                    onlinePreview.side === "w"
-                      ? (7 - row) * 8 + file
-                      : row * 8 + 7 - file;
-                  const piece = onlinePreview.board[square];
-                  const dark = (row + file) % 2 === 1;
-                  const marked =
-                    onlinePreview.last?.from === square ||
-                    onlinePreview.last?.to === square;
-                  return (
-                    <span
-                      key={square}
-                      data-square={square}
-                      className={`${dark ? "dark" : ""} ${marked ? "last" : ""}`}
-                      aria-hidden="true"
-                    >
-                      {piece && (
-                        <PieceImage
-                          size={36}
-                          color={piece.color}
-                          kind={
-                            piece.hidden
-                              ? (profile?.skin_id ?? "A")
-                              : piece.kind
+          <>
+            {activeGames.length > 0 && (
+              <>
+                <div className="hc-resume-heading">
+                  <h2>
+                    {tr("Ván đang chơi", "Active games")} ({activeGames.length})
+                  </h2>
+                  {activeGames.length > 1 && (
+                    <div className="hc-resume-nav">
+                      {([-1, 1] as const).map((direction) => (
+                        <button
+                          key={direction}
+                          type="button"
+                          aria-label={
+                            direction < 0
+                              ? tr("Ván trước", "Previous game")
+                              : tr("Ván tiếp theo", "Next game")
                           }
-                          covered={piece.hidden}
-                        />
-                      )}
-                    </span>
-                  );
-                })}
-              </div>
+                          onClick={() => {
+                            const list = scroll.current;
+                            if (list)
+                              list.scrollBy({
+                                left: direction * list.clientWidth * 0.85,
+                                behavior: "smooth",
+                              });
+                          }}
+                        >
+                          {direction < 0 ? "‹" : "›"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div
+                  ref={scroll}
+                  className={`hc-resume-scroll${activeGames.length > 1 ? " multiple" : ""}`}
+                  tabIndex={activeGames.length > 1 ? 0 : undefined}
+                  role="region"
+                  aria-label={tr("Chọn ván đang chơi", "Choose an active game")}
+                  onDragStart={(event) => event.preventDefault()}
+                  onPointerDown={(event) => {
+                    if (
+                      activeGames.length < 2 ||
+                      event.pointerType !== "mouse" ||
+                      event.button !== 0 ||
+                      !(event.target as Element).closest(".hc-resume-board")
+                    )
+                      return;
+                    const list = event.currentTarget;
+                    drag.current = {
+                      start: event.clientX,
+                      scrollLeft: list.scrollLeft,
+                    };
+                    list.dataset.dragging = "";
+                    list.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerMove={(event) => {
+                    const pointer = drag.current;
+                    if (pointer)
+                      event.currentTarget.scrollLeft =
+                        pointer.scrollLeft + pointer.start - event.clientX;
+                  }}
+                  onLostPointerCapture={(event) => {
+                    drag.current = undefined;
+                    delete event.currentTarget.dataset.dragging;
+                  }}
+                >
+                  {activeGames.map(({ id, preview, open }) => (
+                    <article key={id} className="hc-resume-card">
+                      <h3 className="hc-resume-title">
+                        {preview.mode === "local"
+                          ? tr("Chơi chung", "Pass and play")
+                          : preview.mode === "bot"
+                            ? tr("Đấu máy", "Play a bot")
+                            : preview.mode === "ranked"
+                              ? tr("Xếp hạng", "Rated")
+                              : tr("Giao hữu", "Casual")}
+                        {preview.opponent && ` · ${preview.opponent}`}
+                      </h3>
+                      <div
+                        className="hc-resume-board"
+                        role="img"
+                        aria-label={tr(
+                          "Thế cờ hiện tại",
+                          "Current chess position",
+                        )}
+                      >
+                        {Array.from({ length: 64 }, (_, index) => {
+                          const row = Math.floor(index / 8);
+                          const file = index % 8;
+                          const square =
+                            preview.side === "w"
+                              ? (7 - row) * 8 + file
+                              : row * 8 + 7 - file;
+                          const piece = preview.board[square];
+                          const dark = (row + file) % 2 === 1;
+                          const marked =
+                            preview.last?.from === square ||
+                            preview.last?.to === square;
+                          return (
+                            <span
+                              key={square}
+                              data-square={square}
+                              className={`${dark ? "dark" : ""} ${marked ? "last" : ""}`}
+                              aria-hidden="true"
+                            >
+                              {piece && (
+                                <PieceImage
+                                  size={36}
+                                  color={piece.color}
+                                  kind={
+                                    piece.hidden
+                                      ? (profile?.skin_id ?? "A")
+                                      : piece.kind
+                                  }
+                                  covered={piece.hidden}
+                                />
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
+                      <button
+                        className="hc-resume-online"
+                        type="button"
+                        onClick={open}
+                      >
+                        {tr("Quay lại ván", "Return to game")}
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              </>
             )}
-            <button
-              className="hc-resume-online"
-              type="button"
-              onClick={resumeOnline}
-            >
-              {tr("Quay lại ván", "Return to game")}
-            </button>
-          </div>,
+            {error && (
+              <p role="status" className="hc-resume-error">
+                {error}
+              </p>
+            )}
+          </>,
           onlineResume,
         )}
       {slot && invitation && createPortal(invitation, slot)}

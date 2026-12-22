@@ -590,3 +590,45 @@ Engine chung của Đấu máy và Ghép nhanh trả lệnh phong Hậu ngay khi
 Sảnh, bàn cờ và màn hình tải của MaskChess dùng tiếng Anh khi trình duyệt chưa lưu lựa chọn. Tiếng Việt đã chọn tiếp tục được dùng sau reload. Tham số `?lang=vi` hoặc `?lang=en` đổi ngôn ngữ cho lần mở đó. Bộ E2E có dữ liệu tiếng Việt riêng cho các ca cũ và có ca với trình duyệt chưa lưu ngôn ngữ.
 
 Đạt build, typecheck, lint, format và ba ca Playwright tập trung cho màn hình tải, ngôn ngữ mặc định và đổi ngôn ngữ. Các ca Chrome liên quan đến bố cục bàn, ghép bot gửi chat và quay lại bàn cũng đã qua trong lượt kiểm tra bản phát hành.
+
+### Hủy nước đi trước và xem quân đã ăn
+
+Nhấp chuột phải trên bàn để hủy nước đi trước đã xếp trên desktop. Trên màn hình cảm ứng, dùng nút **Bỏ nước đi trước**. Các quân đã ăn hiện cạnh tên bên bắt và cập nhật khi tua lại. Chỉ bên bắt thấy danh tính của quân bị bắt khi còn úp, kể cả khi truy cập lịch sử ván qua API. Bên mất quân và người chơi chung màn hình thấy Joker. Danh tính đã công khai của quân mở vẫn hiện cho cả hai bên.
+
+Thử local bằng hai cửa sổ vào cùng bàn. Xếp một nước khi chờ lượt, nhấp chuột phải rồi cho đối thủ đi để xác nhận nước đã xếp không chạy. Sau khi ăn quân còn úp, đối chiếu hàng quân đã ăn, lịch sử và nút tua ở hai cửa sổ. Ảnh [desktop](docs/evidence/captures-chromium.png) và [iPhone mô phỏng](docs/evidence/captures-mobile.png).
+
+Đạt build, typecheck, lint, format, 84 ca Vitest (1 ca arena tùy chọn được bỏ qua) và 10 ca Playwright trên Chrome desktop và WebKit mô phỏng iPhone. Playwright xác nhận quyền xem từ hai phiên độc lập, cả trong ván lẫn API bản đã lưu. Môi trường kiểm tra dùng Node 26 và pnpm báo dự án yêu cầu Node 24. Chưa kiểm tra trên điện thoại thật.
+
+### Gom quân đã ăn theo loại và skin
+
+Trên desktop, hai cụm quân đã ăn nằm dọc mép trái, sát đầu bàn của bên bắt và đổi vị trí khi xoay bàn. Trên điện thoại, cụm nằm cạnh tên người chơi. Quân cùng loại dùng chung một hình và có số đếm từ hai quân trở lên. Khi bên xem chưa biết danh tính của quân bị ăn lúc còn úp, cụm dùng mặt nạ theo skin đang trang bị.
+
+Ca Playwright với skin Shadow đi b1–c3, a7–a6, c3×c7, a6–a5, c7×d7. Trắng thấy Tốt ×2 và Đen thấy mặt nạ Shadow ×2. Kiểm tra thêm xoay bàn, tua nước, hủy premove và quyền xem trong API lịch sử. Đạt build, typecheck, lint, format, 84 ca Vitest và 4 ca Playwright trên Chrome desktop và iPhone mô phỏng. Ảnh góc nhìn Đen trên [desktop](docs/evidence/grouped-captures-chromium.png) và [iPhone mô phỏng](docs/evidence/grouped-captures-mobile.png).
+
+### Đồng nhất nút tua trên Safari và tăng cỡ quân đã ăn
+
+Bốn nút tua và nút tùy chọn dùng biểu tượng SVG cùng kiểu trên Chrome và Safari. Quân đã ăn rộng 24 px trên điện thoại và lên đến 42 px trên desktop tùy kích thước bàn. Khi kiểm tra tay, đi một nước rồi so thanh tua trên Safari và Chrome, sau đó ăn quân để xem cỡ biểu tượng và số đếm.
+
+Đạt build, typecheck, lint, format và 6 ca Playwright trên Chrome, WebKit desktop và iPhone mô phỏng. Đã đối chiếu ảnh riêng của thanh tua trên ba môi trường. Ảnh bàn cờ trên [Chrome](docs/evidence/game-ui-chromium.png) và [iPhone mô phỏng](docs/evidence/game-ui-mobile.png).
+
+### Bảng kết quả thắng và thua
+
+Bảng kết quả dùng cúp vàng cho bên thắng và vua bạc nghiêng cho bên thua. Ba ô thống kê hiển thị thời lượng thực từ khi tạo ván, số nước đã hoàn tất của cả hai bên và Elo mới kèm mức thay đổi. Ván không xếp hạng hiện dấu gạch ở ô Elo. Bản lưu cũ thiếu mốc giờ bắt đầu hiện dấu gạch ở ô thời gian. Ván hết giờ chốt thời lượng theo hạn của đồng hồ, kể cả khi xử lý trễ. Nút Phân tích ván đấu mở phần xem lại từ bảng kết quả.
+
+Đạt build, typecheck, lint, format, 85 ca Vitest (1 ca arena tùy chọn được bỏ qua) và 6 ca Playwright trên Chrome desktop và iPhone mô phỏng. Đã kiểm tra ván xếp hạng ở hai góc nhìn, ván chung máy có phân tích và ván hủy khi quá hạn khai cuộc. Ảnh [thắng desktop](docs/evidence/match-result-victory-desktop.png), [thua desktop](docs/evidence/match-result-defeat-desktop.png), [thắng trên iPhone mô phỏng](docs/evidence/match-result-victory-mobile.png) và [thua trên iPhone mô phỏng](docs/evidence/match-result-defeat-mobile.png).
+
+### Hủy premove bằng chuột trái
+
+Nhấp chuột trái, chuột phải hoặc chạm vào một ô trên bàn để hủy nước đi trước đang xếp. Thử bằng cách kéo b8–c6 khi chưa tới lượt, hủy rồi cho Trắng đi b1–c3. Kiểm tra b8 vẫn còn quân và lịch sử chỉ có nước của Trắng. Nút **Bỏ nước đi trước** vẫn hoạt động.
+
+Đạt build, typecheck, lint, định dạng các file sửa, 6 ca Vitest liên quan và 6 ca Playwright trên Chrome, WebKit desktop và iPhone mô phỏng. Ảnh sau khi hủy trên [desktop](docs/evidence/premove-cancelled-chromium.png) và [iPhone mô phỏng](docs/evidence/premove-cancelled-mobile.png).
+
+### Nhiều ván đang chơi ở sảnh
+
+Sảnh hiển thị các ván giao hữu, xếp hạng, đấu máy và chơi chung máy dưới thẻ hồ sơ. Mỗi ván có thế cờ hiện tại và nút **Quay lại ván**. Khi có nhiều ván, vuốt ngang trên điện thoại, kéo bàn xem trước bằng chuột hoặc dùng mũi tên để chuyển thẻ. Đồng hồ vẫn chạy khi chuyển ván và bot offline có thể trả lời trong tab đang mở. Ván xếp hạng vẫn có khóa một ván cho mỗi tài khoản.
+
+IndexedDB lưu riêng từng ván offline theo ID và vẫn đọc được bản lưu cũ. D1 dùng migration `0009_active_games.sql` để tra phòng và giữ tối đa 20 suất online mỗi người theo môi trường. Durable Object giữ state của từng ván và cung cấp thế cờ đã lọc cho sảnh. Giao diện đếm cả ván online và ván offline khi có kết nối. Ván offline gắn với trình duyệt; giới hạn giữa các thiết bị chỉ áp dụng cho ván online.
+
+Kiểm tra tay bằng cách bắt đầu một ván chơi chung và một ván đấu máy, đi nước đầu hai bên rồi về sảnh. Kéo qua các thẻ, mở lại từng ván và tải lại trang để kiểm tra đúng thế cờ. Với giao hữu, vào hai phòng khác nhau rồi về sảnh để kiểm tra cả hai phòng có mặt. Ảnh [desktop](docs/evidence/active-games-desktop.png) và [iPhone mô phỏng](docs/evidence/active-games-mobile.png).
+
+Đạt build, typecheck, lint, format, 85 ca Vitest (1 ca arena tùy chọn được bỏ qua) và 27 ca Playwright trên Chrome, WebKit desktop và iPhone mô phỏng. Đã kiểm tra 20 ván offline, ván hết giờ giải phóng suất và hai phòng tranh suất online thứ 20. Chưa thử trên điện thoại thật hoặc triển khai production. Bước phát hành kế tiếp là áp dụng migration D1 trước khi cập nhật Worker.

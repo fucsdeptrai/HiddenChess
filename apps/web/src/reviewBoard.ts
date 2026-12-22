@@ -1,9 +1,13 @@
 import { createGame, projectBoard } from "@hidden-chess/engine";
+import type { Kind } from "@hidden-chess/engine";
 import type { PlayedMove } from "@hidden-chess/engine/game";
 
 // Start with covered roles only. A later reveal must not appear in earlier positions.
 const initial = projectBoard(createGame((max) => max - 1).board);
-export function reviewBoard(history: readonly PlayedMove[], ply: number) {
+export function reviewBoard(
+  history: readonly PlayedMove<Kind | null>[],
+  ply: number,
+) {
   const board = [...initial];
   for (const move of history.slice(0, ply)) {
     const piece = board[move.from]!;

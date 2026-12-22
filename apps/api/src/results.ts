@@ -1,6 +1,6 @@
 import { projectBoard } from "@hidden-chess/engine";
 import type { Match, RatingMode } from "@hidden-chess/match";
-import { matchView, ratingMode } from "@hidden-chess/match";
+import { ratingMode } from "@hidden-chess/match";
 import { hash } from "./types";
 import type { Env } from "./types";
 
@@ -112,14 +112,13 @@ export async function settle(env: Env, task: ResultTask) {
         .run();
     return;
   }
-  const view = matchView(match);
   const { winner, reason } = match.result;
   const replay = {
     initialBoard: match.initial ? projectBoard(match.initial.board) : undefined,
-    board: view.board,
-    history: view.history,
+    board: projectBoard(match.game.board),
+    history: match.game.history,
     pendingPromotion: match.game.pendingPromotion,
-    result: view.result,
+    result: match.result,
   };
   const digest = await hash(
     JSON.stringify([

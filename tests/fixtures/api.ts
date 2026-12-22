@@ -3,6 +3,7 @@ import { RoomDO } from "../../apps/api/src/room";
 import { actorFor } from "../../apps/api/src/auth";
 import { createMatch } from "../../packages/match/src/index";
 import type { Match } from "../../packages/match/src/index";
+import { createGame } from "../../packages/engine/src/index";
 import { positionFixture } from "../../packages/engine/src/fixtures";
 import type { Env } from "../../apps/api/src/types";
 
@@ -28,6 +29,12 @@ export class TestRoomDO extends RoomDO {
           }),
           Date.now(),
         );
+      } else if (room.game && path === "/__fixture/captures") {
+        room.game = createMatch(
+          room.game,
+          createGame((max) => max - 1),
+          Date.now(),
+        );
       } else if (room.game && path === "/__fixture/expire-clock") {
         room.game.clock.anchorMs -=
           room.game.clock.remaining[room.game.clock.active ?? "w"] + 1;
@@ -48,12 +55,28 @@ export default {
       url.port === "8788"
     ) {
       const match = url.pathname.match(
-        /^\/__fixture\/rooms\/([a-f0-9-]{36})\/(promotion|expire-clock|expire-invite)$/,
+        /^\/__fixture\/rooms\/([a-f0-9-]{36})\/(promotion|captures|expire-clock|expire-invite)$/,
       );
       if (match)
         return env.ROOMS.get(env.ROOMS.idFromName(match[1])).fetch(
           `https://room.internal/__fixture/${match[2]}`,
         );
+      if (url.pathname === "/__fixture/active-games") {
+        const actor = await actorFor(env, request);
+        if (!actor) return new Response(null, { status: 401 });
+        await env.DB.batch(
+          Array.from({ length: 19 }, (_, index) =>
+            env.DB.prepare("INSERT INTO active_games VALUES (?,?,?,?,?)").bind(
+              env.ACTIVE_GAMES_SCOPE ?? "maskchess",
+              actor.ref,
+              `fixture-room-${index}`,
+              `fixture-game-${index}`,
+              Date.now() + 60000,
+            ),
+          ),
+        );
+        return new Response(null, { status: 204 });
+      }
       if (url.pathname === "/__fixture/skin") {
         const actor = await actorFor(env, request);
         if (!actor?.userId) return new Response(null, { status: 401 });

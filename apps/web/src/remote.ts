@@ -7,11 +7,16 @@ import type { View } from "./local";
 export const activeRoomKey = "maskchess-active-room";
 export type ActiveRoomPreview = {
   board: View["board"];
+  mode?: View["mode"];
+  opponent?: string;
+  startedAt?: number;
   side: Color;
   last?: { from: number; to: number };
 };
 
 const serverMessages: Record<string, string> = {
+  "Chỉ có thể chơi tối đa 20 ván cùng lúc.":
+    "You can play up to 20 games at once.",
   "Cấu hình bàn không hợp lệ.": "Invalid room settings.",
   "Xếp hạng chưa khả dụng.": "Ranked games are unavailable.",
   "Chưa tạo được mã mời.": "Cannot create an invite code.",
@@ -94,6 +99,7 @@ export type Snapshot = {
     closed: boolean;
     quick: boolean;
     noCloseOpponent?: boolean;
+    gameLimit?: boolean;
     bot: boolean;
     botAvatar?: string;
     rankedAvailable: boolean;

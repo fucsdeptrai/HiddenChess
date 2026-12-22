@@ -1,10 +1,10 @@
 import { tr } from "./language";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import type { Color } from "@hidden-chess/engine";
+import type { Color, Kind } from "@hidden-chess/engine";
 import { clockAt, openingDeadline } from "@hidden-chess/match";
 import type { View } from "./local";
-import { PieceImage, colorName } from "./Board";
+import { PieceImage, colorName, names } from "./Board";
 
 const resultText = {
   mate: tr("Chiếu hết", "Checkmate"),
@@ -38,6 +38,8 @@ export function Player({
   name,
   avatar,
   rating,
+  capturedThrough,
+  skin = "A",
 }: {
   view: View | null;
   color: Color;
@@ -48,6 +50,8 @@ export function Player({
   name?: string;
   avatar?: ReactNode;
   rating?: number;
+  capturedThrough?: number;
+  skin?: string;
 }) {
   const [, tick] = useState(0);
   const activeClock = view?.clock.active;
@@ -70,6 +74,22 @@ export function Player({
       : view && view.mode !== "local"
         ? view.players[color]
         : undefined);
+  const captures = new Map<Kind | null, { color: Color; count: number }>();
+  if (view && capturedThrough !== undefined) {
+    const pending =
+      capturedThrough === view.history.length ? view.pendingPromotion : null;
+    const moves = [
+      ...view.history.slice(0, capturedThrough),
+      ...(pending ? [pending] : []),
+    ];
+    for (const move of moves) {
+      if (move.color !== color || !move.captured) continue;
+      const { kind, color: capturedColor } = move.captured;
+      const group = captures.get(kind);
+      if (group) group.count++;
+      else captures.set(kind, { color: capturedColor, count: 1 });
+    }
+  }
   return (
     <div className="player" data-color={color}>
       <span
@@ -80,7 +100,37 @@ export function Player({
         }}
       >
         {avatar ?? <PieceImage color={color} kind="K" size={30} />}
-        <strong>{label ?? colorName(color)}</strong>
+        <span className="player-name">
+          <strong>{label ?? colorName(color)}</strong>
+          {captures.size > 0 && (
+            <span
+              className="captured-pieces"
+              role="group"
+              aria-label={tr("Quân đã ăn", "Captured pieces")}
+            >
+              {Array.from(captures, ([kind, { color, count }]) => {
+                const name = kind ? names[kind] : tr("Quân úp", "Hidden piece");
+                const label = count > 1 ? `${name} ×${count}` : name;
+                return (
+                  <span
+                    key={kind ?? "A"}
+                    role="img"
+                    aria-label={label}
+                    title={label}
+                  >
+                    <PieceImage
+                      color={color}
+                      kind={kind ?? skin}
+                      covered={kind === null}
+                      size={24}
+                    />
+                    {count > 1 && <small aria-hidden="true">{count}</small>}
+                  </span>
+                );
+              })}
+            </span>
+          )}
+        </span>
         {active && (
           <small className="player-turn">{tr("Đến lượt", "To move")}</small>
         )}
@@ -226,10 +276,18 @@ export function RecordNav({
     >
       {(
         [
-          [tr("Về đầu ván", "Start of game"), "⏮", 0],
-          [tr("Nước trước", "Previous move"), "◀", current - 1],
-          [tr("Nước sau", "Next move"), "▶", current + 1],
-          [tr("Về cuối ván", "End of game"), "⏭", total],
+          [
+            tr("Về đầu ván", "Start of game"),
+            "M3 6h2v12H3zM12 6v12l-6-6zM19 6v12l-6-6z",
+            0,
+          ],
+          [tr("Nước trước", "Previous move"), "M17 4v16L5 12z", current - 1],
+          [tr("Nước sau", "Next move"), "M7 4v16l12-8z", current + 1],
+          [
+            tr("Về cuối ván", "End of game"),
+            "M21 6h-2v12h2zM12 6v12l6-6zM5 6v12l6-6z",
+            total,
+          ],
         ] as const
       ).map(([label, icon, ply]) => (
         <button
@@ -239,7 +297,15 @@ export function RecordNav({
           disabled={disabled || ply === current || ply < 0 || ply > total}
           onClick={() => goTo(ply)}
         >
-          {icon}
+          <svg
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d={icon} />
+          </svg>
         </button>
       ))}
       <details>
@@ -247,7 +313,17 @@ export function RecordNav({
           aria-label={tr("Tùy chọn ván cờ", "Game options")}
           title={tr("Tùy chọn ván cờ", "Game options")}
         >
-          ☰
+          <svg
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            aria-hidden="true"
+          >
+            <path d="M5 6h14M5 12h14M5 18h14" />
+          </svg>
         </summary>
         <div className="actions">
           <div className="record-nav-tools">
@@ -296,6 +372,7 @@ export function ResultCard({
   live,
   newOpponent,
   newOpponentDisabled,
+  analyze,
   again,
 }: {
   view: View;
@@ -304,6 +381,7 @@ export function ResultCard({
   live: boolean;
   newOpponent?: () => void;
   newOpponentDisabled?: boolean;
+  analyze?: () => void;
   again: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -319,7 +397,23 @@ export function ResultCard({
   const result = view.result;
   if (!open || !live || !result) return null;
   const cancelled = result.reason === "opening-timeout";
-  const won = result.winner && (!side || side === result.winner);
+  const outcome = cancelled
+    ? "cancelled"
+    : !result.winner
+      ? "draw"
+      : !side || side === result.winner
+        ? "victory"
+        : "defeat";
+  const badge =
+    outcome === "victory"
+      ? tr("Chiến thắng", "Victory")
+      : tr("Thất bại", "Defeat");
+  const seconds =
+    view.durationMs === undefined ? null : Math.floor(view.durationMs / 1000);
+  const duration =
+    seconds === null
+      ? "—"
+      : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   const title = cancelled
     ? tr("Ván đã hủy", "Game cancelled")
     : result.winner
@@ -340,9 +434,7 @@ export function ResultCard({
     <section
       className="hc-result"
       aria-label={tr("Kết quả ván đấu", "Game result")}
-      style={{
-        borderColor: won ? "#f7cc65" : result.winner ? "#f48787" : "#9ecbff",
-      }}
+      data-outcome={outcome}
     >
       <button
         className="result-close"
@@ -352,34 +444,52 @@ export function ResultCard({
       >
         ×
       </button>
-      {won &&
-        Array.from({ length: 22 }, (_, i) => (
-          <i
-            key={i}
-            style={{
-              left: ((i * 37) % 100) + "%",
-              background: ["#ffd873", "#bd97ff", "#82debb"][i % 3],
-              animationDelay: (i % 5) * 55 + "ms",
-            }}
-          />
-        ))}
-      <div aria-hidden="true">
-        {cancelled ? "◷" : won ? "🏆" : result.winner ? "♚" : "🤝"}
-      </div>
+      {result.winner ? (
+        <div className="result-emblem">
+          <img src={`/result/${outcome}.webp`} alt="" />
+          <span>{badge}</span>
+        </div>
+      ) : (
+        <span className="result-neutral" aria-hidden="true">
+          {cancelled ? "◷" : "½"}
+        </span>
+      )}
       <h2>{title}</h2>
-      <p>
+      <p className="result-score">
         {score && score + " · "}
         {resultText[result.reason]}
       </p>
-      {rating && (
-        <p className="result-rating">
-          <span className="sr-only">Elo </span>
-          {rating.after}{" "}
-          <span data-change={delta < 0 ? "loss" : delta > 0 ? "gain" : "none"}>
-            {delta < 0 ? "−" : delta > 0 ? "+" : ""}
-            {Math.abs(delta)}
-          </span>
-        </p>
+      {!cancelled && (
+        <dl className="result-stats">
+          <div>
+            <dt>{tr("Thời gian", "Time")}</dt>
+            <dd>{duration}</dd>
+          </div>
+          <div>
+            <dt>{tr("Nước đi", "Moves")}</dt>
+            <dd>{view.history.length}</dd>
+          </div>
+          <div className="result-rating">
+            <dt>Elo</dt>
+            <dd>
+              {rating ? (
+                <>
+                  {rating.after}{" "}
+                  <span
+                    data-change={
+                      delta < 0 ? "loss" : delta > 0 ? "gain" : "none"
+                    }
+                  >
+                    {delta < 0 ? "−" : delta > 0 ? "+" : ""}
+                    {Math.abs(delta)}
+                  </span>
+                </>
+              ) : (
+                "—"
+              )}
+            </dd>
+          </div>
+        </dl>
       )}
       <footer>
         <button
@@ -404,6 +514,18 @@ export function ResultCard({
           </button>
         )}
       </footer>
+      {analyze && !cancelled && (
+        <button
+          className="result-analysis"
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            analyze();
+          }}
+        >
+          {tr("Phân tích ván đấu", "Analyze game")}
+        </button>
+      )}
     </section>
   );
 }

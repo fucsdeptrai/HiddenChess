@@ -14,7 +14,12 @@ import {
   promote,
   startGame,
 } from "@hidden-chess/engine/game";
-import type { Game, GameCommand, gameView } from "@hidden-chess/engine/game";
+import type {
+  captureView,
+  Game,
+  GameCommand,
+  gameView,
+} from "@hidden-chess/engine/game";
 
 export type SearchStats = {
   completedDepth: number;
@@ -26,7 +31,11 @@ export type SearchStats = {
   ttHits: number;
 };
 
-type View = Omit<ReturnType<typeof gameView>, "result"> & { result: unknown };
+type View = Omit<
+  ReturnType<typeof gameView>,
+  "result" | "history" | "pendingPromotion"
+> &
+  ReturnType<typeof captureView> & { result: unknown };
 export type BotLimits = {
   level?: 1 | 2;
   hiddenRoleWeight?: number;
@@ -137,7 +146,7 @@ function remaining(view: View): Record<Color, HiddenKind[]> {
     ...view.history,
     ...(view.pendingPromotion ? [view.pendingPromotion] : []),
   ]) {
-    if (captured)
+    if (captured?.kind)
       remove(captured.color, captured.promotedFromPawn ? "P" : captured.kind);
   }
   return result;

@@ -1,6 +1,6 @@
 import { tr } from "./language";
-import { createGame } from "@hidden-chess/engine";
-import { publicReplay } from "@hidden-chess/engine/game";
+import { createGame, projectBoard } from "@hidden-chess/engine";
+import { captureView, opposite, publicReplay } from "@hidden-chess/engine/game";
 import type { GameCommand } from "@hidden-chess/engine/game";
 import { cryptoRandomInt } from "@hidden-chess/engine/crypto-random";
 import {
@@ -29,41 +29,101 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
-export async function loadMatch(): Promise<LocalMatch | null> {
+function readStored(value: Stored): LocalMatch | null {
+  if (
+    value.version !== 1 ||
+    value.match?.game.board.length !== 64 ||
+    !value.match.clock ||
+    !value.match.gameId
+  )
+    return null;
+  return { ...value.match, incrementMs: value.match.incrementMs ?? 0 };
+}
+
+async function readMatches<T>(read: (store: IDBObjectStore) => IDBRequest<T>) {
   const db = await database();
   try {
-    const value = await new Promise<Stored | undefined>((resolve, reject) => {
-      const request = db
-        .transaction("active")
-        .objectStore("active")
-        .get("local");
+    return await new Promise<T>((resolve, reject) => {
+      const request = read(db.transaction("active").objectStore("active"));
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    if (!value) return null;
-    if (
-      value.version !== 1 ||
-      value.match?.game.board.length !== 64 ||
-      !value.match.clock ||
-      !value.match.gameId
-    ) {
-      throw new Error(
-        tr("Phiên bản ván lưu không hợp lệ.", "Unsupported save version."),
-      );
-    }
-    return { ...value.match, incrementMs: value.match.incrementMs ?? 0 };
   } finally {
     db.close();
   }
 }
 
-async function saveMatch(match: LocalMatch, archived?: Match): Promise<void> {
+export async function loadMatch(gameId?: string): Promise<LocalMatch | null> {
+  const last = await readMatches<Stored | undefined>((store) =>
+    store.get("local"),
+  );
+  const value =
+    !gameId || last?.match.gameId === gameId
+      ? last
+      : await readMatches<Stored | undefined>((store) => store.get(gameId));
+  if (!value) return null;
+  const match = readStored(value);
+  if (match) return match;
+  throw new Error(
+    tr("Phiên bản ván lưu không hợp lệ.", "Unsupported save version."),
+  );
+}
+
+export async function unfinishedLocalMatches() {
+  const saved = await readMatches<Stored[]>((store) => store.getAll());
+  const current = new Map<string, LocalMatch>();
+  for (const value of saved) {
+    const match = readStored(value);
+    if (match) current.set(match.gameId, match);
+  }
+  return [...current.values()]
+    .filter((match) => !match.result)
+    .sort((a, b) => (b.startedAtMs ?? 0) - (a.startedAtMs ?? 0));
+}
+
+export async function activeLocalMatches() {
+  const matches = await unfinishedLocalMatches();
+  const now = Date.now();
+  return matches.filter((match) => expire(match, now) === match);
+}
+
+async function saveMatch(
+  match: LocalMatch,
+  selected: () => boolean,
+  archived?: Match,
+): Promise<void> {
   const db = await database();
   try {
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(["active", "completed"], "readwrite");
       const record: Stored = { version: 1, match };
-      transaction.objectStore("active").put(record, "local");
+      const active = transaction.objectStore("active");
+      // Preserve the existing last-game slot for old saves and direct /game links.
+      const last = active.get("local");
+      last.onsuccess = () => {
+        const previous = last.result as Stored | undefined;
+        if (
+          !selected() &&
+          previous?.match.gameId !== match.gameId &&
+          (!archived || previous?.match.gameId !== archived.gameId)
+        )
+          return;
+        if (
+          previous?.match.gameId !== match.gameId &&
+          previous &&
+          previous.match.gameId !== archived?.gameId &&
+          !previous.match.result
+        ) {
+          const saved = active.get(previous.match.gameId);
+          saved.onsuccess = () => {
+            if (!saved.result) active.put(previous, previous.match.gameId);
+          };
+        }
+        active.put(record, "local");
+      };
+      if (match.result) active.delete(match.gameId);
+      else active.put(record, match.gameId);
+      if (archived) active.delete(archived.gameId);
       if (archived && archived.result?.reason !== "opening-timeout")
         transaction
           .objectStore("completed")
@@ -111,16 +171,29 @@ export class LocalSession implements GameSession {
   constructor(
     private match: LocalMatch,
     private readonly error: (message: string) => void,
+    private readonly selected: (session: LocalSession) => boolean,
   ) {
     this.reconnect();
   }
 
   subscribe(listener: (view: View) => void) {
     this.listeners.add(listener);
-    listener(matchView(this.match));
+    listener(this.view());
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  get gameId() {
+    return this.match.gameId;
+  }
+
+  get finished() {
+    return !!this.match.result;
+  }
+
+  view() {
+    return matchView(this.match, this.humanSide());
   }
 
   get botRating() {
@@ -131,9 +204,14 @@ export class LocalSession implements GameSession {
     return this.match.initialMs;
   }
 
-  analysisInitial(gameId: string) {
-    if (this.match.result && this.match.gameId === gameId)
-      return this.match.initial;
+  private humanSide(): Color | null {
+    if (this.match.mode !== "bot") return null;
+    return this.match.players.w === "Máy" ? "b" : "w";
+  }
+
+  botView() {
+    const human = this.humanSide();
+    return matchView(this.match, human && opposite(human));
   }
 
   replay() {
@@ -145,9 +223,14 @@ export class LocalSession implements GameSession {
         ? [{ type: "promote" as const, choice: move.promotion }]
         : []),
     ]);
-    return publicReplay(initial, commands).filter(
-      (frame) => !frame.pendingPromotion,
-    );
+    const initialBoard = projectBoard(initial.board);
+    const viewer = this.humanSide();
+    return publicReplay(initial, commands)
+      .filter((frame) => !frame.pendingPromotion)
+      .map((frame) => ({
+        ...frame,
+        ...captureView(frame.history, null, viewer, initialBoard),
+      }));
   }
 
   replace(match: Match) {
@@ -201,7 +284,10 @@ export class LocalSession implements GameSession {
     this.match = botRating === undefined ? match : { ...match, botRating };
     const saved = this.match;
     this.saving = this.saving
-      .then(() => saveMatch(saved, archived))
+      .then(() => saveMatch(saved, () => this.selected(this), archived))
+      .then(() => {
+        window.dispatchEvent(new Event("maskchess-local-saved"));
+      })
       .catch(() => {
         this.error(
           tr(
@@ -210,7 +296,7 @@ export class LocalSession implements GameSession {
           ),
         );
       });
-    const view = matchView(match);
+    const view = this.view();
     for (const listener of this.listeners) listener(view);
     this.reconnect();
     return this.saving;

@@ -1,10 +1,15 @@
 import { createGame } from "@hidden-chess/engine";
-import type { HiddenKind, Position, RandomInt } from "@hidden-chess/engine";
+import type {
+  HiddenKind,
+  Kind,
+  Position,
+  RandomInt,
+} from "@hidden-chess/engine";
 import { replay } from "@hidden-chess/engine/game";
 import type { GameCommand, PlayedMove } from "@hidden-chess/engine/game";
 
 export function analysisFrames(
-  history: readonly PlayedMove[],
+  history: readonly PlayedMove<Kind | null>[],
   rulesVersion: Position["rulesVersion"],
   randomInt: RandomInt,
   initial?: Position,
@@ -23,7 +28,11 @@ export function analysisFrames(
     const known = new Map<number, HiddenKind>();
     for (const move of history) {
       const target = move.captureSquare ?? move.to;
-      if (move.captured && covered.has(target) && move.captured.kind !== "K")
+      if (
+        move.captured?.kind &&
+        covered.has(target) &&
+        move.captured.kind !== "K"
+      )
         known.set(target, move.captured.kind);
       if (move.revealed && move.revealed !== "K")
         known.set(move.from, move.revealed);

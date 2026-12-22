@@ -741,6 +741,171 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
   }
 });
 
+test("Hủy nước đi trước và xem quân đã ăn theo từng bên", async ({
+  page,
+  browser,
+  hasTouch,
+}, info) => {
+  const second = await browser.newContext();
+  try {
+    const other = await second.newPage();
+    for (const player of [page, other]) {
+      await player.route("**/api/me", async (route) => {
+        const response = await route.fetch();
+        if (!response.ok()) return route.fulfill({ response });
+        const profile = await response.json();
+        await route.fulfill({ response, json: { ...profile, skin_id: "B" } });
+      });
+    }
+    await online(page);
+    await create(page);
+    await other.goto(`/join?code=${await codeOf(page)}`);
+    const room = await page.evaluate(() =>
+      sessionStorage.getItem("hidden-chess-room"),
+    );
+    await expect(gameFrame(page).locator(".board")).toBeVisible();
+    expect(
+      (await page.request.post(`/__fixture/rooms/${room}/captures`)).ok(),
+    ).toBe(true);
+    await Promise.all([page.reload(), other.reload()]);
+
+    const owner = gameFrame(page);
+    const guest = gameFrame(other);
+    await expect(owner.locator(".player").last()).toBeVisible();
+    const whitePage =
+      (await owner.locator(".player").last().getAttribute("data-color")) === "w"
+        ? page
+        : other;
+    const blackPage = whitePage === page ? other : page;
+    const white = whitePage === page ? owner : guest;
+    const black = whitePage === page ? guest : owner;
+    const activate = (control: ReturnType<typeof owner.locator>) =>
+      hasTouch ? control.tap() : control.click();
+    const square = (game: typeof owner, index: number) =>
+      game.locator(`[data-square="${index}"]`);
+    const play = async (game: typeof owner, from: number, to: number) => {
+      await activate(square(game, from));
+      await expect(square(game, to)).toHaveAccessibleName(
+        /đích (hợp lệ|nước đi trước)/,
+      );
+      await activate(square(game, to));
+    };
+
+    if (hasTouch) await play(black, 57, 42);
+    else await square(black, 57).dragTo(square(black, 42));
+    await expect(black.locator(".premove-to")).toHaveCount(1);
+    if (hasTouch) {
+      await activate(black.getByRole("button", { name: "Bỏ nước đi trước" }));
+    } else {
+      await square(black, 40).click({ button: "right" });
+    }
+    await expect(black.locator(".premove-to")).toHaveCount(0);
+
+    await play(black, 57, 42);
+    await expect(black.locator(".premove-to")).toHaveCount(1);
+    await activate(square(black, 57));
+    await expect(black.locator(".premove-to")).toHaveCount(0);
+    await expect(square(black, 57)).toHaveAttribute("aria-pressed", "false");
+
+    if (process.env.HC_PREMOVE_EVIDENCE)
+      await blackPage.screenshot({
+        path: info.outputPath("premove-cancelled.png"),
+      });
+
+    await play(white, 1, 18);
+    await expect(black.locator(".move-entry")).toHaveCount(1);
+    await play(black, 48, 40);
+    await expect(white.locator(".move-entry")).toHaveCount(2);
+    await play(white, 18, 50);
+
+    const captured = (game: typeof owner) =>
+      game.getByRole("group", { name: "Quân đã ăn" });
+    await expect(
+      captured(white).getByRole("img", { name: "Tốt" }),
+    ).toBeVisible();
+    await expect(
+      captured(black).getByRole("img", { name: "Quân úp" }),
+    ).toBeVisible();
+    await expect(
+      black.getByRole("button", { name: /c3×c7.*bắt quân úp/ }),
+    ).toBeVisible();
+
+    await play(black, 40, 32);
+    await expect(white.locator(".move-entry")).toHaveCount(4);
+    await play(white, 50, 51);
+    const pawn = captured(white).getByRole("img", { name: "Tốt ×2" });
+    await expect(pawn).toHaveText("2");
+    await expect(pawn.locator("img")).toHaveAttribute("src", /b-P\.svg$/);
+    const masks = captured(black).getByRole("img", { name: "Quân úp ×2" });
+    await expect(masks).toHaveText("2");
+    await expect(masks.locator("img")).toHaveAttribute("src", /b-B\.svg$/);
+    expect(
+      (await masks.locator("img").boundingBox())!.width,
+    ).toBeGreaterThanOrEqual(hasTouch ? 24 : 32);
+
+    await activate(white.getByRole("button", { name: "Nước trước" }));
+    await expect(
+      captured(white).getByRole("img", { name: "Tốt", exact: true }),
+    ).toBeVisible();
+    await activate(white.getByRole("button", { name: "Về cuối ván" }));
+    await expect(pawn).toBeVisible();
+
+    if (!hasTouch) {
+      const board = (await white.locator(".board").boundingBox())!;
+      const tray = (await captured(white).boundingBox())!;
+      expect(tray.x).toBeGreaterThanOrEqual(0);
+      expect(tray.x + tray.width).toBeLessThan(board.x);
+      expect(
+        Math.abs(tray.y + tray.height - board.y - board.height),
+      ).toBeLessThan(12);
+      await activate(white.getByLabel("Tùy chọn ván cờ"));
+      await activate(white.getByRole("button", { name: "Xoay bàn" }));
+      await expect(white.locator(".player").first()).toHaveAttribute(
+        "data-color",
+        "w",
+      );
+      const flipped = (await captured(white).boundingBox())!;
+      expect(Math.abs(flipped.y - board.y)).toBeLessThan(12);
+      await activate(white.getByLabel("Tùy chọn ván cờ"));
+      await activate(white.getByRole("button", { name: "Xoay bàn" }));
+    }
+
+    if (process.env.HC_EVIDENCE) {
+      await black.locator(".board").evaluate((board) => {
+        board.ownerDocument.defaultView?.scrollTo({
+          top: 0,
+          behavior: "instant",
+        });
+      });
+      await blackPage.screenshot({
+        path: info.outputPath("grouped-captures.png"),
+      });
+    }
+
+    blackPage.once("dialog", (dialog) => dialog.accept());
+    await activate(
+      black.getByRole("button", { name: "Đầu hàng", exact: true }),
+    );
+    const list = async () =>
+      (await whitePage.request.get("/api/me/games")).json();
+    await expect.poll(async () => (await list())[0]?.id).toBeTruthy();
+    const [{ id }] = await list();
+    for (const [player, kind] of [
+      [whitePage, "P"],
+      [blackPage, null],
+    ] as const) {
+      const record = await (
+        await player.request.get(`/api/games/${id}`)
+      ).json();
+      expect(
+        JSON.parse(record.public_replay).history.at(-1).captured.kind,
+      ).toBe(kind);
+    }
+  } finally {
+    await second.close();
+  }
+});
+
 test("P07 · nước đi trước tự chạy khi tới lượt", async ({ page, browser }) => {
   const second = await browser.newContext();
   const other = await second.newPage();
@@ -1323,6 +1488,14 @@ test("Ghép nhanh xếp hạng từ chối khách và chốt Elo hai tài khoả
           Array.from(square.parentElement!.children).indexOf(square) === 56,
       );
     const winner = isWhite ? "Đen thắng" : "Trắng thắng";
+    const white = gameFrame(isWhite ? page : other);
+    const black = gameFrame(isWhite ? other : page);
+    await white.locator('[data-square="1"]').click();
+    await white.locator('[data-square="18"]').click();
+    await expect(black.locator(".move-entry")).toHaveCount(1);
+    await black.locator('[data-square="57"]').click();
+    await black.locator('[data-square="42"]').click();
+    await expect(white.locator(".move-entry")).toHaveCount(2);
     page.once("dialog", (d) => d.accept());
     await gameFrame(page)
       .getByRole("button", { name: "Đầu hàng", exact: true })
@@ -1344,14 +1517,32 @@ test("Ghép nhanh xếp hạng từ chối khách và chốt Elo hai tài khoả
       await expect(result.getByRole("button", { name: "Về sảnh" })).toHaveCount(
         0,
       );
-      await expect(result.locator(".result-rating")).toHaveText(
-        change === "loss" ? /^Elo \d+ −\d+$/ : /^Elo \d+ \+\d+$/,
+      const outcome = change === "loss" ? "defeat" : "victory";
+      await expect(result).toHaveAttribute("data-outcome", outcome);
+      const emblem = result.locator(".result-emblem img");
+      await expect(emblem).toHaveAttribute("src", `/result/${outcome}.webp`);
+      await expect
+        .poll(() =>
+          emblem.evaluate((img: HTMLImageElement) => img.naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      await expect(result.locator(".result-stats dt")).toHaveText([
+        "Thời gian",
+        "Nước đi",
+        "Elo",
+      ]);
+      await expect(result.locator(".result-stats dd").first()).toHaveText(
+        /^\d+:\d{2}$/,
+      );
+      await expect(result.locator(".result-stats dd").nth(1)).toHaveText("2");
+      await expect(result.locator(".result-rating dd")).toHaveText(
+        change === "loss" ? /^\d+ −\d+$/ : /^\d+ \+\d+$/,
       );
       await expect(result.locator(`[data-change="${change}"]`)).toBeVisible();
-      if (process.env.HC_EVIDENCE && change === "loss")
+      if (process.env.HC_RESULT_EVIDENCE)
         await result.screenshot({
           animations: "disabled",
-          path: `docs/evidence/result-actions-${info.project.name}.png`,
+          path: info.outputPath(`result-${outcome}.png`),
         });
     }
     const game = gameFrame(page);
@@ -1536,4 +1727,130 @@ test("Biểu đồ Elo nối các điểm của hai ván cùng ngày", async ({
     await chart.screenshot({
       path: `docs/evidence/rating-line-${info.project.name}.png`,
     });
+});
+
+test("Sảnh hiển thị và mở đúng một trong hai ván giao hữu", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const headers = { origin: new URL(baseURL!).origin };
+  const guests = await Promise.all([
+    browser.newContext(),
+    browser.newContext(),
+  ]);
+  try {
+    await page.request.post("/api/guest", { headers, data: {} });
+    const rooms = [];
+    for (const guest of guests) {
+      await guest.request.post("/api/guest", { headers, data: {} });
+      const room: Snapshot = await (
+        await page.request.post("/api/rooms", {
+          headers,
+          data: {
+            minutes: 5,
+            mode: "friendly",
+            requestId: crypto.randomUUID(),
+          },
+        })
+      ).json();
+      expect(
+        (
+          await guest.request.post("/api/rooms/join", {
+            headers,
+            data: { code: room.lobby.code },
+          })
+        ).ok(),
+      ).toBe(true);
+      rooms.push(room.lobby.id);
+    }
+    await page.goto("/");
+    const cards = home(page).locator(".hc-resume-card");
+    await expect(cards).toHaveCount(2);
+    await cards.first().getByRole("button", { name: "Quay lại ván" }).click();
+    await expect(gameFrame(page).locator(".board")).toBeVisible();
+    const opened = await page.evaluate(() =>
+      sessionStorage.getItem("hidden-chess-room"),
+    );
+    expect(rooms).toContain(opened);
+    await page.goto("/?view=account");
+    await page.evaluate(() => sessionStorage.removeItem("hidden-chess-room"));
+    await page.goto("/");
+    await cards.last().getByRole("button", { name: "Quay lại ván" }).click();
+    await expect(gameFrame(page).locator(".board")).toBeVisible();
+    expect(
+      await page.evaluate(() => sessionStorage.getItem("hidden-chess-room")),
+    ).toBe(rooms.find((id) => id !== opened));
+  } finally {
+    await Promise.all(guests.map((guest) => guest.close()));
+  }
+});
+
+test("Hai yêu cầu giao hữu đồng thời chỉ nhận một suất thứ 20", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const headers = { origin: new URL(baseURL!).origin };
+  const guests = await Promise.all([
+    browser.newContext(),
+    browser.newContext(),
+  ]);
+  try {
+    await page.request.post("/api/guest", { headers, data: {} });
+    expect(
+      (
+        await page.request.post("/__fixture/active-games", { headers })
+      ).status(),
+    ).toBe(204);
+    const rooms = await Promise.all(
+      guests.map(
+        async () =>
+          (
+            await page.request.post("/api/rooms", {
+              headers,
+              data: {
+                minutes: 5,
+                mode: "friendly",
+                requestId: crypto.randomUUID(),
+              },
+            })
+          ).json() as Promise<Snapshot>,
+      ),
+    );
+    await Promise.all(
+      guests.map((guest) =>
+        guest.request.post("/api/guest", { headers, data: {} }),
+      ),
+    );
+    const joinRoom = (index: number) =>
+      guests[index].request.post("/api/rooms/join", {
+        headers,
+        data: { code: rooms[index].lobby.code },
+      });
+    const joined = await Promise.all([joinRoom(0), joinRoom(1)]);
+    expect(joined.map((response) => response.status()).sort()).toEqual([
+      200, 429,
+    ]);
+    const winner = joined.findIndex((response) => response.ok());
+    expect(
+      await (await guests[1 - winner].request.get("/api/rooms/active")).json(),
+    ).toEqual([]);
+    await page.request.post(
+      `/__fixture/rooms/${rooms[winner].lobby.id}/expire-clock`,
+    );
+    await expect
+      .poll(
+        async () =>
+          (
+            await page.request
+              .get(`/api/rooms/${rooms[winner].lobby.id}/active`)
+              .then((response) => response.json())
+          ).active,
+      )
+      .toBe(false);
+    expect((await joinRoom(1 - winner)).status()).toBe(200);
+  } finally {
+    await Promise.all(guests.map((guest) => guest.close()));
+  }
 });

@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { positionFixture, seededRandomInt } from "./fixtures";
 import {
   applyMove,
+  captureView,
   gameView,
   positionKey,
   promote,
@@ -10,7 +11,7 @@ import {
   startGame,
 } from "./game";
 import type { Game, GameCommand, GameResponse } from "./game";
-import { createGame, legalMoves, parseSquare } from "./index";
+import { createGame, legalMoves, parseSquare, projectBoard } from "./index";
 import type { Color, HiddenKind, Kind } from "./index";
 
 const shown = (color: Color, actual: Kind) => ({
@@ -77,6 +78,15 @@ test("G09 · Bắt quân úp công khai đúng danh tính và ô bắt", () => {
     to: square("a7"),
     captured: { color: "b", kind: "B" },
   });
+  for (const [viewer, kind] of [
+    ["w", "B"],
+    ["b", null],
+    [null, null],
+  ] as const) {
+    expect(
+      captureView(view.history, null, viewer).history[0].captured?.kind,
+    ).toBe(kind);
+  }
   expect(view.board[square("b7")]).toEqual({
     color: "b",
     id: "b7",
@@ -84,6 +94,39 @@ test("G09 · Bắt quân úp công khai đúng danh tính và ô bắt", () => {
     hidden: true,
     role: "P",
   });
+});
+
+test("Giữ quyền xem khi bắt quân ở nước chờ phong cấp", () => {
+  const initial = positionFixture({
+    ...kings,
+    a1: hidden("w", "R", "P"),
+    a8: hidden("b", "R", "N"),
+  });
+  const pending = success(applyMove(startGame(initial), move("a1", "a8")));
+  const board = projectBoard(initial.board);
+  expect(
+    captureView([], pending.pendingPromotion, "w", board).pendingPromotion
+      ?.captured?.kind,
+  ).toBe("N");
+  expect(
+    captureView([], pending.pendingPromotion, "b", board).pendingPromotion
+      ?.captured?.kind,
+  ).toBeNull();
+  const promoted = success(promote(pending, "R"));
+  expect(
+    captureView(promoted.history, null, "b", board).history[0].captured?.kind,
+  ).toBeNull();
+
+  const open = positionFixture({
+    ...kings,
+    a2: shown("w", "R"),
+    a7: shown("b", "N"),
+  });
+  const captured = success(applyMove(startGame(open), move("a2", "a7")));
+  expect(
+    captureView(captured.history, null, "b", projectBoard(open.board))
+      .history[0].captured?.kind,
+  ).toBe("N");
 });
 
 test("G10 · Chọn phong cấp sau khi lật Tốt và có thể phục hồi trạng thái dở", () => {

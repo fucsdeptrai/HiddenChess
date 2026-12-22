@@ -1,5 +1,6 @@
 import {
   castleRights,
+  createGame,
   effectiveKind,
   isInCheck,
   legalMoves,
@@ -13,19 +14,24 @@ import type {
   Move,
   Position,
   Promotion,
+  SeenPiece,
 } from "./index";
 
 export const promotionChoices = ["Q", "R", "B", "N"] as const;
 export const opposite = (color: Color): Color => (color === "w" ? "b" : "w");
 
-export type Capture = { color: Color; kind: Kind; promotedFromPawn: boolean };
-type MoveDetails = Move & {
+export type Capture<K = Kind> = {
+  color: Color;
+  kind: K;
+  promotedFromPawn: boolean;
+};
+type MoveDetails<K = Kind> = Move & {
   color: Color;
   revealed?: Kind;
   rookRevealed?: HiddenKind;
-  captured?: Capture;
+  captured?: Capture<K>;
 };
-export type PlayedMove = MoveDetails & {
+export type PlayedMove<K = Kind> = MoveDetails<K> & {
   promotion?: Promotion;
   check: boolean;
   mate: boolean;
@@ -260,6 +266,36 @@ export function gameView(game: Game) {
       game.result || game.pendingPromotion
         ? []
         : legalMoves(game, game.sideToMove),
+  };
+}
+
+const standardBoard = projectBoard(createGame((max) => max - 1).board);
+
+export function captureView(
+  history: readonly PlayedMove[],
+  pendingPromotion: MoveDetails | null,
+  viewer: Color | null,
+  initialBoard: readonly (SeenPiece | null)[] = standardBoard,
+): {
+  history: readonly PlayedMove<Kind | null>[];
+  pendingPromotion: MoveDetails<Kind | null> | null;
+} {
+  // A covered piece stays on its initial square until it moves or is captured.
+  // Derive this from the record so saved games need no migration.
+  const covered = initialBoard.map((piece) => piece?.hidden ?? false);
+  function project<T extends MoveDetails>(
+    move: T,
+  ): Omit<T, "captured"> & { captured?: Capture<Kind | null> } {
+    const target = move.captureSquare ?? move.to;
+    const hide = covered[target] && move.color !== viewer;
+    covered[move.from] = covered[target] = false;
+    if (move.rook) covered[move.rook.from] = false;
+    if (!hide || !move.captured) return move;
+    return { ...move, captured: { ...move.captured, kind: null } };
+  }
+  return {
+    history: history.map(project<PlayedMove>),
+    pendingPromotion: pendingPromotion && project(pendingPromotion),
   };
 }
 

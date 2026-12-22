@@ -19,7 +19,7 @@ export function MoveHistory({
   resign,
   undo,
 }: {
-  history: readonly PlayedMove[];
+  history: readonly PlayedMove<Kind | null>[];
   replay?: (index: number) => void;
   draw?: () => void;
   finished?: boolean;
@@ -65,7 +65,8 @@ export function MoveHistory({
         `${tr("nhập thành · lật", "castle · reveal")} ${names[move.rookRevealed]}`,
       move.captureSquare !== undefined && tr("bắt qua đường", "en passant"),
       move.revealed && `${tr("lật", "reveal")} ${names[move.revealed]}`,
-      move.captured && `${tr("bắt", "capture")} ${names[move.captured.kind]}`,
+      move.captured &&
+        `${tr("bắt", "capture")} ${move.captured.kind ? names[move.captured.kind] : tr("quân úp", "hidden piece")}`,
       move.promotion && `phong ${names[move.promotion]}`,
     ]
       .filter(Boolean)

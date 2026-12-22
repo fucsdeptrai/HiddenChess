@@ -14,7 +14,7 @@ Dùng Vitest cho engine, match và bot. Adapter Cloudflare chạy trên môi tr�
 | G06 | Tốt trắng b2 có quân ở b3, địch ở a3. Lặp đối xứng bên Đen | Ăn a3 được, không đi b3/b4. Tốt ngửa ở b1 chỉ tiến b2 nếu trống |
 | G07 | Vua e1 và c8, b1 úp vai Mã thực Xe, đường c trống. Đi b1–c3 | Lật Xe, chiếu ngay. Đi b1–b3 sai không phát reveal |
 | G08 | Vua e1 và d8, d1 úp vai Hậu thực Mã đi d3 | Không chiếu d8. Với quân thật Xe thì chiếu. Chỉ âm đúng được phát |
-| G09 | Vua e1/e8, Xe trắng a2 bắt quân úp đen a7 thật Tượng | Hai bên biết bắt Tượng, không lộ quân khác, lịch sử ghi đúng ô và màu |
+| G09 | Vua e1/e8, Xe trắng a2 bắt quân úp đen a7 thật Tượng | Trắng thấy Tượng, Đen thấy Joker, lịch sử ghi đúng ô và màu |
 | G10 | Vua e1/e8, a1 úp vai Xe thực Tốt đi thẳng a8, cột trống | Bắt buộc chọn, reload giữ pending. Q/R chiếu e8, N/B không. Không chọn Vua, không hủy nước |
 | G11 | Vua đen a8, Vua trắng c6, Đen tới lượt. Thử Hậu trắng b7 rồi c7 | b7 chiếu hết, c7 hòa hết nước. Không thể tiếp tục đi |
 | G12 | Chỉ hai Vua, thử riêng thế lặp ba lần và 99→100 nửa nước yên tĩnh trong ván còn lực | Đúng lý do hòa. Lật hoặc bắt reset đếm. Đổi bên đi tạo khóa khác |
@@ -41,7 +41,7 @@ Dùng Vitest cho engine, match và bot. Adapter Cloudflare chạy trên môi tr�
 | U04 | Kết thúc bằng đầu hàng, chiếu hết và hòa, mở lại lịch sử | Khóa bàn, lý do chính xác, nút tái đấu và thoát hoạt động |
 | U05 | Reload trước nước, sau nước, đang phong cấp. Mở tab thứ hai và mô phỏng storage lỗi | Không xáo lại, xử lý hết giờ, một nguồn điều khiển, có cảnh báo khi không lưu được |
 | U06 | Bật/tắt âm, đi và chiếu cùng lúc, reconnect, bật reduced motion | Không nhân âm. Chiếu có dấu hiệu thị giác. Không phụ thuộc animation để mở khóa lượt |
-| P07 | Chưa tới lượt, chạm hoặc kéo xếp nước đi trước; đối thủ đi nước không đụng tới quân đó | Hiện dấu nước đi trước, tự gửi đúng một nước khi tới lượt; nước không còn hợp lệ thì bỏ và báo |
+| P07 | Chưa tới lượt, chạm hoặc kéo xếp nước đi trước; đối thủ đi nước không đụng tới quân đó | Hiện dấu nước đi trước, tự gửi đúng một nước khi tới lượt; nước không còn hợp lệ thì bỏ và báo, chuột trái và chuột phải đều hủy nước đã xếp |
 | B01 | Cùng seed bot và view nhưng actual thay đổi | Quyết định giống nhau. Bot không nhập module lưu ván kín |
 | B02 | Thế chỉ có một nước, thế chiếu hết một nước đã thấy, phong cấp và hết ngân sách | Chọn hợp lệ, không kẹt, chọn đúng chiến thắng chắc chắn |
 | B03 | 50 ván tối đa 200 nửa nước, đổi ván khi bot đang nghĩ | Không lệnh sai, kết quả trễ bị bỏ. Báo p50/p95 và số ván chưa kết thúc |

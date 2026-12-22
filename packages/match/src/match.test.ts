@@ -5,6 +5,7 @@ import {
   clockDeadline,
   createMatch,
   expire,
+  matchView,
   reduceMatch,
 } from "./index";
 import type { Envelope, Match } from "./index";
@@ -78,6 +79,26 @@ test("M01 · Hết giờ đúng hạn, kể cả trong lúc chọn phong cấp",
   expect(pending.game.pendingPromotion).not.toBeNull();
   expect(expire(pending, 180999)).toBe(pending);
   expect(expire(pending, 181000).result?.reason).toBe("timeout");
+});
+
+test("Kết quả ghi thời lượng thực và chốt theo hạn nếu máy chủ xử lý trễ", () => {
+  const match = createMatch(
+    { ...config, incrementMs: 2000 },
+    createGame(seededRandomInt(1)),
+    2000,
+  );
+  const gifted = send(match, "b", { type: "gift" }, 2500).match;
+  const played = send(gifted, "w", move("e2", "e4"), 3200).match;
+  const resigned = send(played, "b", { type: "resign" }, 7100).match;
+  expect(matchView(resigned).durationMs).toBe(5100);
+  expect(matchView(expire(played, 20000)).durationMs).toBe(11200);
+  const legacy = send(
+    { ...played, startedAtMs: undefined },
+    "b",
+    { type: "resign" },
+    7100,
+  ).match;
+  expect(matchView(legacy).durationMs).toBeUndefined();
 });
 
 test("M02 · Tặng giờ đúng bên và ID trùng chỉ được xử lý một lần", () => {

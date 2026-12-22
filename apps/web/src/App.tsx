@@ -5,7 +5,12 @@ import { AnalysisBoard, AnalysisPanel, useGameAnalysis } from "./GameAnalysis";
 import { StitchCollection, StitchGame, StitchHome } from "./stitch/Stitch";
 import type { RoomIntent } from "./stitch/Stitch";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createGame, formatSquare, premoveMoves } from "@hidden-chess/engine";
+import {
+  createGame,
+  formatSquare,
+  premoveMoves,
+  projectBoard,
+} from "@hidden-chess/engine";
 import type { Color, Move } from "@hidden-chess/engine";
 import { opposite } from "@hidden-chess/engine/game";
 import {
@@ -14,7 +19,9 @@ import {
   trialBotDepth,
 } from "@hidden-chess/bot";
 import {
+  activeGameLimit,
   clockAt,
+  clockDeadline,
   createMatch,
   matchView,
   ratingMode,
@@ -31,9 +38,31 @@ import { Online } from "./Online";
 import { activeRoomKey, api } from "./remote";
 import type { ActiveRoomPreview } from "./remote";
 import { Board, colorName, names, PieceImage } from "./Board";
-import { loadMatch, LocalSession, newLocalMatch } from "./local";
+import {
+  activeLocalMatches,
+  loadMatch,
+  LocalSession,
+  newLocalMatch,
+  unfinishedLocalMatches,
+} from "./local";
 import type { View } from "./local";
 import { settlePremove } from "./premove";
+
+async function activeRoomIds(timeout: number): Promise<string[] | null> {
+  try {
+    const response = await fetch("/api/rooms/active", {
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (response.status === 401) return [];
+    if (!response.ok) return null;
+    const ids: unknown = await response.json();
+    return Array.isArray(ids) && ids.every((id) => typeof id === "string")
+      ? ids
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 const initialView = matchView(
   createMatch(
@@ -72,6 +101,111 @@ function RobotIcon() {
   );
 }
 
+function scheduleBot(local: LocalSession, view: View, isLocal: boolean) {
+  if (view.mode !== "bot" || view.result) return;
+  const computer = view.players.w === "Máy" ? "w" : "b";
+  const submit = (command: Envelope["command"]) => {
+    local.send(
+      {
+        id: crypto.randomUUID(),
+        gameId: view.gameId,
+        revision: view.revision,
+        command,
+      },
+      computer,
+    );
+  };
+  if (view.offer?.by === opposite(computer)) {
+    const { id } = view.offer;
+    const values = { K: 0, Q: 9, R: 5, B: 3.25, N: 3, P: 1 };
+    const balance = view.board.reduce(
+      (sum, piece) =>
+        piece
+          ? sum +
+            (piece.hidden ? 2.5 : values[piece.kind]) *
+              (piece.color === "w" ? 1 : -1)
+          : sum,
+      0,
+    );
+    const timer = window.setTimeout(
+      () =>
+        submit({
+          type: "reply",
+          offerId: id,
+          accept: view.history.length >= 40 && Math.abs(balance) <= 0.5,
+        }),
+      250,
+    );
+    return () => window.clearTimeout(timer);
+  }
+  if (view.sideToMove !== computer) return;
+  const earliestMove =
+    view.clock.anchorMs + (view.pendingPromotion ? 0 : botMoveDelayMs);
+  let worker: Worker | undefined;
+  let moveTimer: number | undefined;
+  let decided = false;
+  function ready(command: Envelope["command"]) {
+    if (decided) return;
+    decided = true;
+    window.clearTimeout(searchTimer);
+    worker?.terminate();
+    moveTimer = window.setTimeout(
+      () => submit(command),
+      Math.max(0, earliestMove - Date.now()),
+    );
+  }
+  const fallback = () => {
+    if (view.pendingPromotion) ready({ type: "promote", choice: "Q" });
+    else if (view.moves[0]) ready({ type: "move", move: view.moves[0] });
+  };
+  const cleanup = () => {
+    decided = true;
+    window.clearTimeout(searchTimer);
+    window.clearTimeout(moveTimer);
+    worker?.terminate();
+  };
+  const initialMs = local.initialMs;
+  const depth = isLocal ? trialBotDepth[ratingMode(initialMs / 60000)] : 2;
+  const budget = depth === 4 ? 1700 : depth === 3 ? 650 : 400;
+  const remaining = clockAt(view.clock, Date.now()).remaining[computer];
+  const cutoff = Math.max(
+    1,
+    Math.min(depth === 4 ? 1900 : 800, remaining - 25),
+  );
+  const searchTimer = window.setTimeout(fallback, cutoff);
+  try {
+    worker = new Worker(new URL("./bot.worker.ts", import.meta.url), {
+      type: "module",
+    });
+  } catch {
+    fallback();
+    return cleanup;
+  }
+  worker.onerror = fallback;
+  worker.onmessage = ({
+    data,
+  }: MessageEvent<{
+    gameId: string;
+    revision: number;
+    command: Envelope["command"] | null;
+  }>) => {
+    if (
+      data.gameId === view.gameId &&
+      data.revision === view.revision &&
+      data.command
+    )
+      ready(data.command);
+  };
+  worker.postMessage({
+    view: local.botView(),
+    depth,
+    deepScoutQ: isLocal,
+    botRating: local.botRating,
+    budget: Math.min(budget, depth === 2 ? cutoff : Math.max(1, cutoff - 10)),
+  });
+  return cleanup;
+}
+
 export function App() {
   const [savedView, setView] = useState<View | null>(null);
   const [draft, setDraft] = useState(false);
@@ -105,50 +239,95 @@ export function App() {
     if (location.pathname === "/game") return "play";
     return "home";
   });
+  useEffect(() => {
+    if (page === "play" && location.pathname !== "/game")
+      history.replaceState(null, "", "/game");
+    else if (page === "home" && location.pathname === "/game")
+      history.replaceState(null, "", "/");
+  }, [page]);
+  const currentPage = useRef(page);
+  useEffect(() => {
+    currentPage.current = page;
+  }, [page]);
   const [roomIntent, setRoomIntent] = useState<RoomIntent>();
-  const [activeRoom, setActiveRoom] = useState<{
-    id: string;
-    preview?: ActiveRoomPreview;
-  }>();
+  const [onlineGames, setOnlineGames] = useState<
+    { id: string; preview: ActiveRoomPreview }[]
+  >([]);
+  const [localGames, setLocalGames] = useState<
+    Awaited<ReturnType<typeof activeLocalMatches>>
+  >([]);
   useEffect(() => {
     if (page !== "home") return;
     let current = true;
-    async function refreshRoom() {
-      const id = localStorage.getItem(activeRoomKey);
-      if (!id) {
-        setActiveRoom(undefined);
-        return;
+    let refresh = 0;
+    async function refreshGames() {
+      const request = ++refresh;
+      const legacy = localStorage.getItem(activeRoomKey);
+      const ids = await activeRoomIds(5000);
+      const rooms = [...new Set([...(ids ?? []), ...(legacy ? [legacy] : [])])];
+      const active: { id: string; preview: ActiveRoomPreview }[] = [];
+      for (let i = 0; i < rooms.length; i += 5) {
+        const batch = await Promise.all(
+          rooms.slice(i, i + 5).map(async (id) => {
+            const response = await fetch(
+              `/api/rooms/${encodeURIComponent(id)}/active`,
+            );
+            if ([401, 403, 404, 410].includes(response.status)) return;
+            if (!response.ok) throw new Error("Could not load game preview");
+            const state: { active: boolean; preview?: ActiveRoomPreview } =
+              await response.json();
+            if (state.active && state.preview)
+              return { id, preview: state.preview };
+          }),
+        ).catch(() => null);
+        if (!current || request !== refresh || !batch) return;
+        for (const row of batch) if (row) active.push(row);
       }
-      setActiveRoom((previous) => (previous?.id === id ? previous : undefined));
-      try {
-        const response = await fetch(
-          `/api/rooms/${encodeURIComponent(id)}/active`,
-        );
-        if (!response.ok && ![401, 403, 404, 410].includes(response.status))
-          return;
-        const state: { active: boolean; preview?: ActiveRoomPreview } =
-          response.ok ? await response.json() : { active: false };
-        if (!current || localStorage.getItem(activeRoomKey) !== id) return;
-        setActiveRoom(
-          state.active ? { id, preview: state.preview } : undefined,
-        );
-        if (!state.active) localStorage.removeItem(activeRoomKey);
-      } catch {
-        // Keep the last known room while the network reconnects.
-      }
+      if (current && request === refresh && (ids || legacy))
+        setOnlineGames(active);
     }
-    const storageChanged = (event: StorageEvent) => {
-      if (event.key === activeRoomKey || event.key === null) void refreshRoom();
-    };
-    void refreshRoom();
-    window.addEventListener("storage", storageChanged);
-    window.addEventListener("focus", refreshRoom);
+    void refreshGames();
+    window.addEventListener("storage", refreshGames);
+    window.addEventListener("focus", refreshGames);
+    const timer = window.setInterval(refreshGames, 15000);
     return () => {
       current = false;
-      window.removeEventListener("storage", storageChanged);
-      window.removeEventListener("focus", refreshRoom);
+      window.clearInterval(timer);
+      window.removeEventListener("storage", refreshGames);
+      window.removeEventListener("focus", refreshGames);
     };
   }, [page]);
+  useEffect(() => {
+    if (page !== "home") return;
+    let current = true;
+    let timer: number | undefined;
+    const refresh = () => {
+      void activeLocalMatches()
+        .then((games) => {
+          if (!current) return;
+          setLocalGames(games);
+          window.clearTimeout(timer);
+          const deadline = Math.min(
+            ...games.map((match) => clockDeadline(match.clock) ?? Infinity),
+          );
+          if (Number.isFinite(deadline))
+            timer = window.setTimeout(
+              refresh,
+              Math.max(1, deadline - Date.now()),
+            );
+        })
+        .catch(() => undefined);
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("maskchess-local-saved", refresh);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("maskchess-local-saved", refresh);
+    };
+  }, [page, savedView]);
   const [profile, setProfile] = useState<Profile | null>(null);
   useEffect(() => {
     if (new URLSearchParams(location.search).get("view") !== "account")
@@ -196,6 +375,7 @@ export function App() {
       localStorage.getItem("hidden-chess-muted") === "true",
   );
   const session = useRef<LocalSession | null>(null);
+  const localSessions = useRef(new Map<LocalSession, () => void>());
   const starting = useRef(false);
   const audio = useRef<AudioContext | null>(null);
   const latest = useRef<View | null>(null);
@@ -203,6 +383,7 @@ export function App() {
   function receive(next: View) {
     const previous = latest.current;
     latest.current = next;
+    sessionStorage.setItem("maskchess-local-game", next.gameId);
     if (
       previous?.gameId !== next.gameId ||
       previous?.history.length !== next.history.length
@@ -214,7 +395,47 @@ export function App() {
       setOrientation((color) => opposite(color));
     setView(next);
 
-    playSound(previous, next);
+    if (currentPage.current === "play") playSound(previous, next);
+  }
+
+  function attachLocal(
+    match: NonNullable<Awaited<ReturnType<typeof loadMatch>>>,
+    selected = true,
+  ) {
+    let stopBot: (() => void) | undefined;
+    const local = new LocalSession(
+      match,
+      setError,
+      (candidate) => session.current === candidate,
+    );
+    if (selected) session.current = local;
+    else if (local.finished) {
+      void local.dispose();
+      return local;
+    }
+    const unsubscribe = local.subscribe((next) => {
+      stopBot?.();
+      stopBot = scheduleBot(local, next, isLocal);
+      if (session.current === local) receive(next);
+      else if (next.result) {
+        localSessions.current.get(local)?.();
+        localSessions.current.delete(local);
+        void local.dispose();
+      }
+    });
+    localSessions.current.set(local, () => {
+      unsubscribe();
+      stopBot?.();
+    });
+    return local;
+  }
+
+  function releaseFinishedLocal() {
+    const previous = session.current;
+    if (!previous?.finished) return;
+    localSessions.current.get(previous)?.();
+    localSessions.current.delete(previous);
+    void previous.dispose();
   }
 
   function playSound(previous: View | null, next: View) {
@@ -280,11 +501,15 @@ export function App() {
     let release: (() => void) | undefined;
     const restore = async () => {
       try {
-        const match = await loadMatch();
-        if (match && !disposed) {
-          const restored = new LocalSession(match, setError);
-          session.current = restored;
-          restored.subscribe(receive);
+        const match =
+          (await loadMatch(
+            sessionStorage.getItem("maskchess-local-game") ?? undefined,
+          )) ?? (await loadMatch());
+        if (match && !disposed) attachLocal(match);
+        const active = await unfinishedLocalMatches();
+        if (!disposed) {
+          for (const saved of active)
+            if (saved.gameId !== match?.gameId) attachLocal(saved, false);
         }
       } catch {
         if (!disposed)
@@ -308,8 +533,8 @@ export function App() {
             setRestoring(false);
             setError(
               tr(
-                "Ván đang được điều khiển ở tab khác. Tải lại sau khi đóng tab đó.",
-                "This game is active in another tab. Close it and reload.",
+                "Các ván offline đang mở ở tab khác. Tải lại sau khi đóng tab đó.",
+                "Offline games are open in another tab. Close it and reload.",
               ),
             );
             return;
@@ -340,168 +565,129 @@ export function App() {
         ),
       );
     }
-    const resync = () => session.current?.reconnect();
+    const resync = () =>
+      localSessions.current.forEach((_, local) => local.reconnect());
     document.addEventListener("visibilitychange", resync);
     return () => {
       disposed = true;
       document.removeEventListener("visibilitychange", resync);
-      const pending = session.current?.dispose();
+      const pending = [...localSessions.current].map(([local, stop]) => {
+        stop();
+        return local.dispose();
+      });
+      localSessions.current.clear();
       session.current = null;
-      if (pending) void pending.finally(() => release?.());
-      else release?.();
+      void Promise.allSettled(pending).finally(() => release?.());
     };
   }, []);
 
-  useEffect(() => {
-    if (!view || view.mode !== "bot" || view.result || locked) return;
-    const computer = view.players.w === "Máy" ? "w" : "b";
-    const submit = (command: Envelope["command"]) => {
-      if (
-        latest.current?.revision !== view.revision ||
-        latest.current.gameId !== view.gameId
-      )
-        return;
-      session.current?.send(
-        {
-          id: crypto.randomUUID(),
-          gameId: view.gameId,
-          revision: view.revision,
-          command,
-        },
-        computer,
-      );
-    };
-    if (view.offer?.by === opposite(computer)) {
-      const { id } = view.offer;
-      const values = { K: 0, Q: 9, R: 5, B: 3.25, N: 3, P: 1 };
-      const balance = view.board.reduce(
-        (sum, piece) =>
-          piece
-            ? sum +
-              (piece.hidden ? 2.5 : values[piece.kind]) *
-                (piece.color === "w" ? 1 : -1)
-            : sum,
-        0,
-      );
-      const timer = window.setTimeout(
-        () =>
-          submit({
-            type: "reply",
-            offerId: id,
-            accept: view.history.length >= 40 && Math.abs(balance) <= 0.5,
-          }),
-        250,
-      );
-      return () => window.clearTimeout(timer);
-    }
-    if (view.sideToMove !== computer) return;
-    const earliestMove =
-      view.clock.anchorMs + (view.pendingPromotion ? 0 : botMoveDelayMs);
-    let worker: Worker | undefined;
-    let moveTimer: number | undefined;
-    let decided = false;
-    function ready(command: Envelope["command"]) {
-      if (decided) return;
-      decided = true;
-      window.clearTimeout(searchTimer);
-      worker?.terminate();
-      moveTimer = window.setTimeout(
-        () => submit(command),
-        Math.max(0, earliestMove - Date.now()),
-      );
-    }
-    const fallback = () => {
-      if (view.pendingPromotion) ready({ type: "promote", choice: "Q" });
-      else if (view.moves[0]) ready({ type: "move", move: view.moves[0] });
-    };
-    const cleanup = () => {
-      decided = true;
-      window.clearTimeout(searchTimer);
-      window.clearTimeout(moveTimer);
-      worker?.terminate();
-    };
-    const initialMs = session.current?.initialMs ?? 300000;
-    const depth = isLocal ? trialBotDepth[ratingMode(initialMs / 60000)] : 2;
-    const budget = depth === 4 ? 1700 : depth === 3 ? 650 : 400;
-    const remaining = clockAt(view.clock, Date.now()).remaining[computer];
-    const cutoff = Math.max(
-      1,
-      Math.min(depth === 4 ? 1900 : 800, remaining - 25),
-    );
-    const searchTimer = window.setTimeout(fallback, cutoff);
-    try {
-      worker = new Worker(new URL("./bot.worker.ts", import.meta.url), {
-        type: "module",
-      });
-    } catch {
-      fallback();
-      return cleanup;
-    }
-    worker.onerror = fallback;
-    worker.onmessage = ({
-      data,
-    }: MessageEvent<{
-      gameId: string;
-      revision: number;
-      command: Envelope["command"] | null;
-    }>) => {
-      if (
-        data.gameId === view.gameId &&
-        data.revision === view.revision &&
-        data.command
-      )
-        ready(data.command);
-    };
-    worker.postMessage({
-      view,
-      depth,
-      deepScoutQ: isLocal,
-      botRating: session.current?.botRating,
-      budget: Math.min(budget, depth === 2 ? cutoff : Math.max(1, cutoff - 10)),
-    });
-    return cleanup;
-  }, [view, locked]);
+  const limitMessage = tr(
+    "Chỉ có thể chơi tối đa 20 ván cùng lúc.",
+    "You can play up to 20 games at once.",
+  );
 
-  function start(firstMove?: Move, side: Color = "w") {
-    if (starting.current) return;
-    const initial = newLocalMatch(
-      minutes * 60000,
-      mode,
-      side,
-      increment * 1000,
-      isLocal && mode === "bot" ? botRating : undefined,
-    );
-    let next = initial;
-    if (firstMove) {
-      const reply = reduceMatch(
-        initial,
-        "w",
-        {
-          id: crypto.randomUUID(),
-          gameId: initial.gameId,
-          revision: initial.revision,
-          command: { type: "move", move: firstMove },
-        },
-        initial.clock.anchorMs,
-      );
-      if (reply.error) return;
-      next = reply.match;
-    }
-    setError("");
-    setReview(null);
-    latest.current = matchView(initial);
-    starting.current = true;
-    const previous = session.current;
-    const local = previous ?? new LocalSession(next, setError);
-    session.current = local;
-    void local.replace(next);
-    if (!previous) local.subscribe(receive);
-    starting.current = false;
-    setDraft(false);
-    if (mode === "bot") setOrientation(side);
+  async function hasFreeGameSlot(checkOnline = false) {
+    const [local, ids] = await Promise.all([
+      activeLocalMatches(),
+      checkOnline ? activeRoomIds(1500) : null,
+    ]);
+    const online = ids?.length ?? onlineGames.length;
+    if (local.length + online < activeGameLimit) return true;
+    setError(limitMessage);
+    return false;
   }
 
-  function enterBoard() {
+  async function selectLocal(gameId: string) {
+    if (locked || starting.current) return;
+    starting.current = true;
+    try {
+      if (latest.current?.gameId !== gameId) {
+        const existing = [...localSessions.current.keys()].find(
+          (local) => local.gameId === gameId,
+        );
+        const match = existing ? null : await loadMatch(gameId);
+        if (!existing && !match) return;
+        releaseFinishedLocal();
+        latest.current = null;
+        if (existing) {
+          session.current = existing;
+          receive(existing.view());
+        } else if (match) attachLocal(match);
+        const next = session.current?.view();
+        setOrientation(
+          next?.mode === "bot" && next.players.w === "Máy" ? "b" : "w",
+        );
+      }
+      setReview(null);
+      setDraft(false);
+      setError("");
+      setPage("play");
+    } catch {
+      setError(
+        tr("Không mở được ván đã lưu.", "Could not open the saved game."),
+      );
+    } finally {
+      starting.current = false;
+    }
+  }
+
+  async function start(firstMove?: Move, side: Color = "w") {
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      if (!(await hasFreeGameSlot(true))) return;
+      const initial = newLocalMatch(
+        minutes * 60000,
+        mode,
+        side,
+        increment * 1000,
+        isLocal && mode === "bot" ? botRating : undefined,
+      );
+      let next = initial;
+      if (firstMove) {
+        const reply = reduceMatch(
+          initial,
+          "w",
+          {
+            id: crypto.randomUUID(),
+            gameId: initial.gameId,
+            revision: initial.revision,
+            command: { type: "move", move: firstMove },
+          },
+          initial.clock.anchorMs,
+        );
+        if (reply.error) return;
+        next = reply.match;
+      }
+      releaseFinishedLocal();
+      setError("");
+      setReview(null);
+      latest.current = matchView(initial);
+      const local = attachLocal(next);
+      await local.replace(next);
+      setDraft(false);
+      if (mode === "bot") setOrientation(side);
+    } catch {
+      setError(
+        tr(
+          "Không tạo được ván trên thiết bị này.",
+          "Could not start a game on this device.",
+        ),
+      );
+    } finally {
+      starting.current = false;
+    }
+  }
+
+  async function enterBoard() {
+    try {
+      if (!(await hasFreeGameSlot())) return;
+    } catch {
+      setError(
+        tr("Không đọc được các ván đã lưu.", "Could not read saved games."),
+      );
+      return;
+    }
     enableAudio();
     setDraft(true);
     setReview(null);
@@ -514,12 +700,17 @@ export function App() {
             ? "w"
             : "b"
           : human;
-      if (side === "b") start(undefined, side);
+      if (side === "b") void start(undefined, side);
     }
   }
 
-  function send(command: Envelope["command"], actor: Color) {
+  async function send(command: Envelope["command"], actor: Color) {
     if (!view || !session.current) return;
+    if (
+      command.type === "rematch" &&
+      !(await hasFreeGameSlot(true).catch(() => false))
+    )
+      return;
     setError("");
     session.current.send(
       {
@@ -579,8 +770,7 @@ export function App() {
       : undefined;
   const openAnalysis =
     view?.result && view.result.reason !== "opening-timeout"
-      ? () =>
-          analysis.open(current, session.current?.analysisInitial(view.gameId))
+      ? () => analysis.open(current)
       : undefined;
   useEffect(() => {
     setPremove(null);
@@ -616,6 +806,8 @@ export function App() {
   const player = (color: Color) => (
     <Player
       view={view}
+      capturedThrough={current}
+      skin={profile?.skin_id}
       color={color}
       initialMs={session.current?.initialMs ?? minutes * 60000}
       gift={
@@ -650,29 +842,36 @@ export function App() {
               if (destination === "play") setDraft(false);
               setPage(destination);
             }}
-            resume={!!savedView && !savedView.result}
-            onlinePreview={activeRoom?.preview}
-            resumeOnline={
-              activeRoom
-                ? () => {
-                    sessionStorage.setItem("hidden-chess-room", activeRoom.id);
-                    setRoomIntent(undefined);
-                    setPage("online");
-                  }
-                : undefined
-            }
+            error={error}
+            activeGames={[
+              ...onlineGames.map(({ id, preview }) => ({
+                id,
+                preview,
+                open: () => {
+                  sessionStorage.setItem("hidden-chess-room", id);
+                  setRoomIntent(undefined);
+                  setPage("online");
+                },
+              })),
+              ...localGames.map((match) => ({
+                id: match.gameId,
+                preview: {
+                  board: projectBoard(match.game.board),
+                  side: (match.mode === "bot" && match.players.w === "Máy"
+                    ? "b"
+                    : "w") as Color,
+                  last:
+                    match.game.pendingPromotion ?? match.game.history.at(-1),
+                  mode: match.mode,
+                  startedAt: match.startedAtMs,
+                },
+                open: () => void selectLocal(match.gameId),
+              })),
+            ].sort(
+              (a, b) => (b.preview.startedAt ?? 0) - (a.preview.startedAt ?? 0),
+            )}
             local={(value, duration) => {
-              if (
-                savedView &&
-                !savedView.result &&
-                !window.confirm(
-                  tr(
-                    "Bỏ ván hiện tại và chơi ván mới?",
-                    "Leave this game and start another?",
-                  ),
-                )
-              )
-                return;
+              setError("");
               setHuman("w");
               setMode(value);
               setMinutes(duration.minutes);
@@ -683,8 +882,10 @@ export function App() {
               roomIntent?.kind === "create" && (
                 <Online
                   sound={sound}
+                  skin={profile?.skin_id}
                   intent={roomIntent}
                   inlineInvite
+                  canStart={() => hasFreeGameSlot(true).catch(() => true)}
                   navigate={(destination) => {
                     setRoomIntent(undefined);
                     setPage(destination);
@@ -693,6 +894,7 @@ export function App() {
               )
             }
             room={(intent) => {
+              setError("");
               setRoomIntent(intent);
               if (intent.kind === "join") setPage("online");
             }}
@@ -704,6 +906,7 @@ export function App() {
             skin={profile?.skin_id}
             intent={roomIntent}
             onMatched={() => setPage("online")}
+            canStart={() => hasFreeGameSlot(true).catch(() => true)}
             navigate={(destination) => {
               if (destination === "home")
                 sessionStorage.removeItem("hidden-chess-room");
@@ -916,6 +1119,7 @@ export function App() {
             sound={sound}
             skin={profile?.skin_id}
             intent={roomIntent}
+            canStart={() => hasFreeGameSlot(true).catch(() => true)}
             navigate={(destination) => {
               if (destination === "home") {
                 sessionStorage.removeItem("hidden-chess-room");
@@ -983,8 +1187,8 @@ export function App() {
                     {tr("Xem quân đã bắt. ", "See what you captured. ")}
                   </strong>
                   {tr(
-                    "Nếu bắt một quân còn úp, cả hai bên cùng thấy danh tính thật của quân đó. Sau khi lật và xử lý phong cấp nếu có, ván cờ mới tính chiếu và chuyển lượt.",
-                    "If you capture a hidden piece, both players see its true identity. Check is evaluated and the turn passes after revealing and resolving any promotion.",
+                    "Nếu bắt một quân còn úp, chỉ bạn thấy danh tính thật của quân đó. Sau khi lật và xử lý phong cấp nếu có, ván cờ mới tính chiếu và chuyển lượt.",
+                    "If you capture a hidden piece, only you see its true identity. Check is evaluated and the turn passes after revealing and resolving any promotion.",
                   )}
                 </li>
               </ol>
@@ -1089,6 +1293,7 @@ export function App() {
                   <ResultCard
                     view={display}
                     live={!review}
+                    analyze={openAnalysis}
                     side={yourSide}
                     again={() => {
                       if (yourSide) send({ type: "rematch" }, yourSide);
@@ -1107,8 +1312,9 @@ export function App() {
                 skin={profile?.skin_id}
                 moves={canPlay && !isBotTurn && !review ? display.moves : []}
                 premoves={review ? [] : premoveChoices}
-                premove={premove}
+                premove={review ? null : premove}
                 queuePremove={setPremove}
+                cancelPremove={() => setPremove(null)}
                 promotion={
                   view?.pendingPromotion && !isBotTurn && !locked && !review
                     ? {
@@ -1126,7 +1332,7 @@ export function App() {
                 play={(move: Move) => {
                   if (!audio.current) enableAudio();
                   if (view) send({ type: "move", move }, display.sideToMove);
-                  else if (!locked) start(move);
+                  else if (!locked) void start(move);
                 }}
               />
             }

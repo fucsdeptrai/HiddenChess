@@ -9,6 +9,7 @@ import {
 import { createGame, parseSquare, projectBoard } from "@hidden-chess/engine";
 import { cryptoRandomInt } from "@hidden-chess/engine/crypto-random";
 import {
+  activeGameLimit,
   clockDeadline,
   createMatch,
   expire,
@@ -29,6 +30,8 @@ import {
 import type { ResultTask, Seat } from "./results";
 import { fail, json } from "./types";
 import type { Actor, Env } from "./types";
+
+const activeGameLimitMessage = "Chỉ có thể chơi tối đa 20 ván cùng lúc.";
 
 const id = z.string().min(1).max(80);
 const modes = z.enum(["friendly", "ranked"]);
@@ -176,6 +179,7 @@ type Lobby = {
   closed?: true;
   quickAt?: number;
   noCloseOpponent?: true;
+  gameLimit?: true;
 };
 type Chat = { id: string; side: "w" | "b"; text: string; at: number };
 type Room = {
@@ -248,6 +252,48 @@ export class RoomDO extends DurableObject<Env> {
     return this.ctx.storage.get<Room>("room");
   }
 
+  private activeGameActors(seats: ResultTask["seats"]) {
+    return JSON.stringify(
+      [...new Set([seats.w.ref, seats.b.ref])].filter(
+        (ref) => !ref.startsWith("bot:"),
+      ),
+    );
+  }
+
+  private async reserveGame(
+    room: Room,
+    game: Match,
+    seats: ResultTask["seats"],
+    now: number,
+  ) {
+    const actors = this.activeGameActors(seats);
+    // One statement checks and reserves both seats, even when different rooms start concurrently.
+    const result = await this.env.DB.prepare(
+      `WITH actors AS (SELECT value AS ref FROM json_each(?1))
+       INSERT INTO active_games (scope, actor_ref, room_id, game_id, deadline_ms)
+       SELECT ?7, ref, ?2, ?3, ?4 FROM actors
+       WHERE NOT EXISTS (
+         SELECT 1 FROM actors AS player WHERE (
+           SELECT COUNT(*) FROM active_games
+           WHERE scope=?7 AND actor_ref=player.ref AND room_id<>?2 AND deadline_ms>?5
+         ) >= ?6
+       )
+       ON CONFLICT(scope, actor_ref, room_id) DO UPDATE SET
+         game_id=excluded.game_id, deadline_ms=excluded.deadline_ms`,
+    )
+      .bind(
+        actors,
+        room.lobby.id,
+        game.gameId,
+        clockDeadline(game.clock) ?? now,
+        now,
+        activeGameLimit,
+        this.env.ACTIVE_GAMES_SCOPE ?? "maskchess",
+      )
+      .run();
+    return result.meta.changes > 0;
+  }
+
   private async write(room: Room) {
     const { lobby, game } = room;
     const deadlines = [
@@ -267,6 +313,29 @@ export class RoomDO extends DurableObject<Env> {
       if (deadlines.length) await transaction.setAlarm(Math.min(...deadlines));
       else await transaction.deleteAlarm();
     });
+    if (!game || !room.seats) return;
+    if (game.result || lobby.closed) {
+      await this.env.DB.prepare(
+        "DELETE FROM active_games WHERE scope=? AND room_id=?",
+      )
+        .bind(this.env.ACTIVE_GAMES_SCOPE ?? "maskchess", lobby.id)
+        .run();
+      return;
+    }
+    await this.env.DB.prepare(
+      `INSERT INTO active_games (scope, actor_ref, room_id, game_id, deadline_ms)
+       SELECT ?5, value, ?2, ?3, ?4 FROM json_each(?1) WHERE true
+       ON CONFLICT(scope, actor_ref, room_id) DO UPDATE SET
+         game_id=excluded.game_id, deadline_ms=excluded.deadline_ms`,
+    )
+      .bind(
+        this.activeGameActors(room.seats),
+        lobby.id,
+        game.gameId,
+        clockDeadline(game.clock) ?? 0,
+        this.env.ACTIVE_GAMES_SCOPE ?? "maskchess",
+      )
+      .run();
   }
 
   private chatAvailable(room: Room) {
@@ -316,6 +385,7 @@ export class RoomDO extends DurableObject<Env> {
         closed: !!lobby.closed,
         quick: lobby.quickAt !== undefined,
         noCloseOpponent: lobby.noCloseOpponent,
+        gameLimit: lobby.gameLimit,
         bot: !!room.botRef,
         botAvatar: room.botAvatar,
         rankedAvailable:
@@ -323,7 +393,7 @@ export class RoomDO extends DurableObject<Env> {
           !!lobby.owner.userId &&
           !!lobby.guest?.userId,
       },
-      game: game ? matchView(game) : null,
+      game: game ? matchView(game, side) : null,
       playerProfiles: seats ? { w: player("w"), b: player("b") } : undefined,
       chat: this.chatAvailable(room) ? room.chat : [],
       chatEnabled: this.chatAvailable(room),
@@ -361,9 +431,7 @@ export class RoomDO extends DurableObject<Env> {
 
   private async beginGame(room: Room, opponent: Seat, now: number) {
     const { lobby } = room;
-    lobby.guest = opponent;
-    lobby.ready = [lobby.owner.ref, opponent.ref];
-    lobby.revision++;
+    delete lobby.gameLimit;
     const seats =
       cryptoRandomInt(crypto)(2) === 0
         ? { w: lobby.owner, b: opponent }
@@ -382,13 +450,24 @@ export class RoomDO extends DurableObject<Env> {
       origin.position,
       now,
     );
+    const rated =
+      match.mode === "ranked" ? seats : await this.ratedSeats(seats, match);
+    if (
+      match.mode !== "ranked" &&
+      !(await this.reserveGame(room, match, seats, now))
+    )
+      return false;
+    lobby.guest = opponent;
+    lobby.ready = [lobby.owner.ref, opponent.ref];
+    lobby.revision++;
     if (match.mode === "ranked") {
       await this.beginRanked(room, match, seats, now);
-      return;
+      return true;
     }
-    room.seats = await this.ratedSeats(seats, match);
+    room.seats = rated;
     room.game = match;
     room.startedAt = now;
+    return true;
   }
 
   private botSide(room: Room) {
@@ -568,7 +647,7 @@ export class RoomDO extends DurableObject<Env> {
       if (!bot) throw new Error("BOT_PROFILE_MISSING");
       room.botRef = `bot:${bot.id}`;
       room.botAvatar = bot.avatar_id ?? undefined;
-      await this.beginGame(
+      const started = await this.beginGame(
         room,
         {
           ref: room.botRef,
@@ -577,6 +656,13 @@ export class RoomDO extends DurableObject<Env> {
         },
         now,
       );
+      if (!started) {
+        delete room.botRef;
+        delete room.botAvatar;
+        room.lobby.closed = true;
+        room.lobby.gameLimit = true;
+        room.lobby.revision++;
+      }
       changed = true;
     }
     const botAt = this.botDue(room);
@@ -598,7 +684,7 @@ export class RoomDO extends DurableObject<Env> {
         game.offer && game.offer.by !== side
           ? { type: "reply", offerId: game.offer.id, accept: false }
           : chooseMove(
-              matchView(game),
+              matchView(game, side),
               {
                 level: 2,
                 depth,
@@ -689,6 +775,24 @@ export class RoomDO extends DurableObject<Env> {
           reserved = false;
         }
       }
+      if (
+        reserved &&
+        !(await this.reserveGame(
+          room,
+          {
+            ...pending.match,
+            clock: { ...pending.match.clock, anchorMs: now },
+          },
+          pending.seats,
+          now,
+        ))
+      ) {
+        await this.env.DB.prepare("DELETE FROM ranked_locks WHERE game_id=?")
+          .bind(pending.match.gameId)
+          .run();
+        room.lobby.gameLimit = true;
+        reserved = false;
+      }
     } catch {
       pending.retryAt = now + 5000;
       await this.write(room);
@@ -718,6 +822,7 @@ export class RoomDO extends DurableObject<Env> {
     seats: ResultTask["seats"],
     now: number,
   ) {
+    delete room.lobby.gameLimit;
     room.rankedStart = { match, seats, retryAt: now };
     await this.write(room);
     return this.completeRankedStart(room, now);
@@ -832,6 +937,9 @@ export class RoomDO extends DurableObject<Env> {
           active: true,
           preview: {
             board: projectBoard(game.game.board),
+            mode: game.mode,
+            opponent: game.players[room.seats?.b.ref === actor.ref ? "w" : "b"],
+            startedAt: room.startedAt,
             side: room.seats?.b.ref === actor.ref ? "b" : "w",
             last: last && { from: last.from, to: last.to },
           },
@@ -871,7 +979,8 @@ export class RoomDO extends DurableObject<Env> {
           )
             return fail("Không có đối thủ trong phạm vi 100 Elo.", 412);
         }
-        await this.beginGame(room, seat(actor), now);
+        if (!(await this.beginGame(room, seat(actor), now)))
+          return fail(activeGameLimitMessage, 429);
         await this.write(room);
         this.broadcast(room);
         return json(this.snapshot(room, actor));
@@ -894,11 +1003,14 @@ export class RoomDO extends DurableObject<Env> {
               !actor.userId)
           )
             return fail("Xếp hạng cần hai tài khoản.", 403);
-          await this.beginGame(room, seat(actor), now);
+          if (!(await this.beginGame(room, seat(actor), now)))
+            return fail(activeGameLimitMessage, 429);
           await this.write(room);
           this.broadcast(room);
           if (!room.game && !room.rankedStart)
-            return fail("Chưa thể vào ván xếp hạng.", 409);
+            return room.lobby.gameLimit
+              ? fail(activeGameLimitMessage, 429)
+              : fail("Chưa thể vào ván xếp hạng.", 409);
         }
         return json(this.snapshot(room, actor));
       }
@@ -1010,7 +1122,8 @@ export class RoomDO extends DurableObject<Env> {
           lobby.ready = lobby.ready.filter((ref) => ref !== actor.ref);
           if (message.ready) lobby.ready.push(actor.ref);
           if (lobby.guest && lobby.ready.length === 2) {
-            await this.beginGame(room, lobby.guest, now);
+            if (!(await this.beginGame(room, lobby.guest, now)))
+              return reject(activeGameLimitMessage, room);
           }
         }
         lobby.revision++;
@@ -1092,6 +1205,13 @@ export class RoomDO extends DurableObject<Env> {
             );
             if (!started) return reject("Chưa thể tái đấu xếp hạng.", room);
           } else {
+            if (
+              origin &&
+              reply.match.gameId === origin.gameId &&
+              room.seats &&
+              !(await this.reserveGame(room, reply.match, room.seats, now))
+            )
+              return reject(activeGameLimitMessage, room);
             this.changeGame(room, reply.match, now);
           }
           await this.write(room);

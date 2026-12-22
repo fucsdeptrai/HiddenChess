@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createGame, parseSquare, projectBoard } from "@hidden-chess/engine";
-import { applyMove, replay } from "@hidden-chess/engine/game";
+import { applyMove, captureView, replay } from "@hidden-chess/engine/game";
 import { analysisFrames } from "./analysisGame";
 
 test("Phân tích online giữ các lần lật và bắt đã ghi, rồi dùng một túi quân hợp lệ cho thế thử", () => {
@@ -23,6 +23,15 @@ test("Phân tích online giữ các lần lật và bắt đã ghi, rồi dùng 
     original.map((frame) => projectBoard(frame.board)),
   );
   expect(frames.at(-1)?.history).toEqual(history);
+  const hiddenCapture = captureView(history, null, "b");
+  const privateFrames = analysisFrames(
+    hiddenCapture.history,
+    initial.rulesVersion,
+    () => 0,
+  );
+  expect(privateFrames.map((frame) => projectBoard(frame.board))).toEqual(
+    original.map((frame) => projectBoard(frame.board)),
+  );
   for (const color of ["w", "b"]) {
     const kinds = (board: typeof initial.board) =>
       board

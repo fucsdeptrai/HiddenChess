@@ -70,12 +70,15 @@ Sự kiện trả về gồm room, snapshot, rejected, chat, presence, result, r
 | rooms | room_id PK, invite_code UNIQUE, owner_ref, status, expires_at, create_request_id, UNIQUE(owner_ref,create_request_id) |
 | games | id PK, room_id, rules_version, mode, white_ref, black_ref, started_at, ended_at, outcome, reason, ply, rating_status, public_replay |
 | seats | game_id, side, actor_ref, PK(game_id,side), UNIQUE(game_id,actor_ref) |
+| active_games | scope, actor_ref, room_id, game_id, deadline_ms, PK(scope,actor_ref,room_id) |
 | ranked_locks | user_id PK, game_id, acquired_at, UNIQUE(game_id,user_id) |
 | settlements | game_id PK, result_digest, applied_at |
 | rating_events | game_id, user_id, before_rating, delta, after_rating, category, PK(game_id,user_id) |
 | unlocks | user_id, skin_id, unlocked_at, source_game, PK(user_id,skin_id) |
 
 Tạo index rooms(expires_at), seats(actor_ref,game_id), games(ended_at), rating_events(user_id,game_id). Phân biệt actor_ref khách và tài khoản. Không đặt FK buộc khách có profile. Bản replay công khai chỉ gồm sự kiện lộ ở đúng thời điểm. Không trả seed hoặc danh tính còn úp khi hết ván. Ghi thời gian UTC ms, ID ngẫu nhiên, migration đánh số và thử trên DB trống lẫn dữ liệu cũ.
+
+Danh sách ván đang chơi dùng `active_games` để tìm phòng theo người chơi. Một câu lệnh D1 kiểm tra và giữ đồng thời suất của cả hai bên khi bắt đầu hoặc tái đấu. Tối đa 20 ván online mỗi người, với khóa một ván xếp hạng riêng. Durable Object vẫn giữ trạng thái bàn, đồng hồ và cung cấp thế cờ đã lọc cho từng thẻ. Ván offline được đếm trong IndexedDB của thiết bị và được cộng với ván online ở giao diện khi có kết nối.
 
 ## F. Elo và giao dịch kết quả
 

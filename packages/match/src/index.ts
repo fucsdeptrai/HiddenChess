@@ -1,11 +1,13 @@
 import {
   applyMove,
+  captureView,
   gameView,
   opposite,
   promote,
   startGame,
 } from "@hidden-chess/engine/game";
 import type { Game, GameCommand, GameResult } from "@hidden-chess/engine/game";
+import { projectBoard } from "@hidden-chess/engine";
 import type { Color, Position } from "@hidden-chess/engine";
 
 export type TimeControl = { minutes: number; increment: number };
@@ -25,6 +27,8 @@ export const timePresets: readonly TimeControl[] = [
   { minutes: 10, increment: 15 },
   { minutes: 30, increment: 0 },
 ];
+
+export const activeGameLimit = 20;
 
 export type Mode = "local" | "bot" | "friendly" | "ranked";
 export type Offer = {
@@ -69,6 +73,8 @@ export type Match = {
   initialMs: number;
   incrementMs: number;
   clock: Clock;
+  startedAtMs?: number;
+  durationMs?: number;
   game: Game;
   initial?: Position;
   result: Result | null;
@@ -95,6 +101,8 @@ export function createMatch(
     ...config,
     incrementMs: config.incrementMs ?? 0,
     revision: 0,
+    startedAtMs: now,
+    durationMs: game.result ? 0 : undefined,
     clock: {
       remaining: { w: config.initialMs, b: config.initialMs },
       active: game.result ? null : game.sideToMove,
@@ -149,10 +157,14 @@ export function clockAt(clock: Clock, now: number): Clock {
   };
 }
 
-function finish(match: Match, result: Result): Match {
+function finish(match: Match, result: Result, endedAtMs: number): Match {
   return {
     ...match,
     result,
+    durationMs:
+      match.startedAtMs === undefined
+        ? undefined
+        : Math.max(0, endedAtMs - match.startedAtMs),
     offer: null,
     clock: { ...match.clock, active: null },
   };
@@ -166,7 +178,11 @@ export function expire(match: Match, now: number): Match {
     openingDeadline(clock) !== undefined
       ? { winner: null, reason: "opening-timeout" }
       : { winner: opposite(match.game.sideToMove), reason: "timeout" };
-  return finish({ ...match, clock, revision: match.revision + 1 }, result);
+  return finish(
+    { ...match, clock, revision: match.revision + 1 },
+    result,
+    deadline,
+  );
 }
 
 type Reply = {
@@ -276,11 +292,11 @@ export function reduceMatch(
           opening,
         },
       };
-      if (game.result) next = finish(next, game.result);
+      if (game.result) next = finish(next, game.result, now);
       break;
     }
     case "resign":
-      next = finish(next, { winner: opposite(actor), reason: "resign" });
+      next = finish(next, { winner: opposite(actor), reason: "resign" }, now);
       break;
     case "gift": {
       if (now - (state.lastGift[actor] ?? -Infinity) < 500)
@@ -346,7 +362,7 @@ export function reduceMatch(
         break;
       }
       if (offer.kind === "draw") {
-        next = finish(next, { winner: null, reason: "agreement" });
+        next = finish(next, { winner: null, reason: "agreement" }, now);
       } else if (state.undo) {
         next = {
           ...next,
@@ -367,17 +383,25 @@ export function reduceMatch(
   return { match: next };
 }
 
-export function matchView(state: Match) {
+export function matchView(state: Match, viewer: Color | null = null) {
   const game = gameView(state.game);
+  const captures = captureView(
+    game.history,
+    game.pendingPromotion,
+    viewer,
+    state.initial && projectBoard(state.initial.board),
+  );
   return {
     ...game,
+    history: captures.history,
     moves: state.result ? [] : game.moves,
-    pendingPromotion: state.result ? null : game.pendingPromotion,
+    pendingPromotion: state.result ? null : captures.pendingPromotion,
     gameId: state.gameId,
     revision: state.revision,
     mode: state.mode,
     players: state.players,
     clock: state.clock,
+    durationMs: state.durationMs,
     result: state.result,
     offer: state.offer,
     rematch: state.rematch,

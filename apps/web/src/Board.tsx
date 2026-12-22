@@ -97,6 +97,7 @@ type Props = {
     disabled?: boolean;
   };
   queuePremove?: (move: Move) => void;
+  cancelPremove?: () => void;
 };
 
 export function Board({
@@ -117,6 +118,7 @@ export function Board({
   skin = "A",
   play,
   queuePremove,
+  cancelPremove,
   promotion,
 }: Props) {
   let board = confirmed;
@@ -371,6 +373,7 @@ export function Board({
     queenImpact,
   ]);
   useLayoutEffect(() => () => stop.current(), []);
+  const suppressClick = useRef(false);
   const pointer = useRef<{
     from: number;
     id: number;
@@ -414,6 +417,12 @@ export function Board({
     setSelected(null);
     if (premoving) queuePremove?.(move);
     else play(move);
+  }
+  function cancelQueuedPremove() {
+    if (!premove || !cancelPremove) return false;
+    setSelected(null);
+    cancelPremove();
+    return true;
   }
   function select(to: number) {
     if (selected === to) setSelected(null);
@@ -460,7 +469,9 @@ export function Board({
       ({ from, to }) => from === start.from && to === Number(value),
     );
     if (move) {
-      if (!premoving) dragged.current = move;
+      // A click fired after pointerup must not cancel the premove just dragged.
+      if (premoving) suppressClick.current = true;
+      else dragged.current = move;
       commit(move);
     } else setSelected(null);
   }
@@ -517,6 +528,9 @@ export function Board({
           activeStrike?.skipTravel ? "board queen-strike-arrived" : "board"
         }
         aria-label={tr("Bàn cờ", "Chessboard")}
+        onContextMenu={(event) => {
+          if (cancelQueuedPremove()) event.preventDefault();
+        }}
         onPointerUp={finish}
         onPointerCancel={() => {
           pointer.current = null;
@@ -573,8 +587,17 @@ export function Board({
               }}
               onFocus={() => setFocusIndex(index)}
               onKeyDown={(event) => keyboard(event, index)}
-              onClick={() => select(square)}
+              onClick={(event) => {
+                if (
+                  event.detail > 0 &&
+                  (suppressClick.current || cancelQueuedPremove())
+                )
+                  return;
+                select(square);
+              }}
               onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                suppressClick.current = false;
                 if (!candidates.some((move) => move.from === square)) return;
                 prepareSound?.();
                 pointer.current = {

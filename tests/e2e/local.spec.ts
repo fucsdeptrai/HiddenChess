@@ -79,8 +79,18 @@ test("Bàn cờ vừa màn hình desktop thấp và lăn chuột không cuộn t
   }
   await firstMove(page);
   await expect(frame(page).getByText(/^Lượt Đen/)).toBeVisible();
-  if (process.env.HC_EVIDENCE)
+  const nav = frame(page).getByRole("navigation", {
+    name: "Điều hướng ván cờ",
+  });
+  const controls = nav.locator(":scope > button, :scope > details > summary");
+  await expect(controls.locator("svg > path")).toHaveCount(5);
+  await expect(controls).toHaveText(["", "", "", "", ""]);
+  await expect(nav.getByRole("button", { name: "Nước trước" })).toBeEnabled();
+  await expect(nav.getByRole("button", { name: "Nước sau" })).toBeDisabled();
+  if (process.env.HC_EVIDENCE) {
     await page.screenshot({ path: info.outputPath("game-viewport.png") });
+    await nav.screenshot({ path: info.outputPath("record-navigation.png") });
+  }
 });
 
 test("Reload hiển thị logo khi tải ứng dụng và sảnh", async ({
@@ -198,13 +208,9 @@ test("Xem lại ván đã kết thúc, tua nhật ký và thử nước cho cả
   const collapsed = (await record.boundingBox())!.height;
   const result = game.getByRole("region", { name: "Kết quả ván đấu" });
   await expect(result).toBeVisible();
-  await expect(result.getByRole("button", { name: /Xem lại/ })).toHaveCount(0);
-  await activate(result.getByRole("button", { name: "Đóng kết quả" }));
-  await activate(
-    game
-      .locator(".finished")
-      .getByRole("button", { name: "Xem lại", exact: true }),
-  );
+  const stats = result.locator(".result-stats");
+  await expect(stats.locator("dd")).toHaveText([/^\d+:\d{2}$/, "8", "—"]);
+  await activate(result.getByRole("button", { name: "Phân tích ván đấu" }));
   const panel = game.getByRole("region", { name: "Xem lại", exact: true });
   await expect(panel).toBeVisible();
   await expect(panel.locator("footer")).toHaveCount(0);
@@ -438,7 +444,7 @@ test("U05–U06 · lưu qua reload, chặn tab thứ hai và đồng hồ tặng
     .click();
   await expect(home(page).getByText("Ván trên máy")).toHaveCount(0);
   await home(page)
-    .getByRole("button", { name: "Tiếp tục ván", exact: true })
+    .getByRole("button", { name: "Quay lại ván", exact: true })
     .click();
   await page.reload();
   await expect(frame(page).getByText(/^Lượt Đen/)).toBeVisible();
@@ -1335,4 +1341,128 @@ test("Cách chơi mở từ sảnh và có hướng dẫn tiếng Việt lẫn t
     guide.getByRole("heading", { level: 1, name: "How to play" }),
   ).toBeVisible();
   await expect(guide.getByText("En passant.", { exact: true })).toBeVisible();
+});
+
+test("Sảnh giữ riêng ván chơi chung và đấu máy", async ({ page, hasTouch }) => {
+  await page.goto("/game");
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  await firstMove(page);
+  await frame(page).locator('[data-square="48"]').click();
+  await frame(page).locator('[data-square="40"]').click();
+  await expect(frame(page).locator(".move-entry")).toHaveCount(2);
+  const lobby = () =>
+    frame(page).getByRole("link", { name: "Quay lại sảnh", exact: true });
+  await lobby().click();
+  await home(page)
+    .getByRole("button", { name: /^Đấu với máy/ })
+    .click();
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  await firstMove(page);
+  await lobby().click();
+  const cards = home(page).locator(".hc-resume-card");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText("Đấu máy");
+  await expect(cards.last()).toContainText("Chơi chung");
+  const scroller = home(page).getByRole("region", {
+    name: "Chọn ván đang chơi",
+  });
+  expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+    true,
+  );
+  if (hasTouch) {
+    await home(page).getByRole("button", { name: "Ván tiếp theo" }).tap();
+  } else {
+    const board = await cards.first().locator(".hc-resume-board").boundingBox();
+    expect(board).not.toBeNull();
+    await page.mouse.move(
+      board!.x + board!.width * 0.8,
+      board!.y + board!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      board!.x + board!.width * 0.15,
+      board!.y + board!.height / 2,
+      { steps: 8 },
+    );
+    await page.mouse.up();
+  }
+  await expect
+    .poll(() => scroller.evaluate((el) => el.scrollLeft))
+    .toBeGreaterThan(0);
+  if (process.env.HC_EVIDENCE) {
+    const area = home(page).locator("[data-online-resume]");
+    if (hasTouch)
+      await cards
+        .last()
+        .getByRole("button", { name: "Quay lại ván" })
+        .evaluate((button) =>
+          button.scrollIntoView({ block: "center", inline: "nearest" }),
+        );
+    await area.screenshot({
+      path: `docs/evidence/active-games-${hasTouch ? "mobile" : "desktop"}.png`,
+    });
+  }
+  await cards.last().getByRole("button", { name: "Quay lại ván" }).click();
+  await expect(frame(page).locator('[data-square="40"] img')).toHaveCount(1);
+  await page.reload();
+  await expect(frame(page).locator('[data-square="40"] img')).toHaveCount(1);
+  await lobby().click();
+  await cards.first().getByRole("button", { name: "Quay lại ván" }).click();
+  await expect(frame(page).locator(".move-entry")).toHaveCount(2);
+});
+
+test("Giới hạn 20 ván lưu offline và bỏ qua ván đã hết giờ", async ({
+  page,
+}) => {
+  await page.goto("/game");
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  await firstMove(page);
+  await expect(frame(page).locator(".move-entry")).toHaveCount(1);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("hidden-chess", 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction("active", "readwrite");
+          const store = tx.objectStore("active");
+          const read = store.get("local");
+          read.onsuccess = () => {
+            const original = read.result;
+            for (let index = 0; index < 20; index++) {
+              const gameId = `fixture-${index}`;
+              const record = structuredClone(original);
+              record.match.gameId = gameId;
+              record.match.clock.opening = {};
+              record.match.clock.anchorMs =
+                Date.now() - (index === 19 ? 600000 : 0);
+              store.put(record, gameId);
+            }
+            store.delete("local");
+            store.delete(original.match.gameId);
+          };
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onabort = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      }),
+  );
+  await page.goto("/game");
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  await firstMove(page);
+  await expect(frame(page).locator(".move-entry")).toHaveCount(1);
+  await page.goto("/");
+  const games = home(page).locator(".hc-resume-card");
+  await expect(games).toHaveCount(20);
+  await home(page)
+    .getByRole("button", { name: /Chơi chung/ })
+    .click();
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  await expect(page.getByRole("status")).toContainText("tối đa 20 ván");
 });

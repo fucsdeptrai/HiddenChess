@@ -8,6 +8,7 @@ export type Env = {
   ASSETS: Fetcher;
   RANKED_ENABLED: string;
   APP_ORIGIN?: string;
+  ACTIVE_GAMES_SCOPE?: string;
   ONLINE_ENABLED?: string;
   CHAT_ENABLED?: string;
   LOCAL_TEST_AUTH: string;

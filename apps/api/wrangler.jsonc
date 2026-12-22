@@ -74,6 +74,7 @@
         "LOCAL_TEST_AUTH": "false",
         "PHOTO_ORIGIN": "https://pub-f60cb11157ea4ddb9aa6c913bca3a406.r2.dev",
         "APP_ORIGIN": "https://hidden-chess-staging.nbkfucs.workers.dev",
+        "ACTIVE_GAMES_SCOPE": "staging",
         "ONLINE_ENABLED": "true",
         "CHAT_ENABLED": "false",
       },

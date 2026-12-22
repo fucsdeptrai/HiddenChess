@@ -29,6 +29,7 @@ export function Online({
   intent,
   onMatched,
   inlineInvite,
+  canStart,
   navigate,
 }: {
   sound: GameAudio;
@@ -36,6 +37,7 @@ export function Online({
   intent?: RoomIntent;
   inlineInvite?: boolean;
   onMatched?: () => void;
+  canStart: () => Promise<boolean>;
   navigate: (page: Destination) => void;
 }) {
   const [code, setCode] = useState(() =>
@@ -90,15 +92,20 @@ export function Online({
       setFinding(!next.game);
       if (next.lobby.closed && !next.game)
         setError(
-          next.lobby.noCloseOpponent
+          next.lobby.gameLimit
             ? tr(
-                "Chưa có đối thủ trong phạm vi 100 Elo.",
-                "No opponent within 100 Elo.",
+                "Chỉ có thể chơi tối đa 20 ván cùng lúc.",
+                "You can play up to 20 games at once.",
               )
-            : tr(
-                "Không thể bắt đầu ván. Kiểm tra ván xếp hạng đang chơi rồi thử lại.",
-                "Cannot start. Check for an active ranked game and try again.",
-              ),
+            : next.lobby.noCloseOpponent
+              ? tr(
+                  "Chưa có đối thủ trong phạm vi 100 Elo.",
+                  "No opponent within 100 Elo.",
+                )
+              : tr(
+                  "Không thể bắt đầu ván. Kiểm tra ván xếp hạng đang chơi rồi thử lại.",
+                  "Cannot start. Check for an active ranked game and try again.",
+                ),
         );
       if (next.game && !previous) {
         setError("");
@@ -215,6 +222,13 @@ export function Online({
     setStatus("");
     try {
       await api("/api/guest", {});
+      if (!(await canStart()))
+        throw new Error(
+          tr(
+            "Chỉ có thể chơi tối đa 20 ván cùng lúc.",
+            "You can play up to 20 games at once.",
+          ),
+        );
       const room =
         kind === "create"
           ? await api<Snapshot>("/api/rooms", {
@@ -331,7 +345,16 @@ export function Online({
     chatToggle.current?.focus({ preventScroll: true });
   }
   const canSend = !connection && !lobby?.closed;
-  function send(command: Envelope["command"]) {
+  async function send(command: Envelope["command"]) {
+    if (command.type === "rematch" && !(await canStart().catch(() => false))) {
+      setError(
+        tr(
+          "Chỉ có thể chơi tối đa 20 ván cùng lúc.",
+          "You can play up to 20 games at once.",
+        ),
+      );
+      return;
+    }
     if (command.type === "move" || command.type === "promote") sound.enable();
     if (canSend && game) setError("");
     if (canSend && game) {
@@ -562,6 +585,8 @@ export function Online({
   const label = (color: "w" | "b") => (
     <Player
       view={game}
+      capturedThrough={current}
+      skin={skin}
       name={
         lobby.bot && color !== side
           ? game?.players[color].replace(/ · Bot$/, "")
@@ -984,6 +1009,7 @@ export function Online({
             <ResultCard
               view={game}
               live={review === null && !connection}
+              analyze={openAnalysis}
               side={side ?? null}
               rating={side ? snapshot.rating?.[side] : undefined}
               newOpponent={side ? () => void findNewOpponent() : undefined}
@@ -1009,6 +1035,7 @@ export function Online({
           premoves={review === null && canSend ? premoveChoices : undefined}
           premove={review === null ? premove : null}
           queuePremove={setPremove}
+          cancelPremove={() => setPremove(null)}
           play={(move) => send({ type: "move", move })}
           promotion={
             game.pendingPromotion && yourTurn
