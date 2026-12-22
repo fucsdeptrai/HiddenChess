@@ -30,7 +30,48 @@ import type { Snapshot } from "./remote";
 import { MoveActions, MoveHistory } from "./MoveHistory";
 import { settlePremove } from "./premove";
 
-const emojis = ["🙂", "👏", "🤝", "♟️", "👋"];
+const emojis = [
+  "🙂",
+  "😄",
+  "😂",
+  "😅",
+  "😎",
+  "🤔",
+  "😮",
+  "😢",
+  "😡",
+  "🥳",
+  "😴",
+  "🤯",
+  "👏",
+  "👍",
+  "👎",
+  "🤝",
+  "🙏",
+  "👋",
+  "💪",
+  "✌️",
+  "🤞",
+  "🫡",
+  "❤️",
+  "🔥",
+  "⭐",
+  "✨",
+  "💯",
+  "🏆",
+  "🥇",
+  "👑",
+  "♟️",
+  "♛",
+  "♞",
+  "♝",
+  "♜",
+  "♚",
+  "⚔️",
+  "🎯",
+  "⚡",
+  "🎉",
+];
 
 function ChatClocks({
   view,
@@ -891,7 +932,12 @@ export function Online({
       </ul>
       <div className="actions chat-emojis">
         {emojis.map((emoji) => (
-          <button key={emoji} disabled={!canSend} onClick={() => chat(emoji)}>
+          <button
+            key={emoji}
+            type="button"
+            disabled={!canSend}
+            onClick={() => chat(emoji)}
+          >
             {emoji}
           </button>
         ))}

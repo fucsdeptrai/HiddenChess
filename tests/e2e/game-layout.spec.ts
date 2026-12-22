@@ -5,6 +5,39 @@ const home = (page: Page) =>
   page.frameLocator('iframe[title="Sảnh MaskChess"]');
 const game = (page: Page) => page.frameLocator('iframe[title="Ván cờ"]');
 
+test("Mũi tên xin đi lại căn giữa trên nhãn tiếng Anh", async ({
+  page,
+  hasTouch,
+}, info) => {
+  if (!hasTouch) await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() =>
+    localStorage.setItem("maskchess-language", "en"),
+  );
+  await page.goto("/game");
+  await page.getByRole("button", { name: "Start game" }).click();
+  const actions = page
+    .frameLocator('iframe[title="Chess game"]')
+    .locator(".move-actions");
+  const undo = actions.getByRole("button", { name: "Request takeback" });
+  await expect(undo).toBeVisible();
+  const geometry = await undo.evaluate((button) => {
+    const icon = button.querySelector("svg")!.getBoundingClientRect();
+    const range = button.ownerDocument.createRange();
+    range.selectNode(button.lastChild!);
+    const label = range.getBoundingClientRect();
+    const center = (rect: DOMRect) => rect.left + rect.width / 2;
+    return {
+      iconWidth: icon.width,
+      alignment: center(icon) - center(label),
+      gap: label.top - icon.bottom,
+    };
+  });
+  expect(geometry.iconWidth).toBe(20);
+  expect(geometry.alignment).toBeCloseTo(0, 0);
+  expect(geometry.gap).toBeGreaterThanOrEqual(0);
+  await actions.screenshot({ path: info.outputPath("move-actions.png") });
+});
+
 for (const [width, height] of [
   [375, 667],
   [390, 844],

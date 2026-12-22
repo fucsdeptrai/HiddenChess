@@ -824,3 +824,17 @@ Trong `apps/web/src/Board.tsx`, nước đi bằng cách bấm của quân đã 
 Cách kiểm tra tay là mở một ván, lần lượt đi `e2–e4`, `g8–f6` và `e1–e2` để xem quân úp lật nhanh và Vua di chuyển dứt khoát. Có thể vào bàn mời bằng hai cửa sổ để xem cùng nước đi từ cả hai bên. Chưa phát hành và chưa đo trên điện thoại thật.
 
 Đạt `pnpm build`, `pnpm typecheck`, `pnpm lint`, Prettier trên các file sửa, `git diff --check` và `pnpm test` (90 đạt, 1 bỏ qua). Playwright có 20 ca đạt trên Chrome, WebKit desktop và iPhone 13 mô phỏng. Một ca WebKit giảm chuyển động hết thời gian khi chọn quân ở lượt đầu, rồi đạt trong cả 3 lần chạy riêng.
+
+### 22/12/2026 · Căn giữa mũi tên xin đi lại
+
+Trong `apps/web/src/game.css`, thanh hành động căn biểu tượng phía trên nhãn trên cả desktop và mobile. Khung biểu tượng giữ 20 px để nhãn tiếng Anh “Request takeback” không ép mũi tên lệch. Kiểm tra tay bằng cách chuyển sang tiếng Anh, mở ván chơi chung và nhìn thanh nút dưới lịch sử nước đi.
+
+Đạt `pnpm build`, `pnpm typecheck`, `pnpm lint`, Prettier và `git diff --check`. Chạy 6 ca Playwright gồm căn giữa nhãn tiếng Anh trên Chrome, Safari desktop và iPhone 13 mô phỏng, cùng bố cục ở 375×667, 390×844 và 1440×900. Playwright lưu ảnh thanh nút trong `test-results` cho ba trình duyệt. Chưa phát hành.
+
+### 23/12/2026 · Bổ sung nhiều emoji trong chat
+
+Trong `apps/web/src/Online.tsx`, danh sách emoji chat mở rộng từ 5 lên 40 biểu tượng (cảm xúc, cử chỉ, cờ vua và ăn mừng), giữ nguyên 5 emoji cũ ở đầu danh sách. Các nút dùng `type="button"` và vẫn mang tên trợ năng là chính emoji. `apps/web/src/game.css` tăng cỡ emoji lên 20 px, ẩn thanh cuộn ngang và giữ cuộn ngang liền mạch trên cảm ứng.
+
+`tests/e2e/online.spec.ts` kiểm tra đủ 40 nút emoji, emoji cuối có trong DOM và gửi `😎` thì đối thủ nhận được. Kiểm tra tay bằng hai phiên vào bàn giao hữu, mở Chat, vuốt ngang hàng emoji và gửi vài biểu tượng mới.
+
+Đạt `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` (90 đạt, 1 ca arena tùy chọn bỏ qua), Playwright `N02–N11` trên Chrome desktop và iPhone 13 mô phỏng (2/2), cùng 3 ca `Màn ván đấu vừa viewport` trên Chrome 1440×900 và iPhone 13 mô phỏng (375×667, 390×844). Chưa thử trên điện thoại thật.

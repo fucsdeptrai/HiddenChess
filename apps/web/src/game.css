@@ -575,6 +575,7 @@ html[data-game-screen] body {
 .move-actions :is(svg, .draw-icon) {
   width: 20px;
   height: 20px;
+  flex: none;
 }
 .draw-icon {
   font-size: 22px;
@@ -768,10 +769,17 @@ html[data-game-screen] body {
 }
 .room-chat .chat-emojis {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.room-chat .chat-emojis::-webkit-scrollbar {
+  display: none;
 }
 .room-chat .chat-emojis button {
   flex: none;
+  font-size: 20px;
+  line-height: 1;
 }
 .room-chat .chat-compose {
   padding-top: 4px;
@@ -909,8 +917,6 @@ html[data-game-screen] body {
     padding-inline: 12px;
   }
   .move-actions button {
-    flex-direction: row;
-    gap: 5px;
     font-size: 12px;
   }
   .room-chat {

@@ -683,6 +683,14 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
       name: "Trò chuyện",
     });
     await expect(otherChat.getByText(/Xin chào/)).toBeVisible();
+    await expect(chat.locator(".chat-emojis button")).toHaveCount(40);
+    await expect(
+      chat.locator(".chat-emojis").getByRole("button", { name: "🎉" }),
+    ).toBeAttached();
+    await chat.getByRole("button", { name: "😎", exact: true }).click();
+    await expect(otherChat.locator("li").filter({ hasText: "😎" })).toHaveCount(
+      1,
+    );
     await expect(
       otherChat.getByRole("button", { name: "Ẩn tin nhắn" }),
     ).toHaveCount(0);
