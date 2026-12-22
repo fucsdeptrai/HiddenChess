@@ -588,7 +588,7 @@ export function StitchHome({
                       <h3 className="hc-resume-title">
                         {preview.mode === "local"
                           ? tr("Chơi chung", "Pass and play")
-                          : preview.mode === "bot"
+                          : preview.mode === "bot" && !preview.opponent
                             ? tr("Đấu máy", "Play a bot")
                             : preview.mode === "ranked"
                               ? tr("Xếp hạng", "Rated")

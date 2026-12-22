@@ -277,6 +277,7 @@ test("Ghép nhanh chờ 5 giây, ghép bot và bot đáp nước", async ({
   await expect(game.locator(".player strong").first()).toHaveText(
     /^[A-Za-z]+(?: \d+)?$/,
   );
+  const opponent = await game.locator(".player strong").first().innerText();
   const history = game.getByRole("list", { name: "Lịch sử nước đi" });
   const black = game
     .getByLabel("Bàn cờ")
@@ -321,6 +322,12 @@ test("Ghép nhanh chờ 5 giây, ghép bot và bot đáp nước", async ({
   await expect(
     game.getByRole("heading", { name: "Ghép nhanh · 10+0" }),
   ).toBeVisible();
+  await game.getByRole("link", { name: "Quay lại sảnh" }).click();
+  const card = home(page).locator(".hc-resume-card").first();
+  await expect(card.locator(".hc-resume-title")).toHaveText(
+    `Giao hữu · ${opponent}`,
+  );
+  await expect(card).not.toContainText("Đấu máy");
 });
 
 test("Reload bàn online hiện logo trong lúc chờ kết nối", async ({ page }) => {
@@ -739,9 +746,11 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
     await expect(otherChat.locator("li").filter({ hasText: "🙂" })).toHaveCount(
       5,
     );
-    await expect(gameFrame(other).getByRole("alert")).toContainText(
+    await expect(otherChat.getByRole("alert")).toBeVisible();
+    await expect(otherChat.getByRole("alert")).toContainText(
       "Bạn gửi tin quá nhanh.",
     );
+    await expect(gameFrame(other).getByRole("alert")).toHaveCount(1);
     const history = otherChat.locator(".history");
     await expect
       .poll(() =>
@@ -809,6 +818,88 @@ test("N02–N11 · hai phiên có ghế riêng, 10 nửa nước, chat, nối l�
   } finally {
     await second.close();
     await third.close();
+  }
+});
+
+test("Nước đi online giữ vị trí quân khi xác nhận đến giữa hoạt ảnh", async ({
+  page,
+  browser,
+  hasTouch,
+}, info) => {
+  const other = await browser.newContext();
+  const guest = await other.newPage();
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => (release = resolve));
+  try {
+    for (const player of [page, guest])
+      await player.routeWebSocket(/\/ws\/rooms\//, (socket) => {
+        const server = socket.connectToServer();
+        server.onMessage(async (message) => {
+          if (typeof message === "string" && JSON.parse(message).type === "ack")
+            await hold;
+          socket.send(message);
+        });
+      });
+    await online(page);
+    await create(page);
+    await join(guest, await codeOf(page));
+    const owner = gameFrame(page);
+    const ownerIsWhite =
+      (await owner.locator(".player").last().getAttribute("data-color")) ===
+      "w";
+    const white = ownerIsWhite ? owner : gameFrame(guest);
+    const black = ownerIsWhite ? gameFrame(guest) : owner;
+    const square = (index: number) => white.locator(`[data-square="${index}"]`);
+    const destination = square(18);
+    await destination.evaluate((element) => {
+      const animate =
+        element.ownerDocument.defaultView!.Element.prototype.animate;
+      element.ownerDocument.defaultView!.Element.prototype.animate = function (
+        frames,
+        options,
+      ) {
+        const animation = animate.call(this, frames, options);
+        if (this.parentElement === element) {
+          if (
+            this.tagName === "IMG" &&
+            this.getAttribute("src")?.endsWith("-A.svg")
+          ) {
+            animation.pause();
+            animation.currentTime = 40;
+          } else if (this.tagName === "SPAN" && Array.isArray(frames)) {
+            element.setAttribute(
+              "data-reveal-start",
+              String(frames[0].transform),
+            );
+          }
+        }
+        return animation;
+      };
+    });
+    for (const cell of [square(1), destination]) {
+      if (hasTouch) await cell.tap();
+      else await cell.click();
+    }
+    await expect(destination.locator("img")).toHaveAttribute("src", /-A\.svg$/);
+    await expect(black.locator(".move-entry")).toHaveCount(1);
+    await expect(white.locator(".move-entry")).toHaveCount(0);
+    const position = await destination.locator("img").evaluate((image) => {
+      return image.ownerDocument.defaultView!.getComputedStyle(image).transform;
+    });
+    expect(position).toMatch(/^matrix/);
+    release();
+    await expect(white.locator(".move-entry")).toHaveCount(1);
+    await expect(destination).toHaveAttribute("data-reveal-start", position);
+    await info.attach("Vị trí trước và sau xác nhận", {
+      body: JSON.stringify({
+        before: position,
+        reveal: await destination.getAttribute("data-reveal-start"),
+      }),
+      contentType: "application/json",
+    });
+  } finally {
+    release();
+    await other.close();
   }
 });
 

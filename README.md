@@ -1,66 +1,32 @@
-# MaskChess · Kế hoạch phát triển với Codex
-Bản 1.0 • Dựa trên MVP 0.3 và quyết định chọn Joker • Web tiếng Việt, ưu tiên điện thoại
+# MaskChess ♟️
 
-**Đích đầu tiên là chơi trọn một ván trên cùng máy.** Sau đó mở lần lượt đấu máy, bàn mời, Elo và bộ sưu tập. Mọi mốc đều thuộc phạm vi phát hành đầu tiên. Bộ tài liệu dưới đây mô tả phạm vi phát hành đầu tiên. Xem PROGRESS.md để biết phần đã triển khai.
+**Cờ vua úp: bạn biết quân mình đang đi như thế nào, nhưng chưa biết nó thật sự là quân gì.**
 
-## Chơi thử trên Cloudflare
+[**Chơi MaskChess →**](https://maskchess.online/)
 
-[Mở MaskChess](https://maskchess.nbkfucs.workers.dev/).
+![Một ván MaskChess trên máy tính](docs/evidence/game-screen-1440x900.png)
 
-[Mở bản staging](https://hidden-chess-staging.nbkfucs.workers.dev/). Bản này mở ghép nhanh và bàn mời với tài khoản khách. Google OAuth, chat và đấu xếp hạng chưa bật. Xem [hướng dẫn triển khai](docs/release-runbook.md#staging-cloudflare).
+## Cờ vua úp chơi thế nào?
 
-## Cấu trúc dự án
+Mỗi bên bắt đầu với một Vua ngửa và 15 quân úp hình Joker. Quân úp **đi theo vị trí ban đầu** của nó trên bàn cờ. Sau nước đi đầu tiên, quân đó lật mặt và từ đó **đi theo quân vừa lộ ra**.
 
-- `apps/web/` chứa giao diện React. Các mẫu HTML trong `src/stitch/templates/` được nạp khi chạy ứng dụng.
-- `apps/api/` chứa Cloudflare Worker và cấu hình D1, R2, Durable Objects.
-- `packages/` chứa luật chơi, xử lý ván đấu và bot.
-- `migrations/` chứa các thay đổi D1 theo thứ tự áp dụng.
-- `tests/` chứa kiểm thử trình duyệt và dữ liệu thử. Kiểm thử đơn vị nằm cạnh mã nguồn.
-- `scripts/` chứa các lệnh hỗ trợ phát triển.
-- `design/` chứa ảnh tham khảo và [hướng dẫn thiết kế](design/design-system.md).
-- `docs/` chứa đặc tả, kế hoạch, hướng dẫn và bằng chứng kiểm thử trong `evidence/`.
+Ví dụ, quân ở ô b1 ban đầu đi như Mã. Sau khi bạn đi quân này đến c3, nó có thể lật ra Xe. Từ nước tiếp theo, nó đi như Xe. Cả bạn lẫn đối thủ đều phải tính đến những cú lật bất ngờ.
 
-Giữ các file mẫu `.env.example`, `apps/api/.dev.vars.example` và `pnpm-lock.yaml` trong Git. Đặt biến riêng của Worker trong `apps/api/.dev.vars`. Dữ liệu D1 và R2 giả lập nằm trong `apps/api/.wrangler/` trên máy phát triển.
+Luật chiếu, chiếu hết, nhập thành, bắt Tốt qua đường và phong cấp vẫn có mặt. Khi chọn một quân úp, trò chơi cho biết nó **đang đi như quân nào** và gợi ý các ô có thể đến.
 
-## Chạy bản local
+## Chọn cách chơi
 
-Trong bản clone sạch, dùng Node theo `.node-version` và cài pnpm đúng phiên bản ghi trong `package.json`.
+| Chế độ | Phù hợp khi bạn muốn… |
+| --- | --- |
+| **Đấu với máy** | Luyện tập ngay trong trình duyệt. |
+| **Chơi chung máy** | Thay phiên với bạn bè trên một thiết bị. |
+| **Giao hữu online** | Ghép nhanh hoặc gửi mã bàn cho bạn bè. Có thể chơi bằng tài khoản khách. |
+| **Xếp hạng online** | Thi đấu và theo dõi Elo. Cần đăng nhập. |
 
-```sh
-npm install --global pnpm@11.17.0
-pnpm install --frozen-lockfile
-pnpm dev
-```
+Bạn có thể chọn thời gian chơi, theo dõi đồng hồ và lịch sử nước đi, nhắn tin trong ván online, rồi **xem lại ván** sau khi kết thúc. Các ván đang chơi được giữ để bạn quay lại từ sảnh.
 
-`pnpm dev` áp dụng migration D1 local rồi chạy Vite và API Wrangler (cổng 8787). Mở [sảnh dev](http://localhost:5173/), chọn thời lượng và bấm **Ghép trận nhanh**. Mục **Bảng xếp hạng** ở sảnh hoặc địa chỉ [/?view=leaderboard](http://localhost:5173/?view=leaderboard) hiển thị 200 hồ sơ bot có biệt danh hư cấu, với tổng số hồ sơ mô phỏng ghi ở đầu bảng. Migration `0010_virtual_leaderboard_ratings.sql` đặt Elo riêng theo thể loại cho các hồ sơ này. Bảng hiển thị số ván và tỉ lệ thắng mô phỏng cho bot. Để thử với hai người, dùng một cửa sổ thường và một cửa sổ ẩn danh, chọn cùng thời lượng trong vòng 5 giây. Nếu chưa có đối thủ, hệ thống ghép bot. Khi dev đang chạy, dùng `pnpm exec playwright test -c playwright.dev.config.ts` để kiểm tra ghép trận qua Vite.
+**[Vào chơi →](https://maskchess.online/)**
 
-Để chỉ chơi chung thiết bị hoặc đấu máy mà không chạy API, dùng `pnpm --filter @hidden-chess/web dev`. Ván local lưu trong trình duyệt và không cần biến môi trường.
+---
 
-Để thử bàn mời trong hai phiên trình duyệt độc lập, chạy `pnpm db:migrate:local` rồi `pnpm dev:all` và mở `http://127.0.0.1:8787/`. Xem [sổ tay bàn giao](docs/release-runbook.md) để chạy E2E, đo tải và cấu hình OAuth hoặc môi trường phát hành.
-
-```sh
-pnpm lint
-pnpm format:check
-pnpm typecheck
-pnpm test
-pnpm build
-```
-
-## Bản đồ tài liệu
-
-| Câu hỏi | File |
-|---|---|
-| Luật nào đã chốt, luật nào được đề xuất? | [01 · Luật và phạm vi](docs/01-rules.md) |
-| Màn hình, Joker và các skin trông thế nào? | [02 · Thiết kế](docs/02-design.md) • [Mẫu mobile](design/mobile.png) • [Bộ quân](design/skins.png) |
-| Viết module, bot, đồng hồ thế nào? | [03 · Kiến trúc](docs/03-architecture.md) |
-| Server giao tiếp và lưu dữ liệu thế nào? | [04 · Online](docs/04-online.md) |
-| Làm việc gì tiếp theo? | [05 · Backlog](docs/05-backlog.md) • [Prompts](docs/PROMPTS.md) • [Tiến độ](PROGRESS.md) |
-| Thử lỗi và nghiệm thu ra sao? | [06 · Kiểm thử](docs/06-tests.md) |
-| Tốn bao nhiêu, phát hành khi nào? | [07 · Chi phí và vận hành](docs/07-release.md) |
-
-## Điểm dễ làm sai nhất
-
-- Quân úp có hình Joker nhưng vẫn đi theo ô gốc. Hai quân cùng hình có thể đi khác nhau. Luôn hiện vai trò khi chạm.
-- Cả chủ quân lẫn bot đều không được biết danh tính ẩn khi chọn nước. Máy chủ có toàn bộ trạng thái và chỉ gửi phần được phép xem.
-- Hoàn nước có thể trả quân về trạng thái úp nhưng người chơi vẫn nhớ quân đã lật. Vì thế chỉ bật cho giao hữu.
-- Trước khi đầu tư online, thử ít nhất 10 ván với người thật. Ghi riêng phản hồi về độ dễ hiểu, chênh lệch do lật Hậu và lý do muốn tái đấu.
+Muốn tìm hiểu cách dự án được xây dựng hoặc chạy trên máy của mình? Xem [tài liệu kỹ thuật](docs/03-architecture.md), [hướng dẫn chạy và triển khai](docs/release-runbook.md) và [tiến độ](PROGRESS.md).

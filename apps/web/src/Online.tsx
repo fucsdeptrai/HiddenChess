@@ -877,6 +877,11 @@ export function Online({
           {tr("Đến lượt bạn", "Your turn")}
         </button>
       )}
+      {error && (
+        <p className="error chat-error" role="alert">
+          {error}
+        </p>
+      )}
       <ul ref={chatHistory} className="history" aria-live="polite">
         {snapshot.chat.map((entry) => (
           <li key={entry.side + entry.id}>
@@ -973,7 +978,7 @@ export function Online({
         )}
         {chatTab ? chatContent || recordStrip : recordStrip}
         {!chatTab && chatContent}
-        {error && (
+        {error && !(chatOpen && chatAvailable) && (
           <p role="alert" className="error game-feedback">
             {error}
           </p>

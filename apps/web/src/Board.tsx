@@ -222,8 +222,8 @@ export function Board({
     const drop =
       dragged.current?.from === move.from && dragged.current.to === move.to;
     dragged.current = null;
-    stop.current();
-    const reduced = root.ownerDocument.defaultView?.matchMedia(
+    const window = root.ownerDocument.defaultView;
+    const reduced = window?.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
     const animations: Animation[] = [];
@@ -270,11 +270,22 @@ export function Board({
         img = target.querySelector("img");
       if (!before || !after || !img) continue;
       const source = square(m.from);
-      const start =
-        drop && m === move
+      // The confirmed sprite replaces the preview in the same element.
+      // Read its current position before canceling the preview animation.
+      const timing = ack
+        ? img.getAnimations()[0]?.effect?.getComputedTiming()
+        : undefined;
+      const remaining =
+        typeof timing?.localTime === "number" &&
+        typeof timing.endTime === "number"
+          ? Math.max(0, timing.endTime - timing.localTime)
+          : 0;
+      const travel = ack ? remaining : drop && m === move ? 60 : 100;
+      const start = ack
+        ? (travel && window?.getComputedStyle(img).transform) || "none"
+        : drop && m === move
           ? "scale(1.08)"
           : `translate(${source.offsetLeft - target.offsetLeft}px,${source.offsetTop - target.offsetTop}px)`;
-      const travel = ack ? 0 : drop && m === move ? 60 : 100;
       const flip = before.hidden && !after.hidden;
       if (
         !preview &&
@@ -290,8 +301,8 @@ export function Board({
           m.to,
           before,
           [
-            { transform: ack || promoted ? "none" : start },
-            ...(ack ? [] : [{ transform: "none", offset: 0.5 }]),
+            { transform: promoted ? "none" : start },
+            ...(!ack || travel ? [{ transform: "none", offset: 0.5 }] : []),
             flip
               ? { transform: "perspective(300px) rotateY(90deg)" }
               : { transform: "scale(.96)", opacity: 0 },
@@ -308,7 +319,7 @@ export function Board({
         continue;
       } else if (flip) {
         const halfFlip = 40;
-        const turnAt = Math.max(0, travel - 30);
+        const turnAt = Math.max(travel / 2, travel - 30);
         const midpoint = turnAt + halfFlip;
         animations.push(
           ghost(
@@ -358,6 +369,7 @@ export function Board({
       animations.push(
         animate(king, [{ filter: "brightness(1.6)" }, { filter: "none" }], 300),
       );
+    stop.current();
     stop.current = () => animations.forEach((a) => a.cancel());
   }, [
     confirmed,
