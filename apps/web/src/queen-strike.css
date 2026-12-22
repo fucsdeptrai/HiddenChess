@@ -1,7 +1,7 @@
-/* The landing at 220ms also starts the flash and its audio cue. */
+/* The landing at 110ms also starts the flash and its audio cue. */
 .queen-strike-arrived {
   /* The online preview already traveled to the destination square. */
-  --queen-strike-offset: -70ms;
+  --queen-strike-offset: -35ms;
 }
 .square.queen-strike-target {
   z-index: auto;
@@ -9,7 +9,7 @@
 .queen-strike-target > img {
   position: relative;
   z-index: 6;
-  animation: queen-strike-land 680ms both;
+  animation: queen-strike-land 340ms both;
   animation-delay: var(--queen-strike-offset, 0ms);
 }
 .queen-strike {
@@ -32,15 +32,15 @@
   height: 100%;
   transform: translate(-50%, -50%);
   background: #ffe3b0;
-  animation: queen-strike-flash 130ms ease-out
-    calc(220ms + var(--queen-strike-offset, 0ms));
+  animation: queen-strike-flash 65ms ease-out
+    calc(110ms + var(--queen-strike-offset, 0ms));
 }
 .queen-strike > .queen-strike-shadow {
   top: 83%;
   width: 74%;
   height: 12%;
   background: radial-gradient(ellipse, #1b1411bd 12%, transparent 72%);
-  animation: queen-strike-shadow 680ms both;
+  animation: queen-strike-shadow 340ms both;
   animation-delay: var(--queen-strike-offset, 0ms);
 }
 .queen-strike-dim {
@@ -53,8 +53,8 @@
     #191525 33%,
     transparent 68%
   );
-  animation: queen-strike-dim 190ms ease-out 240ms;
-  animation-delay: calc(240ms + var(--queen-strike-offset, 0ms));
+  animation: queen-strike-dim 95ms ease-out
+    calc(120ms + var(--queen-strike-offset, 0ms));
 }
 .queen-strike-streak {
   width: 1600%;
@@ -67,8 +67,8 @@
     #f7dcb3 54%,
     transparent
   );
-  animation: queen-strike-streak 155ms cubic-bezier(0.12, 0.72, 0.22, 1) 250ms;
-  animation-delay: calc(250ms + var(--queen-strike-offset, 0ms));
+  animation: queen-strike-streak 78ms cubic-bezier(0.12, 0.72, 0.22, 1)
+    calc(125ms + var(--queen-strike-offset, 0ms));
 }
 .queen-strike-streak.vertical {
   --strike-axis: 90deg;

@@ -280,7 +280,13 @@ export function Board({
         typeof timing.endTime === "number"
           ? Math.max(0, timing.endTime - timing.localTime)
           : 0;
-      const travel = ack ? remaining : drop && m === move ? 60 : 100;
+      const travel = ack
+        ? remaining
+        : drop && m === move
+          ? 30
+          : before.hidden
+            ? 70
+            : 55;
       const start = ack
         ? (travel && window?.getComputedStyle(img).transform) || "none"
         : drop && m === move
@@ -297,29 +303,30 @@ export function Board({
           queenImpact?.();
           continue;
         }
+        const skipTravel = ack && !travel;
         const anticipation = ghost(
           m.to,
           before,
           [
             { transform: promoted ? "none" : start },
-            ...(!ack || travel ? [{ transform: "none", offset: 0.5 }] : []),
+            ...(!skipTravel ? [{ transform: "none", offset: 0.5 }] : []),
             flip
               ? { transform: "perspective(300px) rotateY(90deg)" }
               : { transform: "scale(.96)", opacity: 0 },
           ],
-          ack ? 70 : 140,
+          skipTravel ? 35 : 70,
         );
         setStrike({
           square: m.to,
           id: after.id,
           anticipation,
-          skipTravel: ack,
+          skipTravel,
         });
       } else if (reduced) {
         continue;
       } else if (flip) {
-        const halfFlip = 40;
-        const turnAt = Math.max(travel / 2, travel - 30);
+        const halfFlip = 25;
+        const turnAt = Math.max(travel / 2, travel - 20);
         const midpoint = turnAt + halfFlip;
         animations.push(
           ghost(
@@ -361,13 +368,13 @@ export function Board({
           captured,
           victim,
           [{ opacity: 1 }, { opacity: 0, transform: "scale(.5)" }],
-          100,
+          60,
         ),
       );
     const king = root.querySelector(".in-check");
     if (!reduced && king && checked)
       animations.push(
-        animate(king, [{ filter: "brightness(1.6)" }, { filter: "none" }], 300),
+        animate(king, [{ filter: "brightness(1.6)" }, { filter: "none" }], 180),
       );
     stop.current();
     stop.current = () => animations.forEach((a) => a.cancel());

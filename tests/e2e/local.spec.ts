@@ -472,6 +472,47 @@ test("Tải trước quân có thể lật của cả hai màu khi vào bàn", a
   );
 });
 
+test("Quân đã mở di chuyển trong 60 ms hoặc ít hơn", async ({
+  page,
+  hasTouch,
+}, info) => {
+  await page.goto("/game");
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  const game = frame(page);
+  const board = game.locator(".board");
+  const destination = game.locator('[data-square="12"]');
+  await destination.evaluate((cell) => {
+    const prototype = cell.ownerDocument.defaultView!.Element.prototype;
+    const animate = prototype.animate;
+    prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (
+        this.parentElement === cell &&
+        this.getAttribute("src")?.endsWith("-K.svg")
+      ) {
+        cell.setAttribute(
+          "data-travel-ms",
+          String(animation.effect?.getTiming().duration),
+        );
+      }
+      return animation;
+    };
+  });
+  for (const index of [12, 28, 62, 45, 4, 12]) {
+    const square = board.locator(`[data-square="${index}"]`);
+    if (hasTouch) await square.tap();
+    else await square.click();
+  }
+  await expect(destination.locator('img[src$="-K.svg"]')).toBeVisible();
+  const duration = Number(await destination.getAttribute("data-travel-ms"));
+  expect(duration).toBeGreaterThan(0);
+  expect(duration).toBeLessThanOrEqual(60);
+  await info.attach("Thời gian di chuyển của quân đã mở", {
+    body: JSON.stringify({ duration }),
+    contentType: "application/json",
+  });
+});
+
 test("U01–U04 · ván chung máy, kích thước bàn, bàn phím, kéo và tái đấu", async ({
   page,
   hasTouch,
@@ -1011,11 +1052,21 @@ for (const mode of ["bật âm", "tắt âm", "giảm chuyển động"] as cons
     await expect(game.locator('[data-color="b"] .clock.active')).toBeVisible();
     if (!reduced) {
       await expect(board).toHaveAttribute("data-queen-impact", "yes");
+      const duration = await queen
+        .locator("img")
+        .evaluate((image) =>
+          parseFloat(
+            image.ownerDocument.defaultView!.getComputedStyle(image)
+              .animationDuration,
+          ),
+        );
+      expect(duration).toBeGreaterThan(0);
+      expect(duration).toBeLessThanOrEqual(0.35);
       if (!muted && process.env.HC_EVIDENCE) {
         await board.evaluate((element) => {
           for (const animation of element.getAnimations({ subtree: true })) {
             animation.pause();
-            animation.currentTime = 282;
+            animation.currentTime = 141;
           }
         });
         await board.screenshot({ path: info.outputPath("queen-strike.png") });

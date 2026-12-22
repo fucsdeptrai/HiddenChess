@@ -816,3 +816,11 @@ Trong `apps/web/src/stitch/Stitch.tsx`, thẻ ván đang chơi chỉ hiện “�
 ### 22/12/2026 · README dành cho người chơi
 
 Viết lại `README.md` thành trang giới thiệu MaskChess trên GitHub: liên kết vào chơi, ảnh bàn cờ, cách quân úp lật và bốn chế độ chơi. Chuyển tài liệu kỹ thuật thành liên kết ngắn ở cuối. Không thay đổi mã game. Kiểm tra định dạng Markdown và đường dẫn ảnh/tài liệu tại repo.
+
+### 22/12/2026 · Tăng tốc hoạt ảnh di chuyển và lật quân
+
+Trong `apps/web/src/Board.tsx`, nước đi bằng cách bấm của quân đã mở giảm từ 100 ms xuống 55 ms, độ nảy khi thả quân giảm từ 60 ms xuống 30 ms và nước đi bằng cách bấm có lật quân thường giảm từ 150 ms xuống 100 ms. Hiệu ứng bắt quân giảm xuống 60 ms và chớp báo chiếu còn 180 ms. `apps/web/src/queen-strike.css` rút riêng thời gian Hậu đáp xuống từ 220 ms còn 110 ms, kèm âm thanh và ánh sáng theo cùng thời điểm. Xác nhận online tiếp tục hoạt ảnh từ vị trí đang hiển thị.
+
+Cách kiểm tra tay là mở một ván, lần lượt đi `e2–e4`, `g8–f6` và `e1–e2` để xem quân úp lật nhanh và Vua di chuyển dứt khoát. Có thể vào bàn mời bằng hai cửa sổ để xem cùng nước đi từ cả hai bên. Chưa phát hành và chưa đo trên điện thoại thật.
+
+Đạt `pnpm build`, `pnpm typecheck`, `pnpm lint`, Prettier trên các file sửa, `git diff --check` và `pnpm test` (90 đạt, 1 bỏ qua). Playwright có 20 ca đạt trên Chrome, WebKit desktop và iPhone 13 mô phỏng. Một ca WebKit giảm chuyển động hết thời gian khi chọn quân ở lượt đầu, rồi đạt trong cả 3 lần chạy riêng.
