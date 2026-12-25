@@ -82,6 +82,12 @@ html[data-game-screen] body {
   touch-action: none;
 }
 
+.game-board :is(.board, .board *) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .hc-live .square {
   position: relative;
   display: grid;
@@ -791,6 +797,20 @@ html[data-game-screen] body {
 }
 
 @media (max-width: 1023px) {
+  .record-strip {
+    grid-template-columns: 52px 52px minmax(0, 1fr) 52px 52px;
+  }
+  .move-record :is(.history, .history *) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .move-entry {
+    min-width: 56px;
+  }
+  :is(.record-nav button, button.move-entry) {
+    touch-action: manipulation;
+  }
   .room-chat {
     position: fixed;
     inset: 0 0 auto 0;

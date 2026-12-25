@@ -513,6 +513,76 @@ test("Quân đã mở di chuyển trong 60 ms hoặc ít hơn", async ({
   });
 });
 
+test("Bàn cờ chặn vùng chọn văn bản khi kéo quân từ góc tọa độ", async ({
+  page,
+}, info) => {
+  await page.route("https://fonts.googleapis.com/**", (route) => route.abort());
+  await page.goto("/game");
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  const game = frame(page);
+  const board = game.locator(".board");
+  const source = board.locator('[data-square="1"] .file');
+  const destination = board.locator('[data-square="18"]');
+  await expect(game.locator('[data-color="w"] .clock.active')).toBeVisible();
+  const settings = await source.evaluate((label) => {
+    const view = label.ownerDocument.defaultView!;
+    const style = view.getComputedStyle(label);
+    const header = label.ownerDocument.querySelector(".game-header")!;
+    return {
+      userSelect:
+        style.getPropertyValue("user-select") ||
+        style.getPropertyValue("-webkit-user-select"),
+      touchCallout: style.getPropertyValue("-webkit-touch-callout"),
+      supportsTouchCallout: view.CSS.supports("-webkit-touch-callout", "none"),
+      headerUserSelect: view
+        .getComputedStyle(header)
+        .getPropertyValue("user-select"),
+    };
+  });
+  expect(settings.userSelect).toBe("none");
+  if (settings.supportsTouchCallout) expect(settings.touchCallout).toBe("none");
+  expect(settings.headerUserSelect).not.toBe("none");
+
+  const pointer = {
+    pointerId: 1,
+    pointerType: "touch",
+    isPrimary: true,
+    button: 0,
+  };
+  const point = async (locator: Locator) =>
+    locator.evaluate((el) => {
+      const bounds = el.getBoundingClientRect();
+      return {
+        clientX: bounds.left + bounds.width / 2,
+        clientY: bounds.top + bounds.height / 2,
+      };
+    });
+  await source.dispatchEvent("pointerdown", {
+    ...pointer,
+    ...(await point(source)),
+    buttons: 1,
+  });
+  const end = await point(destination);
+  await destination.dispatchEvent("pointermove", {
+    ...pointer,
+    ...end,
+    buttons: 1,
+  });
+  await expect(game.locator(".drag-piece")).toBeVisible();
+  await destination.dispatchEvent("pointerup", {
+    ...pointer,
+    ...end,
+    buttons: 0,
+  });
+  await expect(game.locator(".drag-piece")).toHaveCount(0);
+  await expect(game.locator(".move-entry")).toHaveCount(1);
+  await expect(destination.locator("img")).toHaveCount(1);
+  await info.attach("Quy tắc chọn văn bản trên bàn", {
+    body: JSON.stringify(settings),
+    contentType: "application/json",
+  });
+});
+
 test("U01–U04 · ván chung máy, kích thước bàn, bàn phím, kéo và tái đấu", async ({
   page,
   hasTouch,

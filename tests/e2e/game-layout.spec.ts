@@ -38,6 +38,50 @@ test("Mũi tên xin đi lại căn giữa trên nhãn tiếng Anh", async ({
   await actions.screenshot({ path: info.outputPath("move-actions.png") });
 });
 
+test("Điện thoại chạm sát mép nút tua và nước đi trong lịch sử", async ({
+  page,
+  hasTouch,
+}, info) => {
+  test.skip(!hasTouch, "Bố cục cảm ứng");
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.route("https://fonts.googleapis.com/**", (route) => route.abort());
+  await page.goto("/game", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Vào bàn" }).click();
+  const ui = game(page);
+  await expect(ui.locator('[data-color="w"] .clock.active')).toBeVisible();
+  await ui.getByRole("button", { name: /^b1,/ }).press("Enter");
+  await ui.getByRole("button", { name: /^c3,.*đích hợp lệ/ }).press("Enter");
+  const previous = ui.getByRole("button", { name: "Nước trước" });
+  const next = ui.getByRole("button", { name: "Nước sau" });
+  const entry = ui.locator("button.move-entry");
+  await expect(previous).toBeEnabled();
+  const historyStyle = await ui
+    .locator(".move-record .history")
+    .evaluate((list) => {
+      const style = list.ownerDocument.defaultView!.getComputedStyle(list);
+      return { userSelect: style.userSelect, overflowX: style.overflowX };
+    });
+  expect(historyStyle).toEqual({ userSelect: "none", overflowX: "auto" });
+  await ui.locator(".record-strip").screenshot({
+    path: info.outputPath("mobile-move-history.png"),
+  });
+  for (const [button, minimum] of [
+    [previous, 52],
+    [next, 52],
+    [previous, 52],
+    [entry, 56],
+  ] as const) {
+    await expect(button).toBeEnabled();
+    const { x, y, width, height } = (await button.boundingBox())!;
+    expect(width).toBeGreaterThanOrEqual(minimum);
+    expect(height).toBe(44);
+    expect(y + height).toBeLessThanOrEqual(667);
+    await page.touchscreen.tap(x + width - 5, y + height - 5);
+  }
+  await expect(entry).toHaveAttribute("aria-current", "step");
+  expect((await ui.locator(".board").boundingBox())!.width).toBe(375);
+});
+
 for (const [width, height] of [
   [375, 667],
   [390, 844],

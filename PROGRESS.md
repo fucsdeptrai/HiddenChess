@@ -838,3 +838,27 @@ Trong `apps/web/src/Online.tsx`, danh sách emoji chat mở rộng từ 5 lên 4
 `tests/e2e/online.spec.ts` kiểm tra đủ 40 nút emoji, emoji cuối có trong DOM và gửi `😎` thì đối thủ nhận được. Kiểm tra tay bằng hai phiên vào bàn giao hữu, mở Chat, vuốt ngang hàng emoji và gửi vài biểu tượng mới.
 
 Đạt `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` (90 đạt, 1 ca arena tùy chọn bỏ qua), Playwright `N02–N11` trên Chrome desktop và iPhone 13 mô phỏng (2/2), cùng 3 ca `Màn ván đấu vừa viewport` trên Chrome 1440×900 và iPhone 13 mô phỏng (375×667, 390×844). Chưa thử trên điện thoại thật.
+
+### 24/12/2026 · Nới vùng chạm các nút dưới bàn cờ
+
+Trong `apps/web/src/game.css`, nút tua nước ở bố cục điện thoại tăng từ 44×44 lên 52×52 px, thanh Xin đi lại/Cầu hòa/Đầu hàng tăng từ 56 lên 64 px, và nút xác nhận có chiều cao tối thiểu 52 px. Trên màn 375×667, bàn thu còn 363×363 px để toàn bộ thanh nút nằm trong màn hình.
+
+Cách kiểm tra tay trên điện thoại là mở ván chơi chung, đi `b1–c3`, chạm sát mép nút Nước trước rồi Nước sau, sau đó chạm sát mép nút Xin đi lại. Ván phải hiện nút Rút đề nghị. Ca Playwright tương ứng lưu ảnh thanh nút vào `test-results`. Chưa thử trên điện thoại thật và chưa phát hành.
+
+Đạt build, typecheck, lint, Prettier và `git diff --check`. Đợt Playwright đầu đạt 7 ca kiểm tra căn nút, bố cục và chạm sát mép. Một số ca iPhone mô phỏng hết thời gian lúc khởi tạo hoặc tải ván ở lượt chạy lại. Ca chạm sát mép đạt khi chạy riêng trên iPhone mô phỏng, bỏ tải phông ngoài trong ca kiểm thử. Kiểm tra ổn định khi chiếu đạt trên Chrome và WebKit desktop.
+
+### 25/12/2026 · Nới vùng chạm riêng cho lịch sử nước đi
+
+Trong `apps/web/src/game.css`, thu phạm vi thay đổi về dải lịch sử trên điện thoại. Nút tua rộng 52 px và từng nước rộng tối thiểu 56 px, cùng dùng hàng cao 44 px. Khôi phục chiều cao 56 px của thanh hành động và kích thước bàn 375×375 ở màn 375×667.
+
+Cách kiểm tra tay là chơi một nước, chạm sát mép nút Nước trước rồi Nước sau, trở lại đầu ván và chạm sát mép ô nước đi trong dải lịch sử. Ô tương ứng phải được tô sáng. Ca Playwright lưu ảnh dải lịch sử trong `test-results`.
+
+Đạt build, typecheck, lint, Prettier và `git diff --check`. Ca chạm sát mép nút tua và ô nước đi đạt trên iPhone 13 mô phỏng với Wrangler local; ca bố cục desktop hết thời gian ở màn mở ván trong lượt chạy chung. Chưa thử trên máy thật và chưa phát hành.
+
+### 25/12/2026 · Ngăn chọn văn bản khi kéo trên điện thoại
+
+Trong `apps/web/src/game.css`, bàn cờ và các phần tử con chặn chọn văn bản và menu nhấn giữ của WebKit. Dải lịch sử trên điện thoại áp dụng cùng quy tắc, giữ cuộn ngang và chạm nút để xem lại. Tiêu đề và phần chữ ngoài các vùng tương tác vẫn dùng quy tắc chọn văn bản hiện có.
+
+Kiểm tra tay bằng cách nhấn giữ gần ký hiệu cột trên một quân rồi kéo sang ô đích, sau đó vuốt ngang dải lịch sử của ván có nhiều nước. Ca Playwright kiểm tra CSS trên ký hiệu tọa độ và dùng sự kiện con trỏ cảm ứng để kéo `b1–c3`. Ca lịch sử kiểm tra vùng chạm và thuộc tính cuộn ngang. Chưa kiểm tra menu hệ thống trên iPhone thật.
+
+Đạt build, typecheck, lint, Prettier và `git diff --check`. Playwright đạt 7 ca trên Chrome, WebKit desktop và iPhone 13 mô phỏng, gồm kéo quân bằng chuột, kéo bằng sự kiện cảm ứng và chạm mép ô lịch sử. Báo cáo `test-results/board-gesture.json` lưu thuộc tính CSS tính được. Chưa phát hành.
